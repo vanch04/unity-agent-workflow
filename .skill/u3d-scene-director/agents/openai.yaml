@@ -1,0 +1,4 @@
+interface:
+  display_name: "Unity Scene Director"
+  short_description: "Coordinate Unity 6 scene work and handoffs"
+  default_prompt: "Use $u3d-scene-director to plan and coordinate the requested Unity scene change."

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Unity QA and Release"
+  short_description: "Verify Unity Play Mode, builds, and releases"
+  default_prompt: "Use $u3d-qa-release to run Unity CLI checks, Play Mode captures, and release validation."

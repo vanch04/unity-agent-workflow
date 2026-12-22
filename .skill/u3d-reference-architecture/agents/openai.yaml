@@ -1,0 +1,4 @@
+interface:
+  display_name: "Unity Reference Architecture"
+  short_description: "Model Unity buildings from visual references"
+  default_prompt: "Use $u3d-reference-architecture to analyze references, build a study prefab, and integrate it."

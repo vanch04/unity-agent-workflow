@@ -1,0 +1,4 @@
+interface:
+  display_name: "Unity Environment and Life"
+  short_description: "Build Unity foliage, weather, wildlife, and NPCs"
+  default_prompt: "Use $u3d-environment-life to build or tune foliage, weather, wildlife, or NPC routines."

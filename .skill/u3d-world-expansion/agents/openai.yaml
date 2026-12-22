@@ -1,0 +1,4 @@
+interface:
+  display_name: "Unity World Expansion"
+  short_description: "Expand Unity regions, Additive Scenes, and LODs"
+  default_prompt: "Use $u3d-world-expansion to lay out a new Unity region with lifecycle, culling, and LODs."

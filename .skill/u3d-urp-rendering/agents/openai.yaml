@@ -1,0 +1,4 @@
+interface:
+  display_name: "Unity URP 6 Rendering"
+  short_description: "Author URP Render Graph, shaders, and profiling"
+  default_prompt: "Use $u3d-urp-rendering to configure URP materials, lighting, Render Graph passes, or profiling."
