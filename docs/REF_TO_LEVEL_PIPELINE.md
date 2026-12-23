@@ -1,0 +1,170 @@
+# End-to-End Pipeline: Từ 1 Ảnh Ref → Asset Sạch → Unity Terrain → Level Design (Unity 6 Mobile)
+
+Tài liệu này mô tả quy trình tổng khép kín chuyển từ **một ảnh tham chiếu ban đầu** sang **một màn chơi (Level) Unity 6 URP tối ưu cho Mobile Android tầm trung**, đảm bảo tuân thủ xuyên suốt **tỷ lệ kích thước**, **ngân sách tam giác cố định**, **tạo mesh/texture sạch theo từng bộ phận** và **mặt đất bằng Unity Terrain**.
+
+```mermaid
+flowchart TD
+    S1["Stage 1: Ref Audit/Clarify + Camera/Homography Solver (rectify_ground_plane.py)"]
+    S1B["Stage 1B: Y=0 Ground-Contact Anchors + Manhattan 0/90 Grid -> placement-catalog.json"]
+    S2["Stage 2: Asset Isolation + Crop-Locked Sub-Part Sheets"]
+    S3["Stage 3: Image-to-PBR + Part Mesh/LOD + Assembly <-> Study Ref-Check"]
+    S4["Stage 4: Ref-Matched 4-Layer Unity Terrain (Sculpt Plateaus -> Paint Splatmap)"]
+    S5["Stage 5: Direct-Overlay 50/50 + Edge Graybox Gate (overlay_compare.py)"]
+    S6["Stage 6: Final Level Assembly (Prefabs, Grounding, Foliage, Lighting)"]
+    S7["Stage 7: Mobile Android QA & Budget Audit Gate"]
+
+    S1 --> S1B
+    S1B --> S2 --> S3
+    S1B --> S4 --> S5
+    S3 --> S6
+    S5 --> S6 --> S7
+```
+
+---
+
+## Stage 1 — Phân tích Ảnh Ref đa góc nhìn & Khóa Tỷ lệ / Budget
+
+Một tấm ảnh 2D duy nhất luôn có góc khuất và biến dạng phối cảnh. Không bao giờ nhảy thẳng vào dựng 3D khi chưa có cái nhìn tổng quan 360°:
+
+1. **Phân tích & Làm rõ Ảnh Ref (Ref Clarification — nếu cần):**
+   - Xác định trục camera, hướng nắng/bóng đổ, các lớp không gian (Tiền cảnh / Trung cảnh / Hậu cảnh) và các phân vùng chức năng (Sân chính, Lối đi, Khu nhà, Bờ rìa/Vườn).
+   - **Nếu ảnh Ref gốc bị mờ, độ phân giải thấp hoặc thiếu rõ nét ở các góc khuất/chi tiết kiến trúc:** Chạy trước 1 lượt gen làm rõ / nâng chi tiết ảnh Ref (dùng **Template 1** kèm `STYLE_ANCHOR` trong [AI_REF_PROMPT_TEMPLATES.md](AI_REF_PROMPT_TEMPLATES.md)) mà **tuyệt đối giữ nguyên bố cục, hình khối và tỷ lệ**, không thiết kế lại.
+   - **Hiệu chuẩn không gian 3D & Chiếu ngược mặt đất thuần toán học (xem skill [u3d-level-layout](../agent/skills/u3d-level-layout/SKILL.md) và [PROJECT_STRUCTURE_RULES.md](PROJECT_STRUCTURE_RULES.md)):**
+     - **Tuyệt đối không dùng AI vẽ ảnh Top-Down để đo tọa độ vùng lõi nhìn thấy được** (model tạo ảnh không giải Homography, dễ lệch 3–6 m và tự bịa đường/tường).
+     - Xác định loại chiếu (`ortho_3pt` cho ảnh isometric/ortho hoặc `perspective_4pt` cho ảnh phối cảnh), chấm 3–4 góc sân/lưới mặt đất kèm thước `1.70 m` rồi chạy `python -B agent/scripts/python/rectify_ground_plane.py` để giải `Assets/Data/Layout/camera-calibration.json` và chiếu ngược trực tiếp mặt phẳng `Y = 0` sang **`rectified-ground.png`** (phủ lưới mét `1 m / 5 m`, **0% ảo giác**).
+     - Chấm tọa độ **chân đế tiếp đất (`Y = 0`)** + chiều cao `H` trực tiếp trên `reference.png` (`Assets/Data/Layout/ground-anchors.json` → kiểm chứng bằng `anchor-check.png` để tránh đo nhầm lên mái bị lệch `H·cot(φ)`), khóa lưới kiến trúc vuông góc **Manhattan `0° / 90°`** → xuất **`Assets/Data/Layout/placement-catalog.json`** (kèm ràng buộc `relation` & `cameraPresets`) và kiểm chứng khung wireframe trên `rectified-ground.png`. *(Template 5 AI Top-Down chỉ dùng tùy chọn để outpaint vùng đen ngoài khung ảnh nếu mở rộng map).*
+2. **Khóa Thước đo Tỷ lệ & Ngân sách (Scale & Budget Lock):**
+   - Áp dụng [MOBILE_ASSET_STANDARDS.md](MOBILE_ASSET_STANDARDS.md): lấy chiều cao nhân vật **`1.70 m`** làm neo suy ra kích thước thực (`W × D × H`) của từng công trình, bề rộng đường, độ cao nền/bậc cấp.
+   - Đếm số công trình nhìn thấy cùng lúc trong góc camera rộng nhất → **chốt trần Triangle Budget cố định** và **Texture/Material Budget** cho từng loại asset ngay trong `Assets/_Project/Data/asset-manifest.json` (và hồ sơ `docs/studies/<level>.md`).
+
+---
+
+## Stage 2 — Tách Thành phần (Asset Inventory) & Gen lại Ảnh Ref Rõ nét
+
+1. **Phân tách danh mục thực thể từ ảnh tổng:**
+   Tách sạch scene thành các hạng mục độc lập (không trộn lẫn vào 1 script monolithic):
+   - **Ground Layers** (chuyển sang Stage 4 — Unity Terrain)
+   - **Hero Landmarks** (vd: Cổng đá Paifang, Chính Điện)
+   - **Modular Buildings** (vd: Chợ chữ L, Nhà dân mái ngói, Nhà mái rơm, Tháp canh, Tường vườn)
+   - **Foliage & Natural Kit** (vd: Cây cổ thụ, Cây phong đỏ, Bụi hoa, Đá tảng)
+   - **Story Props** (vd: Bàn gỗ, Xe đẩy, Chum vại, Giá vải, Đèn lồng)
+   - **Inhabitants / Wildlife** (NPC, Gà, Thú)
+2. **Cô lập đa góc nhìn & Tách đệ quy bộ phận chi tiết (Ref Isolation & Recursive Sub-Split):**
+   - Trong ảnh tổng thể, nhiều prop/nhà bị che một phần, góc nghiêng hoặc thiếu chi tiết mặt sau.
+   - Với từng Hero Building, Prop quan trọng hoặc Nhân vật, sử dụng skill chuyên trách [u3d-asset-generation](../agent/skills/u3d-asset-generation/SKILL.md) và **Template 2** kèm khối `STYLE_ANCHOR` trong [AI_REF_PROMPT_TEMPLATES.md](AI_REF_PROMPT_TEMPLATES.md) để **gen lại tờ Ref đa góc nhìn độc lập** (Front / Side / 3/4 / Back trên nền `#808080` không bóng đổ, khóa tỷ lệ `1.70 m`) và lưu tại `artifacts/references/isolated/<asset-slug>-turnaround.png`.
+   - **Tách đệ quy cho công trình lớn / nhiều chi tiết:** Nếu một asset lớn hoặc có cấu trúc chạm khắc phức tạp (vd Cổng Paifang, Chính Điện, Nhà Chợ có nội thất), **tiếp tục tách nhỏ thành các cụm bộ phận chính** (vd: `Mái cong + Đấu củng`, `Trụ đá + Chân đế trống`, `Mặt tiền cửa + Sư tử đá`, `Quầy hàng nội thất`) và dùng **Template 3** gen tờ cận cảnh đa góc riêng cho từng cụm phức tạp để đảm bảo đồng bộ style và không bị mất chi tiết khi dựng 3D.
+   - Lập bảng **Observed vs. Inferred** theo [STUDIES_TEMPLATE.md](templates/STUDIES_TEMPLATE.md) khóa chặt kích thước (`W × D × H`) và tỷ lệ từng phần trước khi dựng mesh.
+
+---
+
+## Stage 3 — Phân rã Bộ phận & Quy trình AI tạo Mesh + Gen Texture Sạch
+
+### 3.1. Tách công trình thành từng phần để dựng & lắp ghép (Part-by-Part Decomposition)
+Tuyệt đối không sinh 1 công trình thành 1 cục mesh khổng lồ duy nhất. Với mỗi công trình (ví dụ 1 ngôi nhà), tách thành các **Part độc lập tuân thủ lưới `1.0 m` / `0.5 m`**:
+
+| Nhóm Part | Các mảnh con (Modules) | Vai trò lắp ghép & tái sử dụng |
+| --- | --- | --- |
+| **1. Foundation** | `Plinth_Corner`, `Plinth_Straight_3m`, `Steps_3m` (có **skirt âm `-0.40 m`**) | Tự thích ứng nền Terrain dốc nhẹ, không hở chân |
+| **2. Structure / Frame** | `Column_3m`, `Beam_3m`, `Bracket_Set` | Khung chịu lực đồng bộ kích thước bay (`3.0 m`) |
+| **3. Wall Modules** | `Wall_Solid_3m`, `Wall_Window_3m`, `Wall_Door_3m`, `Gable_End` | Hoán đổi nhanh mặt đứng; hỗ trợ bật/tắt Wall Cutaway |
+| **4. Roof Modules** | `Roof_Slope_3m`, `Roof_Corner_Eave`, `Roof_Ridge_3m`, `Roof_Valley` | Giữ silhouette mái cong 3D; mặt mái giữa phẳng + Normal Map ngói |
+| **5. Trim & Interior Props** | `Door_Leaf`, `Window_Lattice`, `Lantern`, `Table`, `Jar` | Gắn qua Snap Socket hoặc Nested Prefab |
+
+### 3.2. Quy trình khép kín để AI tạo Mesh Sạch, LOD theo độ phức tạp & Texture khớp Ref (xem [u3d-asset-generation](../agent/skills/u3d-asset-generation/SKILL.md))
+1. **Khóa ngân sách từng Part & đầu tư đúng chi tiết:** Chia tổng Triangle Budget cho từng Part và **sử dụng chủ động `50%–85%` trần LOD0** cho công trình Hero/chính để điêu khắc chi tiết thật (mái cong, đầu đao, đấu củng, chân cột chạm, khung cửa có chiều sâu) thay vì dựng khối hộp trơ trụi — ngân sách Mobile nhằm loại bỏ **hình học thừa**, không phải cắt bỏ chi tiết tạo dáng.
+2. **Tách rõ Geometry vs. Normal Map:**
+   - *Hình học 3D:* Mô hình hóa mọi chi tiết làm nên silhouette và chiều sâu kiến trúc (mái cong, diềm mái, cột, đấu củng, bậc cấp, hốc cửa thật, song cửa, đầu hồi, lan can).
+   - *Bề mặt lặp phẳng:* Ngói giữa mái, mạch gạch đá, vân gỗ, rơm rạ mịn, phù điêu nông → dùng **Trim Sheet / Tileable PBR + Normal Map**, **cấm** sinh hàng nghìn hình trụ/hộp nhỏ.
+3. **Kỷ luật Topology sạch:**
+   - **Xóa sạch mặt ẩn** (mặt áp đất, mặt áp tường kín, mặt bên trong ống đặc) để tiết kiệm tris & fill-rate.
+   - **Cấm Z-fighting & trùng mặt:** Giao mái chữ L / góc tường phải cắt đúng rãnh khe 45°; độ dày tường/diềm mái tối thiểu `0.10 m`.
+   - **Winding & Normals chuẩn Unity Left-Handed:** Dùng helper kiểm hướng (`QuadFacing`/`TriFacing`) đảm bảo mọi mặt hướng ra ngoài; tính đủ `RecalculateTangents()`; hạn chế `Cull Off` trừ tán lá.
+   - **UV chuẩn Texel Density (`256–512 px/m`):** Hướng UV đồng nhất (thớ gỗ chạy dọc cột/xà, hàng ngói chạy dọc dốc mái) và khớp tọa độ trên **Trim Sheet**.
+4. **Sinh LOD theo độ phức tạp từng tài sản:**
+   - **Đơn giản (`< 150 tris`):** Chỉ `LOD0` → Culled (`1 tầng`).
+   - **Trung bình (`150 – 1,200 tris`):** `LOD0` → `LOD1` (~45%) → Culled (`2 tầng`).
+   - **Phức tạp / Hero / Cây lớn (`> 1,200 tris`):** Đủ `3 tầng` `LOD0` → `LOD1` (~45%) → `LOD2` (~18–25% hoặc cross-card) → Culled.
+5. **Phân tích lại từ Ref để Gen Texture khớp từng Part (Clean Ref-Matched Texture Pipeline):**
+   - Đối chiếu lại **cả ảnh Ref tổng lẫn tờ Turnaround / Sub-Part** cho từng bộ phận để chốt màu Albedo thực, vị trí rêu/ố ẩm, độ nhám (Smoothness) và độ nổi (BumpScale). Có thể dùng **Template 4** ([AI_REF_PROMPT_TEMPLATES.md](AI_REF_PROMPT_TEMPLATES.md)) tạo mẫu bề mặt phẳng.
+   - **Nguyên tắc Albedo trung tính (Delighted) & Seamless 2×2:** Không dính bóng nắng gắt hay highlight giả; kiểm tra ghép 2×2 không lộ đường nối hoặc sọc sóng lặp; đủ 3 kênh PBR chuẩn URP (`Albedo _D` sRGB ASTC 6×6, `Normal _N` Linear ASTC 5×5, `MaskMap _M` Linear ASTC 6×6, Mipmaps ON, `Read/Write = OFF`).
+   - **Padding chống bleed mipmap:** Với Atlas (Prop / Foliage / NPC), giữ lề trống tối thiểu `8–16 px` và bleed màu nền ra ngoài alpha mask.
+6. **Bake GUID-safe + Collider đơn giản + Lắp ghép Assembly Prefab:**
+   - Xuất Mesh `.asset` qua Builder ngoài `Assets/` (`AgentScripts/Builders/`). Trên Unity 6, cập nhật Mesh tại chỗ bằng `existing.Clear()` + copy mảng đỉnh/normal/tangent/UV/triangles + `UploadMeshData(false)` (giữ nguyên GUID `.meta` và cập nhật GPU tức thì).
+   - Gắn `LODGroup`, `StaticEditorFlags`, **URP Rendering Layer Masks**, và **`BoxCollider`/`CapsuleCollider`** nguyên thủy. Ghép các Part Prefab thành **Nested Assembly Prefab** sạch (không nhúng đế Studio).
+7. **Cổng Kiểm tra Ref & Vòng lặp Làm lại (Ref-Check Reject/Redo Gate):**
+   - Đưa Assembly Prefab vào Study Scene (`Scenes/Studies/`) đứng cạnh khối người `1.70 m`, chụp các góc khớp tờ Turnaround (`Front / Side / 3/4 / Reverse` + cắt mái/tường), ghép **Contact Sheet đối chiếu Ref vs. 3D** (`build_contact_sheet.py`) và chạy `AuditMobileBudget.cs`.
+   - **Nếu sai dáng, thiếu chi tiết, lật mặt, lệch màu texture, sai tỷ lệ `1.70 m` hoặc lỗi audit → quay lại đúng công đoạn gây lỗi** (tách lại Sub-Ref, sửa Mesh/LOD hoặc gen lại Texture) rồi kiểm tra lại đến khi đạt chuẩn mới được đưa sang Level Design!
+
+---
+
+## Stage 4 — Unity Terrain cho Ground (Sculpt trước → Paint Layer sau)
+
+Thay vì tạo lưới tĩnh phẳng hoặc shader đường hardcode khó chỉnh sửa, **toàn bộ mặt đất thế giới dùng Unity Terrain** để Level Designer & AI tùy chỉnh tự do mà vẫn đạt chuẩn hiệu năng Mobile:
+
+1. **Phân tích các lớp mặt đất từ ảnh Ref (Tối đa 4 Layers / Tile cho Mobile 1-Pass):**
+   - Đọc ảnh ref và gom toàn bộ bề mặt đất về đúng **4 `TerrainLayer` cốt lõi** (vượt 4 layer sẽ buộc URP chạy thêm splat pass, tốn gấp đôi bandwidth GPU trên Android!):
+     - **Layer 0 (Base):** Cỏ / Rêu nền tự nhiên (`GrassMoss`)
+     - **Layer 1 (Primary Path):** Đường đất nện ấm (`PackedDirt`)
+     - **Layer 2 (Wear / Edge):** Sỏi đá rìa đường / đất khô mòn (`GravelEdge`)
+     - **Layer 3 (Accent / Special):** Đất ẩm rêu chân tường / bùn / cát ven bờ (`DampSoil` hoặc `StoneTransition`)
+   - *Lưu ý cho sân lát đá vuông (Plaza):* Có thể dùng 1 Layer đá lát trên Terrain **hoặc** 1 tấm decal/mesh mỏng (`< 400 tris`) dùng Trim/Tileable Normal Map đặt phẳng lên nền Terrain đã san bằng, kết hợp sơn rêu/đất mềm ở viền ngoài bằng Terrain Layer 0/2 để không bao giờ lộ đường cắt giả.
+2. **Tạo bộ Texture & `TerrainLayer` `.asset` sạch:**
+   - Sinh 4 bộ Tileable PBR sạch (`512²` hoặc `1024²`, không bóng nắng gắt, seamless 2×2): Albedo (`_D`), Normal (`_N`), MaskMap (`_M` với `Smoothness` thấp `0.06–0.18` để đất không bị bóng nhựa).
+   - Tạo `TerrainLayer` `.asset` với `tileSize` phù hợp tỷ lệ (`4×4 m` đến `8×8 m`).
+3. **Cấu hình `TerrainData` chuẩn Mobile:**
+   - Kích thước phủ đủ vùng chơi + rìa khung hình (vd `128 × 128 m` hoặc `256 × 256 m`).
+   - `heightmapResolution`: `257` (vùng nhỏ/vừa) hoặc `513` (vùng lớn); `alphamapResolution`: `512`.
+   - Bật `terrain.drawInstanced = true` (GPU Instancing cho Terrain URP!), đặt `heightmapPixelError = 8..12` và `basemapDistance = 60..100 m` (giảm tải mảnh xa trên Mobile).
+4. **Thứ tự thao tác bắt buộc: SCULPT TRƯỚC → PAINT SAU:**
+   - **Bước 4A — Sculpt Heightmap:** Khóa cao độ cốt nền chuẩn (vd Sân = `Y = 0.00 m`, Đường làng = `-0.08 m`, Đồi rìa ngoài = `+0.4..+2.5 m`, Lòng sông/hồ = `-0.8..-1.5 m`). Luôn **san phẳng plateau** tại mọi footprint công trình & giao lộ trước khi vẽ họa tiết.
+   - **Bước 4B — Paint Splatmap / Alphamap:** Phủ nền Layer 0 (`100%`) → tô dải đường Layer 1 theo bản đồ đường đi (cọ biên mềm + biến thiên nhiễu hữu cơ) → dặm sỏi mòn Layer 2 dọc vai đường & sân trước công trình → dặm đất ẩm/rêu Layer 3 tại chân tường, chân bậc và vùng khuất nắng.
+   - *Mẫu tự động hóa:* Xem [SampleTerrainBuilder.cs](../agent/scripts/unity/Templates/SampleTerrainBuilder.cs) (chạy ngoài `Assets/` qua `unity command script run`).
+
+---
+
+## Stage 5 — Direct-Overlay 50/50 + Edge Graybox Verification Gate trên Terrain
+
+Trước khi gắn các Prefab chi tiết hay rải đạo cụ:
+1. Dùng chính `Assets/_Project/Data/placement-catalog.json` + thông số Camera đã giải ở Stage 1 đặt các khối Graybox đúng kích thước `W × D × H` (có thanh cyan đánh dấu mặt tiền và khối nhân vật `1.70 m`) lên Unity Terrain đã sculpt & paint.
+2. Chụp đồng thời **Unity Ref Camera** (cùng độ phân giải với `reference.png`) và **Unity 90° Top-Down**, rồi chạy **`python -B scripts/overlay_compare.py`** để:
+   - **Chồng đè trực tiếp 50/50 + viền cạnh Sobel cyan** của Graybox lên ngay `reference.png` (`graybox-overlay.png`) — mọi sai lệch dù chỉ `30–50 cm` về vị trí, chiều cao hay góc mái đều lộ ngay tức thì (khắc phục hoàn toàn điểm mù khi chỉ đặt 2 ảnh cạnh nhau!).
+   - Ghép bảng 2×2 `layout-overlay-gate.png` đối chiếu song song `rectified-ground.png` vs `Unity TopDown90`.
+3. Nếu còn khối nào chưa ôm khít công trình trên `reference.png` → chỉnh ngay trong `placement-catalog.json` (tốn vài giây) và chạy lại vòng Overlay Gate trước khi chuyển sang Stage 6!
+
+---
+
+## Stage 6 — Level Design Assembly (Đặt Props, Grounding, Foliage & Lighting)
+
+1. **Đặt Công trình & Tường theo Placement Catalog:**
+   - Đọc danh sách `(AssetId, WorldPos, YawDeg, UniformScale)` từ `Assets/_Project/Data/placement-catalog.json` (tuyệt đối giữ tỷ lệ đồng nhất `scale = 1` nếu không có lý do bố cục đặc biệt đã ghi chú).
+   - Hạ cốt đặt khớp bề mặt `Terrain.SampleHeight(pos)` tại tâm footprint — nhờ **chân móng âm `-0.40 m`** (Plinth Skirt), công trình bám chắc xuống đất không bao giờ bị hở đáy.
+2. **Đặt Đạo cụ kể chuyện (Story Props) & kiểm tra lưu thông:**
+   - Đặt bàn, quầy, chum, xe kéo, giàn phơi theo cụm chức năng quanh lối vào và hiên nhà.
+   - Bám sát cao độ bề mặt thật (`Physics.Raycast` / `Terrain.SampleHeight`) với sai số tiếp xúc `< 5 mm`, giữ hành lang đi lại tối thiểu `1.2 m`.
+3. **Phủ Đá tảng & Cây cối theo cụm tự nhiên (Foliage Composition):**
+   - Đặt đá tảng che điểm nối giữa chân tường, bậc cấp và nền Terrain.
+   - Đặt cây lớn tạo khung hình và bóng râm; nhóm bụi cây, cỏ và hoa dọc chân tường, góc râm và rìa đường (tuyệt đối không rải đều như bàn cờ).
+   - Bật **GPU Instancing** / Terrain Tree & Detail với `LODGroup` (Billboard ở xa) để giữ số batch & alpha overdraw trong trần Mobile.
+4. **Ánh sáng, Bake & Culling chuẩn Mobile:**
+   - Thiết lập 1 Directional Sun chính (Mixed/Baked), ánh sáng trời Trilight/Skybox mềm, hạn chế Realtime Point Light (ưu tiên Baked + Light Probes cho đèn lồng/nội thất).
+   - Bake **Occlusion Culling** và **NavMeshSurface** sau khi khóa vị trí tĩnh.
+
+---
+
+## Stage 7 — Mobile Android QA & Budget Audit Gate
+
+Không bàn giao level trước khi vượt qua đủ 4 cổng kiểm định:
+
+1. **Mobile Budget Audit (`agent/scripts/unity/Checks/AuditMobileBudget.cs`):**
+   - Chạy qua `unity command script run` để kiểm tra tự động:
+     - Số tris từng công trình & tổng scene không vượt ngân sách đã chốt;
+     - Unity Terrain `<= 4` `TerrainLayer`, bật `drawInstanced`;
+     - Không tồn tại Built-in shader (pink/nặng), không có texture quá khổ (`> 2048`) hoặc `Read/Write = true` thừa;
+     - Các công trình/cây lớn có đủ `LODGroup` và không dùng `MeshCollider` nặng cho prop nhỏ.
+2. **Grounding & Console Audit:**
+   - Chạy `SampleSceneProbe.AuditGroundingJson` xác nhận tiếp xúc đất `< 5 mm` trên Terrain & sàn đá.
+   - Xác nhận `0` compile error và `0` console error từ cursor đã lưu.
+3. **Play-mode Visual QA & Contact Sheet:**
+   - Thực hiện đủ Play-mode Verification Loop (`job wait` `Time.frameCount` → `capture game_view` → `compare_captures.py` kiểm tra cả hoàn nguyên & biến thiên → `build_contact_sheet.py` gom lưới góc nhìn → đối chiếu bằng `artifacts/compare.html`).
+4. **Visual 6-Axis & Thermal/Overdraw Review:**
+   - Duyệt mắt thường cả 6 trục (Massing, Roof, Facade, Material/Texel consistency, Grounding trên Terrain, Function) và kiểm tra góc nhìn Mobile (`16:9` ngang & `9:19` dọc nếu áp dụng).

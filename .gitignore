@@ -1,0 +1,56 @@
+# Unity generated folders (applies to every sub-project under projects/)
+projects/*/[Ll]ibrary/
+projects/*/[Tt]emp/
+projects/*/[Oo]bj/
+projects/*/[Bb]uild/
+projects/*/[Bb]uilds/
+projects/*/[Ll]ogs/
+projects/*/[Uu]ser[Ss]ettings/
+projects/*/[Mm]emoryCaptures/
+projects/*/[Rr]ecordings/
+projects/*/.vs/
+projects/*/.idea/
+
+# Unity IDE / OS / Build artifacts
+*.csproj
+*.unityproj
+*.sln
+*.slnx
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+.vsconfig
+.DS_Store
+Thumbs.db
+sysinfo.txt
+*.apk
+*.aab
+*.unitypackage
+*.app
+
+# Repeatable QA capture runs (keep artifacts/qa-baseline/ tracked)
+projects/*/artifacts/qa-runs/
+**/Screenshots/
+*.mp4
+*.webm
+
+# Python & Node tooling caches
+**/__pycache__/
+*.py[cod]
+**/node_modules/
+
+# Secrets & local machine credentials
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.ulf

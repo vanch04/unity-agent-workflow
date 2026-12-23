@@ -1,0 +1,42 @@
+---
+name: u3d-asset-generation
+description: "Run the closed-loop AI asset production workflow for Unity 6 Mobile-ready 3D assets: clarify blurry refs, isolate multi-view turnarounds with scale lock, recursively sub-split detailed assets, build rich part-by-part meshes within fixed Mobile triangle budgets, author complexity-driven LODs and ref-matched delighted PBR textures, assemble Nested Prefabs, and enforce a strict ref-check redo loop."
+---
+
+# Unity Asset Generation (Closed-Loop Ref-to-Prefab Factory)
+
+Produce clean, visually rich, Mobile-ready Unity 6 URP 3D assets from visual references — never wasteful over-tessellated geometry, and never bare blocky placeholders.
+
+Read [asset loop and LOD matrix](references/asset-loop-and-lod-matrix.md), [project structure rules](../../../docs/PROJECT_STRUCTURE_RULES.md), [mobile asset standards](../../../docs/MOBILE_ASSET_STANDARDS.md), [AI ref prompt templates](../../../docs/AI_REF_PROMPT_TEMPLATES.md), and [ref-to-level pipeline](../../../docs/REF_TO_LEVEL_PIPELINE.md) before authoring new assets or builders. Place ALL AI-generated outputs strictly inside **`Assets/_AI_Generated/{Meshes,Textures,Materials,Prefabs}/`**, contour JSONs in `Assets/Data/Contours/`, Study Scenes in `Assets/Scenes/Studies/`, and project builders in `AgentBuilders/`.
+
+## Core philosophy: Mobile-Smart Detail (No Waste, Never Starved)
+
+Fixed Mobile triangle budgets exist to **eliminate wasteful AI geometry** (unseen bottom/interior faces, 3D micro-tiles on flat roofs, dense stone paving meshes, 500+ tri MeshColliders) — **NOT** to strip away architectural character or turn hero structures into crude boxes.
+
+- **Use the budget intentionally:** Aim for **50%–85% of the asset's assigned LOD0 triangle ceiling** on Hero and Secondary structures to sculpt genuine 3D silhouette & architectural craft (curved upturned eaves, multi-tier `dougong` brackets, carved drum-scroll plinths, recessed door/window frames & mullions, hip ribs, stepped kerbs, lantern frames).
+- **Offload only flat/repeating micro-grain** (mid-roof pan tiles, brick/stone mortar joints, wood grain, straw strands, shallow bas-relief) into crisp Normal Maps and shared Trim Sheets (`256–512 px/m`).
+
+## Mandatory 8-Step Closed-Loop Asset Pipeline
+
+Execute every standalone building, landmark, prop, foliage asset, or character through this loop:
+
+1. **Audit & Clarify Source Ref (Optional Upscale):** Inspect the raw reference. If the target asset is blurry, low-resolution, or heavily occluded, run **Template 1** from [AI_REF_PROMPT_TEMPLATES.md](../../../docs/AI_REF_PROMPT_TEMPLATES.md) using the project's locked `STYLE_ANCHOR` to sharpen details WITHOUT altering layout or design.
+2. **Isolate Single Master Turnaround & Lock Scale (`1.70 m`):** Extract the asset into ONE authoritative shadowless neutral-grey (`#808080`) 3-view / 4-view turnaround sheet (`artifacts/references/isolated/<slug>-turnaround.png`) via **Template 2**. Once approved, this Master Turnaround is the **sole geometric ground truth** (never mix contradicting details from other refs!). Lock real-world dimensions (`W × D × H` in metres against the `1.70 m` human reference), pivot (`bottom-center` or `bottom-left` snap module), `-0.35..-0.50 m` terrain skirt depth, and fixed LOD0 budget in `docs/studies/<slug>.md`.
+3. **Crop-Conditioned Sub-Part Split & Visual Element Blueprint (for Large / Complex Assets):**
+   - **Never generate sub-part sheets from text alone!** First crop the exact target region directly from the approved Master Turnaround using `python -B agent/scripts/python/crop_ref.py <turnaround> --box x0,y0,x1,y1 --out <crop.png>`, then pass that crop into `image-generator` (**Template 3** + `STYLE_ANCHOR`) to sharpen/isolate WITHOUT adding or inventing elements absent from the parent turnaround. Visually verify `crop` vs `sub-part sheet` side-by-side before proceeding (reject immediately on any drift!).
+   - Write a **Structured Visual Element Blueprint** in `docs/studies/<slug>.md` counting every micro-structural element visible on the approved turnaround/sub-part sheets (e.g., gable/hip separation ridges, `wa dang` eave drip-tile row, `chuan` dentil rafter row, curved `gong` + trapezoidal `dou` bracket clusters, recessed carved plaque tiers, ornament count) so no characteristic architectural tier is omitted during modeling.
+4. **Generate Ref-Matched Carved PBR Trim Sheets & 2.5D Ornament Contours FIRST (`agent/scripts/python/image_to_pbr.py`):**
+   - **FORBID** using raw C# `Mathf.Sin/Cos` noise for carved cultural motifs (hexagonal cartouches, lotus scrolls, Greek-key `hui wen` borders, drum medallions, dragon heads)!
+   - Generate crisp flat orthographic **Carved Relief Trim Sheets** (**Template 4B**) and **2.5D Ornament Cutout Sheets** (**Template 4C**) anchored to the approved turnaround/sub-part sheets, then run `python -B agent/scripts/python/image_to_pbr.py` to deterministically extract:
+     - **Delighted Albedo (`_D.png`)** + **Multi-Scale Scharr Tangent-Space Normal (`_N.png`)** + **URP Cavity MaskMap (`_M.png`)** (configured with Android ASTC `6×6`/`5×5`, Mipmaps ON, `isReadable = false`);
+     - **2.5D Silhouette Contour JSON (`--contour-out`)** with exact planar UVs for complex silhouette ornaments (`Chiwen`, `Lotus Crest`, `Que Ti`, `Bao Gu Shi` profiles) so Unity C# builders can extrude beveled 2.5D meshes with 100% ref-accurate silhouette AND real carved normal/albedo maps!
+5. **Analyze Parts & Generate Clean Part-by-Part Unity Meshes (`LOD0`) + Complexity-Driven LODs:** Author out-of-Assets C# builders in `AgentBuilders/` (run via `unity command script run --caller plugin --skill u3d-asset-generation` — zero domain reloads). Enforce:
+   - Exact **Blueprint Checklist** coverage (curved brackets, flared `dou` blocks, dentil rafters, `wa dang` drip-tile row, `Xie Shan` stepped gable ridges, contour-extruded ornaments, exact UV-band mapping onto the Image-to-PBR Trim Sheet);
+   - Outward Unity Left-Handed clockwise winding (`Cross(b - a, c - a)` strictly outward via `QuadFacing`/`TriFacing` helpers), zero hidden faces, zero Z-fighting, minimum `0.10 m` structural thickness, `RecalculateTangents()`;
+   - GUID-preserving in-place Unity 6 Mesh updates (`existing.Clear()` + direct vertex/normal/tangent/UV/triangle assignment + `UploadMeshData(false)`);
+   - Pure primitive `BoxCollider` / `CapsuleCollider` proxies (zero heavy `MeshCollider`);
+   - **Complexity-driven LOD tiers** (see [asset-loop-and-lod-matrix.md](references/asset-loop-and-lod-matrix.md)): Simple `< 150 tris` (`1 tier`), Medium `150–1,200 tris` (`2 tiers`), Complex/Hero/Foliage `> 1,200 tris` (`3 tiers`).
+6. **Tune Materials & Seamless Tiling Check:** Bind the extracted Image-to-PBR textures (`_D`, `_N`, `_M` -> `_MetallicGlossMap` / `_OcclusionMap`) to `Universal Render Pipeline/Lit`, verify `2×2` tiling on repeatable bands (`--tile-preview`), and verify crisp grazing-angle relief response without brick-grid bleed onto monolithic carvings. Note: in Unity C#, always use an explicit `SmoothStepEdge(e0, e1, x)` helper rather than `Mathf.SmoothStep(from, to, t)` for any procedural mask!
+7. **Assemble Nested Prefab:** Compose all part prefabs (`Assets/_Project/Prefabs/Modules/<Asset>/`) into one clean Nested Prefab (`Assets/_Project/Prefabs/Buildings|Props|Foliage/PF_<Cat>_<Name>.prefab`) with `LODGroup`, `Colliders`, `StaticEditorFlags`, and URP Rendering Layer Masks. Never bake Study-only plinths or guides into the MainWorld Prefab.
+8. **Strict Ref-Check & Reject/Redo Loop:** Mount the assembled Prefab in an isolated Study Scene (`Assets/_Project/Scenes/Studies/<Name>_Study.unity`) beside the `1.70 m` human proxy (`PF_Ref_Human170`). Capture matching views (Front, Side, 3/4, Reverse, plus Roof/Wall Cutaway for buildings), build a **Ref-vs-3D comparison sheet** via `agent/scripts/python/build_contact_sheet.py`, run `agent/scripts/unity/Checks/AuditMobileBudget.cs`, and visually inspect every angle.
+   - **If ANY defect appears** (silhouette mismatch vs. ref, starved/blocky hero detail, inverted faces, seams/Z-fighting, wrong scale vs. `1.70 m`, texture hue/tiling mismatch, or budget/audit failure): **STOP, pinpoint the exact failing stage (Step 2/3 sub-ref, Step 4 mesh, Step 5 LOD, or Step 6 texture), fix it, rebuild, and re-verify** before authorizing integration into any Region Scene via [u3d-reference-architecture](../u3d-reference-architecture/SKILL.md) or [u3d-world-expansion](../u3d-world-expansion/SKILL.md).

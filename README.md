@@ -1,35 +1,44 @@
-# Unity 6 Workflow Kit (`unity-workflow`)
+# Unity 6 Workflow Kit (`unity-agent-workflow`)
 
-Bộ khung quy trình hoàn chỉnh chuyển thể từ kiến trúc phát triển `jx3d` sang **Unity 6 (URP Render Graph + `unity-cli` + `com.unity.pipeline`)**.
+Kho tổng hợp toàn bộ **quy trình, tài liệu, bộ skill và bộ script dùng chung** để phát triển cảnh/game 3D trên **Unity 6 (URP Render Graph + `unity-cli` + `com.unity.pipeline`)** hướng tới hiệu năng Mobile Android tầm trung — tách biệt hoàn toàn với các dự án Unity ứng dụng trong `projects/`.
 
-## Triết lý vận hành
+## Cấu trúc kho gốc (`unity-agent-workflow/`)
 
-- **Code-First ở Editor, Native ở Runtime:** Giữ mã nguồn C# (Builder nằm ngoài `Assets/` tại `AgentScripts/`), dữ liệu JSON/`ScriptableObject` và seed xác định làm nguồn chân lý; bake ra Mesh `.asset`, Prefab, Collider, `LODGroup`, NavMesh và Lightmap để runtime tận dụng tối đa SRP Batcher, GPU Resident Drawer và Occlusion Culling.
-- **Độc lập trước, tích hợp sau:** Mọi công trình hoặc nhân vật mới đều được dựng và duyệt trong Study Scene tách riêng (`Scenes/Studies/`) trước khi gắn vào bản đồ chính.
-- **Không phụ thuộc tên object ngầm:** Loại bỏ hoàn toàn pattern duyệt scene + regex `mesh.name`; thay bằng URP Rendering Layers, Shader Graph keywords và registry tường minh.
-- **QA 3 tầng có bằng chứng:** Kiểm tra biên dịch/console (`console status`) → EditMode/PlayMode Unit Tests (`test run`) → Play-mode Verification Loop (`job wait` + `capture game_view` + pixel diff).
-
-## Cấu trúc thư mục
+Xem chi tiết hợp đồng thư mục (cả Root lẫn cây chuẩn Unity `Assets/` + `Assets/_AI_Generated/`) tại **[docs/PROJECT_STRUCTURE_RULES.md](docs/PROJECT_STRUCTURE_RULES.md)**.
 
 | Đường dẫn | Mục đích |
 | --- | --- |
-| [AGENTS.md](AGENTS.md) | Hợp đồng quy tắc cho AI agent & lập trình viên, định tuyến vào `.skill/`. |
-| [.gitignore.unity](.gitignore.unity) | Mẫu `.gitignore` chuẩn Unity 6 (đổi tên thành `.gitignore` khi copy sang repo Unity). |
-| [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md) | Hợp đồng hệ tọa độ (`CoordBridge`), URP 6, `IRegionController`, chất lượng và nhân vật. |
-| [docs/WORKFLOW.md](docs/WORKFLOW.md) | Runbook cài đặt, vòng lặp làm việc nhanh bằng `unity-cli`, kiểm thử 3 tầng, tối ưu Web và phát hành. |
-| [artifacts/game-progress.md](artifacts/game-progress.md) | Nhật ký bàn giao xuyên phiên làm việc. |
-| [AgentScripts/README.md](AgentScripts/README.md) | Cách viết & chạy C# Builder ngoài `Assets/` qua `unity command script run` không gây Domain Reload. |
-| [AgentScripts/Builders/SampleStudyBuilder.cs](AgentScripts/Builders/SampleStudyBuilder.cs) | Mẫu C# Builder dựng Study Prefab + Mesh `.asset` + `LODGroup` + tách đế trưng bày. |
-| [scripts/compare_captures.py](scripts/compare_captures.py) | Script Python (không cần Node/npm) kiểm tra ảnh chụp `capture game_view` (variance + luma diff với baseline). |
-| [.skill/README.md](.skill/README.md) | Danh mục 7 skill chuyên trách (`u3d-*`) kèm validator `validate_pack.py`. |
+| [AGENTS.md](AGENTS.md) | Hợp đồng quy tắc chuẩn cho AI Agent, định tuyến vào `docs/` và `agent/`. |
+| [.agents/skills.json](.agents/skills.json) | Cấu hình auto-discovery trỏ vào `agent/skills/` để mọi project con trong `projects/` tự nạp đủ 9 skill (không cần cài global). |
+| [docs/](docs/WORKFLOW.md) | **Kho tài liệu chung cho cả người và Agent:** `WORKSPACE_WORKTREE.md` *(tự xuất)*, `PROJECT_STRUCTURE_RULES.md`, `WORKFLOW.md`, `REF_TO_LEVEL_PIPELINE.md`, `DECOMPOSITION_PLAYBOOK.md`, `MOBILE_ASSET_STANDARDS.md`, `VERIFICATION_CONTRACTS.md`, `AI_REF_PROMPT_TEMPLATES.md` và `docs/templates/`. |
+| [agent/skills/](agent/skills/README.md) | **Bộ 9 skill chuyên trách (`u3d-*`):** `u3d-scene-director`, `u3d-level-layout`, `u3d-asset-generation`, `u3d-reference-architecture`, `u3d-urp-rendering`, `u3d-world-expansion`, `u3d-environment-life`, `u3d-interaction`, `u3d-qa-release`. |
+| [agent/scripts/python/](agent/scripts/README.md) | **Bộ 9 script Python dùng chung (0 pip dependency):** `validate_pack.py`, `export_context_worktree.py`, `rectify_ground_plane.py`, `overlay_compare.py`, `grid_topdown_plan.py`, `crop_ref.py`, `image_to_pbr.py`, `compare_captures.py`, `build_contact_sheet.py`. |
+| [agent/scripts/unity/](agent/scripts/README.md) | **Bộ script C# ngoài `Assets/` (0 domain reload):** `Checks/` dùng chung cho mọi project (`AuditMobileBudget.cs`, `SampleSceneProbe.cs`) và `Templates/` (`SampleStudyBuilder.cs`, `SampleTerrainBuilder.cs`). |
+| `references/` | Dự án tham khảo bên ngoài (ví dụ `references/jx3d_webgl/`). |
+| `projects/` | **Các dự án Unity 6 ứng dụng thực tế** (mỗi project tuân thủ cây Unity chuẩn + tách riêng `Assets/_AI_Generated/`). |
 
-## Cách đưa vào dự án Unity 6 mới
+## Khởi tạo dự án Unity 6 mới trong `projects/`
 
-1. Tạo dự án Unity 6 (URP 3D) và cài `unity-cli` cùng package `com.unity.pipeline` (`unity pipeline install`).
-2. Sao chép toàn bộ nội dung trong `unity-workflow/` vào thư mục gốc của dự án Unity mới (đổi `.gitignore.unity` thành `.gitignore`).
-3. Điền thông tin thực tế của dự án (tên repo, phiên bản Editor, vùng khởi đầu, bảng màu Art Bible) vào [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md).
-4. Kiểm tra tính toàn vẹn của bộ skill bất cứ khi nào sửa tài liệu:
+1. Tạo dự án Unity 6 (URP 3D) tại `projects/<ten-du-an>/` và cài `com.unity.pipeline` (`unity pipeline install --project-path projects/<ten-du-an>`).
+2. Copy các file mẫu cần thiết từ `docs/templates/`:
+   - `.gitignore.unity` → `projects/<ten-du-an>/.gitignore`
+   - `PROJECT_CONTEXT.template.md` → `projects/<ten-du-an>/docs/PROJECT_CONTEXT.md`
+   - `game-progress.template.md` → `projects/<ten-du-an>/artifacts/game-progress.md`
+   - `compare.html` → `projects/<ten-du-an>/artifacts/compare.html`
+3. **Không copy** `agent/scripts/python/` hay `agent/scripts/unity/Checks/` sang project con — gọi trực tiếp từ thư mục dùng chung ở root. Mọi tài sản AI sinh ra đặt trong `Assets/_AI_Generated/`, còn Builder đặc thù của project đặt trong `projects/<ten-du-an>/AgentBuilders/`.
+
+## Kiểm định toàn vẹn bộ Skill & Script dùng chung
+
+Chạy từ thư mục gốc `unity-agent-workflow/` bất cứ khi nào sửa tài liệu, skill hoặc script:
 
 ```bash
-python .skill/scripts/validate_pack.py --self-test
+python -B agent/scripts/python/validate_pack.py --self-test
+python -B agent/scripts/python/export_context_worktree.py --self-test
+python -B agent/scripts/python/rectify_ground_plane.py --self-test
+python -B agent/scripts/python/overlay_compare.py --self-test
+python -B agent/scripts/python/grid_topdown_plan.py --self-test
+python -B agent/scripts/python/crop_ref.py --self-test
+python -B agent/scripts/python/image_to_pbr.py --self-test
+python -B agent/scripts/python/compare_captures.py --self-test
+python -B agent/scripts/python/build_contact_sheet.py --self-test
 ```

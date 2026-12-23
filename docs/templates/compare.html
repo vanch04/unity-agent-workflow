@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unity 6 Visual Compare</title>
+<style>
+:root{color-scheme:dark;--gold:#e5bd83;--muted:#ada79c;--line:#ffffff24;--bg:#161614}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#efece4;font:14px system-ui,sans-serif}
+main{max-width:1920px;margin:auto;padding:20px 28px}
+header,nav,footer,.pickers{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+h1{font:500 clamp(20px,2vw,30px) Georgia,serif;margin:.12em 0}
+small{font:500 11px system-ui;letter-spacing:.14em;color:var(--gold);text-transform:uppercase}
+nav{gap:3px;padding:4px;border:1px solid var(--line);border-radius:10px}
+button,label.file{font:inherit;color:#c0bbb2;cursor:pointer;border:1px solid transparent;background:none;padding:6px 12px;border-radius:6px}
+button:hover,label.file:hover{color:#fff;background:#ffffff0c}
+button[aria-pressed=true]{background:#eee4d0;color:#211d16}
+label.file{border-color:var(--line);font-size:12px}
+label.file input{display:none}
+figure{width:100%;position:relative;margin:16px auto;aspect-ratio:16/9;overflow:hidden;isolation:isolate;--pos:50%;touch-action:none;cursor:ew-resize;outline:1px solid var(--line);background:#222220}
+figure:focus-visible{outline:2px solid var(--gold)}
+img{display:block;position:absolute;top:0;left:0;width:100%;height:100%;object-fit:contain;user-select:none;pointer-events:none}
+#before{clip-path:inset(0 calc(100% - var(--pos)) 0 0);position:absolute;inset:0}
+#split{height:100%;position:absolute;left:var(--pos);width:1px;background:#fff9ee;box-shadow:0 0 3px #0009}
+#split:after{content:'‹ ›';white-space:pre;font:20px Georgia;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#fff9ee;color:#28231c;width:34px;height:34px;line-height:31px;text-align:center;border-radius:50%}
+figcaption{position:absolute;bottom:12px;padding:5px 10px;background:#110f0bd6;backdrop-filter:blur(8px);font-size:12px;pointer-events:none;border-radius:4px}
+figcaption:first-of-type{left:12px}figcaption:last-of-type{right:12px}
+figure:not([data-mode=slide]) #split,figure:not([data-mode=slide]) figcaption{display:none}
+figure:not([data-mode=slide]) #before{clip-path:none}
+figure[data-mode=mix] #before{opacity:var(--pos)}
+figure[data-mode=diff] #before{mix-blend-mode:difference}
+figure[data-mode=diff]{cursor:default}
+section{display:flex;gap:4px;flex-wrap:wrap}section button[aria-pressed=true]{color:var(--gold);background:#e5bd8315}
+p{font-size:13px;color:var(--muted);margin:4px 0}
+</style>
+<main>
+<header>
+  <div>
+    <small id="meta">Unity 6 URP · Visual QA Compare</small>
+    <h1 id="title">Đối chiếu Reference / Baseline vs. Capture</h1>
+  </div>
+  <div class="pickers">
+    <label class="file">Chọn ảnh Gốc / Baseline<input type="file" id="pick-ref" accept="image/*"></label>
+    <label class="file">Chọn ảnh Capture mới<input type="file" id="pick-cur" accept="image/*"></label>
+    <nav aria-label="Chế độ đối chiếu">
+      <button data-mode="slide" aria-pressed="true">Kéo so sánh</button>
+      <button data-mode="mix">Chồng ảnh</button>
+      <button data-mode="diff">Sai khác</button>
+    </nav>
+  </div>
+</header>
+<figure id="stage" role="slider" tabindex="0" aria-label="Tỷ lệ ảnh gốc" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" data-mode="slide">
+  <img id="img-cur" src="qa-baseline/hero.png" alt="Unity Capture">
+  <div id="before"><img id="img-ref" src="references/reference.png" alt="Reference / Baseline"></div>
+  <div id="split"></div>
+  <figcaption id="cap-ref">Gốc / Baseline</figcaption>
+  <figcaption id="cap-cur">Capture mới</figcaption>
+</figure>
+<footer>
+  <section id="crops" aria-label="Vùng zoom nhanh"></section>
+  <p id="hint">Kéo trên ảnh hoặc dùng phím ← → để đối chiếu. Truyền ?ref=...&amp;cur=...&amp;title=... qua URL hoặc chọn file trực tiếp.</p>
+</footer>
+</main>
+<script>
+const opts = new URLSearchParams(location.search)
+const stage = document.querySelector('#stage')
+const hint = document.querySelector('#hint')
+const imgRef = document.querySelector('#img-ref')
+const imgCur = document.querySelector('#img-cur')
+if (opts.get('ref')) imgRef.src = opts.get('ref')
+if (opts.get('cur')) imgCur.src = opts.get('cur')
+if (opts.get('title')) document.querySelector('#title').textContent = opts.get('title')
+if (opts.get('refLabel')) document.querySelector('#cap-ref').textContent = opts.get('refLabel')
+if (opts.get('curLabel')) document.querySelector('#cap-cur').textContent = opts.get('curLabel')
+
+function syncAspect() {
+  const img = imgCur.naturalWidth ? imgCur : imgRef
+  if (img.naturalWidth && img.naturalHeight) {
+    stage.style.aspectRatio = img.naturalWidth + '/' + img.naturalHeight
+    document.querySelector('#meta').textContent =
+      'Unity 6 URP · ' + img.naturalWidth + ' × ' + img.naturalHeight
+  }
+}
+imgRef.addEventListener('load', syncAspect)
+imgCur.addEventListener('load', syncAspect)
+
+function bindFile(input, target) {
+  input.addEventListener('change', () => {
+    const file = input.files && input.files[0]
+    if (!file) return
+    target.src = URL.createObjectURL(file)
+  })
+}
+bindFile(document.querySelector('#pick-ref'), imgRef)
+bindFile(document.querySelector('#pick-cur'), imgCur)
+
+let value = 50
+function split(v) {
+  value = Math.max(0, Math.min(100, v))
+  stage.style.setProperty('--pos', value + '%')
+  stage.setAttribute('aria-valuenow', Math.round(value))
+  if (stage.dataset.mode === 'mix') {
+    hint.textContent = 'Ảnh gốc ' + Math.round(value) + '% · Capture ' + (100 - Math.round(value)) + '%'
+  }
+}
+function drag(e) {
+  const r = stage.getBoundingClientRect()
+  split(100 * (e.clientX - r.x) / r.width)
+}
+stage.onpointerdown = e => { stage.setPointerCapture(e.pointerId); drag(e) }
+stage.onpointermove = e => { if (stage.hasPointerCapture(e.pointerId)) drag(e) }
+stage.onkeydown = e => {
+  if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+    e.preventDefault()
+    split(e.key === 'Home' ? 0 : e.key === 'End' ? 100 : value + (e.key === 'ArrowLeft' ? -2 : 2))
+  }
+}
+for (const b of document.querySelectorAll('nav button')) {
+  b.onclick = () => {
+    for (const c of b.parentNode.children) c.setAttribute('aria-pressed', c === b)
+    stage.dataset.mode = b.dataset.mode
+    hint.textContent = b.dataset.mode === 'diff'
+      ? 'Vùng tối biểu thị hai ảnh khớp màu; vùng sáng biểu thị sai khác.'
+      : 'Kéo trên ảnh hoặc dùng phím ← → để đối chiếu.'
+    split(50)
+  }
+}
+const views = [
+  ['Toàn cảnh', 0.5, 0.5, 1],
+  ['Trung tâm', 0.5, 0.5, 2.2],
+  ['Góc trên trái', 0.25, 0.25, 2.4],
+  ['Góc trên phải', 0.75, 0.25, 2.4],
+  ['Góc dưới trái', 0.25, 0.75, 2.4],
+  ['Góc dưới phải', 0.75, 0.75, 2.4],
+]
+const cropsEl = document.querySelector('#crops')
+for (const [label, x, y, z] of views) {
+  const b = document.createElement('button')
+  b.textContent = label
+  b.setAttribute('aria-pressed', z === 1)
+  b.onclick = () => {
+    for (const c of b.parentNode.children) c.setAttribute('aria-pressed', c === b)
+    for (const img of stage.querySelectorAll('img')) {
+      img.style.width = img.style.height = (z * 100) + '%'
+      img.style.left = Math.min(0, Math.max(1 - z, 0.5 - x * z)) * 100 + '%'
+      img.style.top = Math.min(0, Math.max(1 - z, 0.5 - y * z)) * 100 + '%'
+    }
+  }
+  cropsEl.appendChild(b)
+}
+</script>
+</html>
