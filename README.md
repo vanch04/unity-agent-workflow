@@ -13,9 +13,9 @@ unity-agent-workflow/
 ├── plugin.json                  # Manifest Antigravity Plugin gốc (tự nhận skills + rules)
 ├── .agents/skills.json          # Đăng ký auto-discovery 1 cấp cho workspace/inherits
 ├── rules/AGENTS.md              # Bộ luật cốt lõi tự nạp khi bật Plugin
-├── skills/                      # 18 skills phẳng 1 cấp (6 Core + 12 Specialized, <= 6 KB/skill)
+├── skills/                      # 19 skills phẳng 1 cấp (6 Core + 13 Specialized, <= 6 KB/skill)
 │   ├── skill-router.json        # Bộ định tuyến 3 tầng JSON (Core -> Specialized -> Lessons & Styles)
-│   ├── README.md                # Mục lục 18 skills & kiến trúc 3 tầng
+│   ├── README.md                # Mục lục 19 skills & kiến trúc 3 tầng
 │   └── u3d-*/SKILL.md
 ├── lessons/                     # Tầng 3: Kinh nghiệm thực chiến xuyên dự án (<= 12 KB/file)
 │   ├── README.md
@@ -40,7 +40,7 @@ unity-agent-workflow/
 │   ├── python/                  # 11 công cụ Python (validate_pack, rectify, spatial_solver, terrain_mask, image_to_pbr, ...)
 │   └── unity/
 │       ├── Checks/              # 4 C# kiểm định ngoài Assets/ (AuditMobileBudget, IndexAssetLibrary, ExportAiAssetReport, SampleSceneProbe)
-│       └── Templates/           # 2 C# Builder mẫu (SampleStudyBuilder, SampleTerrainBuilder) + URP_MobileFoliageCutout.shader
+│       └── Templates/           # 2 C# Builders + URP_MobileFoliageCutout.shader + URP_MobileTerrainAntiTile.shader
 └── docs/                        # Đặc tả kỹ thuật tinh gọn + mẫu khởi tạo dự án
     ├── PROJECT_STRUCTURE_RULES.md
     ├── MOBILE_ASSET_STANDARDS.md
@@ -60,7 +60,7 @@ Copy hoặc `git clone` kho này vào thư mục plugin toàn cục của Antigr
 ```powershell
 git clone https://github.com/vanch04/unity-agent-workflow.git "$env:USERPROFILE\.gemini\config\plugins\unity-agent-workflow"
 ```
-→ Mở bất kỳ dự án Unity nào, Agent tự động nạp `rules/AGENTS.md` + 18 skills `u3d-*` ngay lập tức.
+→ Mở bất kỳ dự án Unity nào, Agent tự động nạp `rules/AGENTS.md` + 19 skills `u3d-*` ngay lập tức.
 
 ### Cách B — Thả trực tiếp vào 1 Dự án Unity cụ thể (Team VCS / Git Submodule)
 Đặt vào `.agents/plugins/unity-agent-workflow/` ở thư mục gốc dự án Unity của team:

@@ -1,4 +1,6 @@
-# Reference Coverage, Sub-Part Lock & Style-Aware Material Extraction Contract
+# Reference Coverage, Sub-Part Lock & Architectural Blueprint Contract
+
+Reference for [u3d-ref-blueprint](../SKILL.md) (Steps 1–3 of `u3d-asset-generation`). For textures, materials, `TerrainLayer`s, `image_to_pbr.py`, and cutouts, see [u3d-material-textures](../../u3d-material-textures/SKILL.md).
 
 ## 1. Blind-Spot Coverage Matrix (3-View vs. 5-View Full Coverage)
 
@@ -15,13 +17,3 @@
 3. **Mandatory Roof Topology & Style Motif Count:** Consult the active style file (`lessons/arch-styles/<style>.md`) and record in `docs/studies/<slug>.md`:
    - Exact count of bays (front/side/rear), steps, columns, bracket clusters, eave drip discs, dentil rafters, and carved 2.5D ornaments.
    - Explicit **Roof Topology Table**: every roof mass, exact typology, ridge axis, bounds (`X, Z, Y`), free outer eaves vs. valley-clipped junctions, and rear-range/courtyard lightwell geometry verified against Sheet 2B.
-
-## 3. Naturally Weathered Image-to-PBR & 2.5D Contour Standards
-
-1. **Deterministic Extraction (`<kit>/scripts/python/image_to_pbr.py`):**
-   - `_D.png` — Delighted sRGB Albedo (`--delight 0.25..0.40`) + **`--weathering 0.45..0.70 --weather-style {roof,stone,wood,gold}`** (seamless value-noise patina, crevice moss/soot darkening, subtle vertical rain streaks — zero sterile plastic look!).
-   - `_N.png` — Multi-Scale Scharr Tangent-Space Normal Map (`--normal-strength 4.0..4.8`, Unity `+Y` up).
-   - `_M.png` — URP MaskMap (`R=Metallic 0, G=CavityAO, B=0, A=Smoothness` with matte crevices `0.04–0.12` vs. satin raised crowns; bind `_OcclusionMap` at `_OcclusionStrength = 0.65–0.80`).
-   - `--contour-out <part>.json` — Douglas-Peucker 2.5D silhouette polygon (`20–28 pts`) with full-sheet planar `(u, v)` coordinates (Unity V-up) ready for Ear-Clipping concave-safe beveled extrusion.
-2. **Aspect-Locked Masonry & `Wa Dang` Eave Lock (`L-PBR-02`):** Dedicate a square `512×512` tileable PBR map to ashlar stone plinths/stairs (never stretch a narrow trim strip horizontally); align eave drip-tile discs along `V = 0..0.12` (`Repeat` U, `Clamp` V) mapping ridge `t = 0 → V = 0.96` down to eave `t = 1 → V = 0.02`.
-3. **Android ASTC & Mipmap Discipline:** Import `_D` sRGB ASTC `6×6`, `_N` Linear Normal Map ASTC `5×5`/`4×4`, `_M` Linear ASTC `6×6` (`mipmapEnabled = true`, `isReadable = false`, `anisoLevel = 4`).

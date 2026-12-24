@@ -1,6 +1,6 @@
 # Tier 3 Lessons — PBR Material Craft, Weathering & Texture Hygiene
 
-> Read before running `image_to_pbr.py` (`u3d-ref-material-prep`) or tuning URP/BIRP materials (`u3d-urp-rendering` / `u3d-birp-rendering`). Keep entries crisp (`<= 12 KB` total).
+> Read before running `image_to_pbr.py` (`u3d-material-textures`) or tuning URP/BIRP materials (`u3d-urp-rendering` / `u3d-birp-rendering`). Keep entries crisp (`<= 12 KB` total).
 
 ---
 
@@ -24,3 +24,9 @@
 - **Root Cause:** Leaving `Default-Diffuse`/Standard shaders in URP (or URP shaders in BIRP), forgetting `TextureImporterType.NormalMap`, leaving `isReadable = true`, or omitting `enableInstancing = true`.
 - **Proven Fix:** Explicitly bind `Universal Render Pipeline/Lit` (Type A / Type B URP) or `Standard` (Type B BIRP); set `enableInstancing = true`; configure `TextureImporter` Android ASTC (`6×6` Albedo/Mask, `5×5` Normal), `mipmapEnabled = true`, `isReadable = false`; always run `AuditMobileBudget.RunJson` to confirm `instancingDisabledMaterialCount == 0` and max texture size `<= 2048`.
 - **Regression Check:** `AuditMobileBudget` passes with `0` warnings and `0` instancing gaps on both Study and Region scenes.
+
+## `L-PBR-04` — Low-Anchor Seamless Ground Tiles & `--make-seamless` Anti-Tiling
+- **Symptom:** Wide isometric dirt trails or meadows show obvious repeating diagonal lines or grid dots even after switching from Perlin noise to AI-painted `Template 4A` textures.
+- **Root Cause:** Mid-frequency high-contrast "anchor" features inside the tile (lone dark cracks, big pebbles, bright flower clusters, or slight corner brightness drift) plus minor AI wrap edge mismatches telegraph every tile boundary when repeated `5×5`.
+- **Proven Fix:** Keep base Terrain tiles low-anchor and evenly balanced (move standout flowers/pebbles to sparse instanced details or secondary splat mottling), run `image_to_pbr.py` with `--wrap-x --wrap-y --make-seamless 0.14 --delight 0.48..0.65 --tile-preview`, inspect the 2×2 preview for `0` seams, and pair with `URP_MobileTerrainAntiTile.shader` (`L-TER-05`).
+- **Regression Check:** Both 2×2 `--tile-preview` AND wide `OverviewIso` (`orthoSize ~ 100 m`) show zero grid lines or repeating diagonal waves across open ground.

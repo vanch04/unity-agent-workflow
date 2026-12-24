@@ -265,6 +265,66 @@ def generate_pbr_maps(
     return bytes(albedo), bytes(normal), bytes(mask)
 
 
+def make_seamless_rgb(w: int, h: int, rgb: bytes, band: float = 0.14) -> bytes:
+    """
+    Two-pass offset-strip cosine cross-fade (0.0 px mathematical wrap seam on BOTH X and Y!)
+    while keeping ~72% of the tile interior completely untouched and avoiding center-echo repeats.
+    """
+    b = max(0.04, min(0.35, float(band)))
+    bw = max(2, int(round(w * b)))
+    bh = max(2, int(round(h * b)))
+    y_off = int(round(h * 0.37)) % h
+    x_off = int(round(w * 0.37)) % w
+    hx = w // 2
+    hy = h // 2
+
+    # Pass 1: Horizontal wrap (x=0 <-> x=w-1) blended with half-X + 0.37-Y shifted interior
+    tmp = bytearray(w * h * 3)
+    wx_lut = [1.0] * w
+    for x in range(w):
+        d = min(x, w - 1 - x) / float(bw)
+        if d < 1.0:
+            wx_lut[x] = d * d * (3.0 - 2.0 * d)
+    for y in range(h):
+        sy = (y + y_off) % h
+        for x in range(w):
+            s = wx_lut[x]
+            dst = (y * w + x) * 3
+            if s >= 0.9999:
+                tmp[dst : dst + 3] = rgb[dst : dst + 3]
+            else:
+                sx = (x + hx) % w
+                src = (sy * w + sx) * 3
+                inv = 1.0 - s
+                tmp[dst] = int(round(rgb[dst] * s + rgb[src] * inv))
+                tmp[dst + 1] = int(round(rgb[dst + 1] * s + rgb[src + 1] * inv))
+                tmp[dst + 2] = int(round(rgb[dst + 2] * s + rgb[src + 2] * inv))
+
+    # Pass 2: Vertical wrap (y=0 <-> y=h-1) blended with 0.37-X + half-Y shifted Pass-1 image
+    out = bytearray(w * h * 3)
+    wy_lut = [1.0] * h
+    for y in range(h):
+        d = min(y, h - 1 - y) / float(bh)
+        if d < 1.0:
+            wy_lut[y] = d * d * (3.0 - 2.0 * d)
+    for y in range(h):
+        s = wy_lut[y]
+        if s >= 0.9999:
+            row0 = y * w * 3
+            out[row0 : row0 + w * 3] = tmp[row0 : row0 + w * 3]
+        else:
+            sy = (y + hy) % h
+            inv = 1.0 - s
+            for x in range(w):
+                sx = (x + x_off) % w
+                dst = (y * w + x) * 3
+                src = (sy * w + sx) * 3
+                out[dst] = int(round(tmp[dst] * s + tmp[src] * inv))
+                out[dst + 1] = int(round(tmp[dst + 1] * s + tmp[src + 1] * inv))
+                out[dst + 2] = int(round(tmp[dst + 2] * s + tmp[src + 2] * inv))
+    return bytes(out)
+
+
 def make_2x2_preview(w: int, h: int, rgb: bytes) -> Tuple[int, int, bytes]:
     tw, th = min(512, w), min(512, h)
     tile = resize_rgb_bilinear(w, h, rgb, tw, th)
@@ -573,6 +633,18 @@ def self_test() -> None:
         # Pixel 2px outside disc should have dilated pink RGB (R > B) instead of blue halo!
         fringe_i = (32 * w + 48) * 4
         assert rgba_cut[fringe_i + 3] == 0 and rgba_cut[fringe_i] > rgba_cut[fringe_i + 2], "Mip-bleed dilation failed"
+        # Verify --make-seamless eliminates wrap edge jumps on continuous-interior tiles with mismatched borders
+        grad_rgb = bytearray(w * h * 3)
+        for y in range(h):
+            for x in range(w):
+                k = (y * w + x) * 3
+                grad_rgb[k] = int(40 + 180 * x / max(1, w - 1))
+                grad_rgb[k + 1] = int(50 + 160 * y / max(1, h - 1))
+                grad_rgb[k + 2] = 120
+        sm = make_seamless_rgb(w, h, bytes(grad_rgb), band=0.16)
+        x_jump = sum(abs(sm[(y * w) * 3] - sm[(y * w + w - 1) * 3]) for y in range(h)) / h
+        y_jump = sum(abs(sm[x * 3 + 1] - sm[((h - 1) * w + x) * 3 + 1]) for x in range(w)) / w
+        assert x_jump < 8.0 and y_jump < 8.0, f"Seamless wrap failed: x_jump={x_jump}, y_jump={y_jump}"
     print("PASS image_to_pbr self-test")
 
 
@@ -588,6 +660,7 @@ def main() -> None:
     parser.add_argument("--smoothness", type=float, default=0.16, help="Base URP smoothness for MaskMap A channel")
     parser.add_argument("--wrap-x", action="store_true", help="Tile seamlessly along X")
     parser.add_argument("--wrap-y", action="store_true", help="Tile seamlessly along Y")
+    parser.add_argument("--make-seamless", type=float, default=0.0, help="Apply 2-pass offset-strip seamless edge cross-fade band (e.g. 0.14; 0 disables)")
     parser.add_argument("--invert-height", action="store_true", help="Invert luminance->height mapping")
     parser.add_argument("--weathering", type=float, default=0.0, help="Natural patina/crevice/mottling weathering strength (0..1)")
     parser.add_argument("--weather-style", choices=["none", "roof", "stone", "wood", "gold"], default="none", help="Material-specific natural weathering palette")
@@ -616,6 +689,8 @@ def main() -> None:
     if args.size > 0:
         rgb = resize_rgb_bilinear(w, h, rgb, args.size, args.size)
         w = h = args.size
+    if args.make_seamless > 0.0:
+        rgb = make_seamless_rgb(w, h, rgb, band=args.make_seamless)
 
     albedo, normal, mask = generate_pbr_maps(
         w, h, rgb,

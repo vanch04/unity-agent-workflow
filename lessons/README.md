@@ -5,7 +5,7 @@ This directory is **Tier 3** of the portable 3-tier knowledge architecture:
 | Tier | Location | Purpose & Size Discipline | When Agents Read It |
 | :--- | :--- | :--- | :--- |
 | **Tier 1 (Core Orchestrators)** | `skills/u3d-*/` (`6` core in `skill-router.json`) | Stage flow, `HC-0..HC-3` human gates, delegation (`<= 6 KB` / skill) | At stage kickoff |
-| **Tier 2 (Specialized Skills)** | `skills/u3d-*/` (`12` specialized in `skill-router.json`) | Domain procedures, Art Direction, terrain craft, foliage craft, tool flags (`<= 6 KB` / skill) | Only for active sub-step via `skills/skill-router.json` |
+| **Tier 2 (Specialized Skills)** | `skills/u3d-*/` (`13` specialized in `skill-router.json`) | Domain procedures, Art Direction, blueprint, textures/materials, terrain, foliage (`<= 6 KB` / skill) | Only for active sub-step via `skills/skill-router.json` |
 | **Tier 3 (Lessons & Styles)** | `lessons/` (`6` domain files + `3` arch-styles + `5` art-styles) | Cross-project bug fixes, visual pitfalls, style grammar, shading presets (`<= 12 KB` / file) | Mapped in `skills/skill-router.json`; `art-styles/` are blended ONCE at `HC-0` into `<project>/docs/studies/art-direction.md`! |
 
 > **Why Tier 3 Exists (Anti-Bloat + Cross-Project Memory):**
@@ -16,8 +16,8 @@ This directory is **Tier 3** of the portable 3-tier knowledge architecture:
 | File | Scope | Mapped Skills (`skills/skill-router.json`) |
 | :--- | :--- | :--- |
 | [mesh-and-roof-lessons.md](mesh-and-roof-lessons.md) | Compound roof valleys, interior fascia suppression, `Pt(u,t)` soffits/rafters, world-parallel roof tile UVs, world-planar stone UVs, 2.5D trim-rim bevel UVs & Concave-Safe Simplify, complete ridge continuity, Unity 6 Mesh baking (`L-MESH-01..09`) | `u3d-mesh-architecture`, `u3d-asset-generation`, `u3d-asset-library-ops` |
-| [proportion-and-ref-lessons.md](proportion-and-ref-lessons.md) | 5-View (`Rear` + `90° Top-Down`) blind-spot prevention, **Plinth-Anchored 50/50 Sub-Band Overlays**, `16:9 RenderTexture` anti-squish, crop-locked sub-refs (`L-REF-01..05`) | `u3d-ref-material-prep`, `u3d-study-verification`, `u3d-asset-generation` |
-| [pbr-and-weathering-lessons.md](pbr-and-weathering-lessons.md) | Anti-sterile natural weathering/patina after `--delight`, crevice AO & roughness contrast, `wa dang` eave UV lock, ASTC & URP/BIRP shaders (`L-PBR-01..03`) | `u3d-ref-material-prep`, `u3d-urp-rendering`, `u3d-birp-rendering` |
+| [proportion-and-ref-lessons.md](proportion-and-ref-lessons.md) | 5-View (`Rear` + `90° Top-Down`) blind-spot prevention, **Plinth-Anchored 50/50 Sub-Band Overlays**, `16:9 RenderTexture` anti-squish, crop-locked sub-refs (`L-REF-01..05`) | `u3d-ref-blueprint`, `u3d-study-verification`, `u3d-asset-generation` |
+| [pbr-and-weathering-lessons.md](pbr-and-weathering-lessons.md) | Anti-sterile weathering/patina, `wa dang` eave UV lock, ASTC & shaders, **Low-Anchor `--make-seamless` Anti-Tile Ground Tiles (`L-PBR-01..04`)** | `u3d-material-textures`, `u3d-urp-rendering`, `u3d-birp-rendering` |
 | [layout-and-unity-cli-lessons.md](layout-and-unity-cli-lessons.md) | Homography anchors, multi-tier `elevationTiers` parallax & ray ambiguity, Gate 2.5 architectural plausibility audits, Unity `6000.7` API deprecations, PowerShell 5.1 CLI quoting (`L-LAY-01..04`, `L-CLI-01..02`) | `u3d-level-layout`, `u3d-camera-calib`, `u3d-spatial-architecture`, `u3d-qa-release`, `u3d-scene-director` |
 | [foliage-and-organic-lessons.md](foliage-and-organic-lessons.md) | `#0848D8` cobalt-blue chroma cutouts + RGB mip-bleed + `mipMapsPreserveCoverage`, continuous leader trunks & tapered tips, volumetric multi-axis crown cards (zero TopDown slivers), spherical crown normals + URP foliage shader, S-curve boughs, Dual-Tier Hero vs. Grove forest budgets (`L-FOL-01..06`) | `u3d-foliage-craft`, `u3d-study-verification` |
 | [terrain-lessons.md](terrain-lessons.md) | Ref-extracted 4-layer Terrain PBR (`Template 4A`) vs Perlin placeholders, cliff UV stretching prevention `> 40°`, biome/palette masks + vector roads, `-0.03 m` pad drop anti-Z-fighting & `SmoothStepEdge`, water basin carving (`-1.5..-2.5 m`) + wet shoreline + macro anti-tiling, mobile 1-pass cap & `Terrain.SetNeighbors` (`L-TER-01..06`) | `u3d-terrain-craft`, `u3d-level-layout`, `u3d-world-expansion` |
@@ -36,7 +36,7 @@ This directory is **Tier 3** of the portable 3-tier knowledge architecture:
 
 ## Architectural Style Compendium (`lessons/arch-styles/`)
 
-> Load **ONLY the 1 style file** matching the active project's genre during **Phase 0 (`HC-0`)** and **Stage 2 (`u3d-ref-material-prep` / `u3d-mesh-architecture`)** via `skills/skill-router.json -> architecturalStyles` so AI never replaces real architectural motifs with generic cones or boxes!
+> Load **ONLY the 1 style file** matching the active project's genre during **Phase 0 (`HC-0`)** and **Stage 2 (`u3d-ref-blueprint` / `u3d-mesh-architecture`)** via `skills/skill-router.json -> architecturalStyles` so AI never replaces real architectural motifs with generic cones or boxes!
 
 | Style Key (`skill-router.json`) | File | Target Genres & Structural Grammar |
 | :--- | :--- | :--- |

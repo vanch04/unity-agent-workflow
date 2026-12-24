@@ -34,9 +34,9 @@ Read [skill-router.json](../skill-router.json) to pick **only** the narrow core 
 | --- | --- | --- |
 | Phase 0 Art Direction & Plan | [u3d-scene-director](SKILL.md) | `u3d-art-direction` (locks `art-direction.md` once for Stages 1–4) |
 | Stage 1 Layout & Terrain | [u3d-level-layout](../u3d-level-layout/SKILL.md) | `u3d-camera-calib`, `u3d-spatial-architecture`, `u3d-terrain-craft` |
-| Stage 2 Scratch Assets | [u3d-asset-generation](../u3d-asset-generation/SKILL.md) | `u3d-ref-material-prep`, `u3d-mesh-architecture`, `u3d-foliage-craft`, `u3d-study-verification` |
-| Stage 2 Existing Library | [u3d-asset-library-ops](../u3d-asset-library-ops/SKILL.md) | `u3d-mesh-architecture`, `u3d-foliage-craft` |
-| Stage 3 World / Visuals / UI | [u3d-world-expansion](../u3d-world-expansion/SKILL.md) | `u3d-terrain-craft`, `u3d-urp-rendering` *or* `u3d-birp-rendering`, `u3d-environment-life`, `u3d-interaction` |
+| Stage 2 Scratch Assets | [u3d-asset-generation](../u3d-asset-generation/SKILL.md) | `u3d-ref-blueprint`, `u3d-material-textures`, `u3d-mesh-architecture`, `u3d-foliage-craft`, `u3d-study-verification` |
+| Stage 2 Existing Library | [u3d-asset-library-ops](../u3d-asset-library-ops/SKILL.md) | `u3d-material-textures`, `u3d-mesh-architecture`, `u3d-foliage-craft` |
+| Stage 3 World / Visuals / UI | [u3d-world-expansion](../u3d-world-expansion/SKILL.md) | `u3d-terrain-craft`, `u3d-material-textures`, `u3d-urp-rendering` *or* `u3d-birp-rendering`, `u3d-environment-life`, `u3d-interaction` |
 | Stage 4 Verification & Release | [u3d-qa-release](../u3d-qa-release/SKILL.md) | *(self-contained)* |
 
 ## 4. Handoff & Context-Flush Discipline

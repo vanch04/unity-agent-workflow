@@ -1,6 +1,6 @@
 # Unity 6 Portable Skill Pack (`skills/`)
 
-Bộ **18 skill tổ chức phẳng 1 cấp (`skills/u3d-*/SKILL.md`)** để tương thích nguyên bản với cả **Antigravity Plugin (`plugin.json`)** lẫn **`.agents/skills.json`**, nhưng được **phân tầng logic 3 lớp** qua [`skill-router.json`](skill-router.json) (mỗi `SKILL.md <= 6 KB`, `0` file `.yaml` thừa) để **chống bội thực context**.
+Bộ **19 skill tổ chức phẳng 1 cấp (`skills/u3d-*/SKILL.md`)** để tương thích nguyên bản với cả **Antigravity Plugin (`plugin.json`)** lẫn **`.agents/skills.json`**, nhưng được **phân tầng logic 3 lớp** qua [`skill-router.json`](skill-router.json) (mỗi `SKILL.md <= 6 KB`, `0` file `.yaml` thừa) để **chống bội thực context**.
 
 ## Tầng 1 — Core Orchestrators (`6` skills)
 
@@ -8,20 +8,21 @@ Bộ **18 skill tổ chức phẳng 1 cấp (`skills/u3d-*/SKILL.md`)** để t�
 | --- | --- | --- |
 | [u3d-scene-director](u3d-scene-director/SKILL.md) | `Phase 0` (`HC-0`) | Nhận diện Type A/B & URP/BIRP, chốt Art Direction (`u3d-art-direction`), lập `production-plan.md`, khóa `HC-0..HC-3`, điều phối qua `skill-router.json` |
 | [u3d-level-layout](u3d-level-layout/SKILL.md) | `Stage 1` (`HC-1`) | Khung bố cục thuần ảnh Ref (Mode A & Mode B, cấm 2D Tilemap) → gọi `u3d-camera-calib`, `u3d-spatial-architecture` & `u3d-terrain-craft` |
-| [u3d-asset-generation](u3d-asset-generation/SKILL.md) | `Stage 2` Type A (`HC-2`) | Khóa `No Silent Downgrade` + tối đa `1–2 assets/batch` → gọi tuần tự `u3d-ref-material-prep` → `u3d-mesh-architecture` (hoặc `u3d-foliage-craft`) → `u3d-study-verification` |
+| [u3d-asset-generation](u3d-asset-generation/SKILL.md) | `Stage 2` Type A (`HC-2`) | Khóa `No Silent Downgrade` + tối đa `1–2 assets/batch` → gọi tuần tự `u3d-ref-blueprint` → `u3d-material-textures` → `u3d-mesh-architecture` (hoặc `u3d-foliage-craft`) → `u3d-study-verification` |
 | [u3d-asset-library-ops](u3d-asset-library-ops/SKILL.md) | `Stage 2` Type B (`HC-2`) | Index kho FBX/Prefab sẵn (`IndexAssetLibrary.cs`), Copy-Before-Optimize vào `Assets/_AI_Generated/Optimized/`, xuất `ExportAiAssetReport.cs` |
 | [u3d-world-expansion](u3d-world-expansion/SKILL.md) | `Stage 3` (`HC-3`) | Additive Scenes, Addressables, nối ranh giới địa hình đa vùng (`Terrain.SetNeighbors`), Occlusion Culling và vòng đời region |
 | [u3d-qa-release](u3d-qa-release/SKILL.md) | `Stage 4` | Kiểm thử 3 tầng (`AuditMobileBudget`, `ExportAiAssetReport`, Play-mode loop, `compare_captures.py`), build Web/Mobile & Git release |
 
-## Tầng 2 — Specialized Leaf Skills (`12` skills)
+## Tầng 2 — Specialized Leaf Skills (`13` skills)
 
 | Skill | Gọi từ | Chuyên trách (chỉ đọc đúng khi vào bước này) |
 | --- | --- | --- |
 | [u3d-art-direction](u3d-art-direction/SKILL.md) | `u3d-scene-director` | Phase 0 (`HC-0`): khóa trục 2 chiều `visualStyleMix` (1 Primary + 1–2 Secondary, Layer Ownership & thông số số học) × `architecturalStyle` → xuất 1 file `art-direction.md` duy nhất |
 | [u3d-camera-calib](u3d-camera-calib/SKILL.md) | `u3d-level-layout` | Template 1 làm rõ vùng mờ, `rectify_ground_plane.py` + `elevationTiers` (`world3d`), chấm điểm chân đế `anchor-check.png` & Tri-View `overlay_compare.py` |
 | [u3d-spatial-architecture](u3d-spatial-architecture/SKILL.md) | `u3d-level-layout` | 10 định luật kiến trúc + kiểm định hợp lý (`SUSPECT_SPLIT_AXIS`, `WALL_STEP_JOG`, ...) & `spatial_layout_solver.py` (Gate 2.5) |
-| [u3d-terrain-craft](u3d-terrain-craft/SKILL.md) | `u3d-level-layout` / `u3d-world-expansion` | Trích mask đa biome (`rectified_to_terrain_mask.py --biome/--palette`), 4 lớp Terrain PBR lấy từ ref (Template 4A), Sculpt→Paint (đệm `-0.03 m`, đào lòng nước `-1.5..-2.5 m`), chống giãn UV vách `> 40°` & nối ranh giới đa vùng |
-| [u3d-ref-material-prep](u3d-ref-material-prep/SKILL.md) | `u3d-asset-generation` | Bước 1–4 đa phong cách (`art-direction.md`): Turnaround 3-View / **5-View (`2A+2B` gồm `Rear` & `90° Top-Down`)**, **Pixel-Ruler `0.5 m`**, `crop_ref.py`, **Roof Topology Table**, `image_to_pbr.py` (PBR/cutout) & 2.5D Contours |
+| [u3d-terrain-craft](u3d-terrain-craft/SKILL.md) | `u3d-level-layout` / `u3d-world-expansion` | Mask đa biome (`rectified_to_terrain_mask.py`), Sculpt→Paint (đệm `-0.03 m`, đào kênh `world3d`), chống giãn UV vách `> 40°`, shader **`URP_MobileTerrainAntiTile`** & gọi `u3d-material-textures` cho 4 `TerrainLayer` Final |
+| [u3d-ref-blueprint](u3d-ref-blueprint/SKILL.md) | `u3d-asset-generation` | Bước 1–3: Crop/clarify ref, Turnaround 3-View / **5-View (`2A+2B` gồm `Rear` & `90° Top-Down`)**, **Pixel-Ruler `0.5 m`**, `crop_ref.py` & **Roof Topology Table** |
+| [u3d-material-textures](u3d-material-textures/SKILL.md) | `u3d-asset-generation` / `u3d-terrain-craft` | **Dùng chung mọi bề mặt 2D:** Template 4A–4D + `image_to_pbr.py` (PBR/Stylized/Toon/LUT), **Low-Anchor `--make-seamless` `TerrainLayer`**, Trim Sheet, Contour 2.5D, `#0848D8` Cutout & ASTC |
 | [u3d-mesh-architecture](u3d-mesh-architecture/SKILL.md) | `u3d-asset-generation` / `u3d-world-expansion` | Bước 5–7 & Import ngoài: Mobile `50–85%`, **10 luật chống lỗi mái đa khối, UV song song, bevel rim 2.5D & Concave-Safe Simplify**, Unity 6 `existing.Clear()`, LOD Tier A–D, Primitive Colliders, `CoordBridge` & FBX/glTF |
 | [u3d-foliage-craft](u3d-foliage-craft/SKILL.md) | `u3d-asset-generation` | Cây & thực vật theo phong cách: cutout atlas 2×2 nền xanh `#0848D8` (`Template 4D`), thân S-curve liền ngọn, cụm tán đa trục, normal cầu, shader `URP_MobileFoliageCutout` & ngân sách 2 tầng Hero + Grove |
 | [u3d-study-verification](u3d-study-verification/SKILL.md) | `u3d-asset-generation` | Bước 8: Study Scene cạnh `1.70 m`, **`1280×720` (`16:9`) `RenderTexture`**, **Overlay 50/50 khóa bệ đá 3 mặt (`<= 2–3%`)**, Lineup 4 mặt, **Tự kiểm Cận cảnh 4 Khớp nối**, Reject/Redo trước `HC-2` |

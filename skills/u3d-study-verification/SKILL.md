@@ -31,4 +31,4 @@ Build and visually inspect all proof sheets via `<kit>/scripts/python/build_cont
 
 ## 3. Strict Reject/Redo Loop Before `HC-2`
 
-If **ANY** check fails, **DO NOT present to the user yet** — trace the failing step (`u3d-ref-material-prep` for blind-spot ref/weathering/texture defects, `u3d-foliage-craft` for botanical trunk/canopy defects, or `u3d-mesh-architecture` for geometry/UV/rim/LOD defects), fix it, rebuild, and re-run Step 8 until spotless, then stop at **`HC-2`**.
+If **ANY** check fails, **DO NOT present to the user yet** — trace the failing step (`u3d-ref-blueprint` for blind-spot ref/proportion defects, `u3d-material-textures` for texture/weathering/tiling defects, `u3d-foliage-craft` for botanical trunk/canopy defects, or `u3d-mesh-architecture` for geometry/UV/rim/LOD defects), fix it, rebuild, and re-run Step 8 until spotless, then stop at **`HC-2`**.

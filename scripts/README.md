@@ -14,7 +14,7 @@ Toàn bộ công cụ Python và C# dùng chung được gom tại đây — **g
 | `overlay_compare.py` | Chồng đè trực tiếp 50/50 + viền cạnh Sobel cyan của Unity Graybox/Final lên `reference.png` và ghép bảng kiểm duyệt 2×2. |
 | `grid_topdown_plan.py` | Phủ lưới mét `1 m / 5 m` và vẽ đè khung `placement-catalog.json` lên ảnh Top-Down. |
 | `crop_ref.py` | Cắt chính xác vùng chi tiết từ ảnh Ref / Master Turnaround (PNG/JPG) chống lệch dáng Sub-Part. |
-| `image_to_pbr.py` | Chuyển ảnh phẳng sang PBR URP (`_D` Delighted, `_N` Multi-Scale Scharr Normal, `_M` Cavity MaskMap) với `--weathering` + `--weather-style`, hỗ trợ tách nền thực vật `--alpha-cutout --chroma-mode blue --dilate-px 14` và xuất Contour 2.5D JSON (`--contour-out`). |
+| `image_to_pbr.py` | Chuyển ảnh phẳng sang PBR/Stylized URP (`_D` Delighted, `_N` Multi-Scale Scharr Normal, `_M` Cavity MaskMap) với `--weathering`, **`--make-seamless`** (xóa đường nối biên 0 px cho Terrain/Tile), tách nền thực vật `--alpha-cutout --chroma-mode blue --dilate-px 14` và xuất Contour 2.5D JSON (`--contour-out`). |
 | `compare_captures.py` | Kiểm định ảnh chụp Play Mode (variance, `--max-mean-delta`, `--max-changed`, `--min-changed`, `--roi`, `--diff-out`). |
 | `build_contact_sheet.py` | Ghép lưới Contact Sheet đa góc / nhiều đối tượng có nhãn và Scale Lineup so chiều cao. |
 
@@ -31,6 +31,7 @@ Chạy trực tiếp qua `unity command script run --project-path "<project>" --
 | `Templates/SampleStudyBuilder.cs` | Mẫu C# Builder tạo Study Scene & Prefab GUID-safe (đặt bản đặc thù dự án tại `<project>/AgentBuilders/`). |
 | `Templates/SampleTerrainBuilder.cs` | Mẫu C# Builder sculpt & paint Unity Terrain 4 lớp chuẩn Mobile (Graybox/starter — bản Final dùng PBR trích từ ref theo `u3d-terrain-craft`). |
 | `Templates/URP_MobileFoliageCutout.shader` | Shader lá thực vật URP Mobile (`Cull Off`, `AlphaClip`, Soft Wrap Lighting, Backlit Subsurface Translucency & Vertex Wind) cho `u3d-foliage-craft`. |
+| `Templates/URP_MobileTerrainAntiTile.shader` | Shader địa hình URP 6 Mobile 1-Pass (`<= 4` layers, `drawInstanced`): **Heitz-Neyret Hex-Grid Stochastic UV** (offset + xoay ngẫu nhiên + `SAMPLE_TEXTURE2D_GRAD` + xoay ngược normal) kết hợp **World-Space Macro Painterly Tint** triệt hoàn toàn lỗi lộ tile (`u3d-terrain-craft`, `L-TER-05`). |
 
 ### Lệnh chạy mẫu (từ mọi dự án Unity)
 

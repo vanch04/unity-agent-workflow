@@ -49,10 +49,13 @@ When a reference uses non-temperate biomes (snow, desert, autumn red-maple, volc
 
 ## 4. Defeating Cliff Stretching & Macro Tiling
 
-- **Cliff Rule (`slope > 40°`):** Never expose tall bare vertical Unity Terrain cliffs! Dress artificial elevation drops with **Quay / Retaining Wall Meshes**, and dress natural terraced cliffs with **Modular Cliff Rock Meshes** placed along the ridge (leaving clear `>= 5.0 m` openings at staircases and paths!).
-- **Anti-Tiling on Wide Maps (`>= 128 m`):**
-  - **URP Mobile:** Avoid repetitive high-contrast spots in `512²` tile textures (run `--tile-preview` 2×2 check in `image_to_pbr.py`!), stagger `tileSize` slightly across layers (`5.5 m / 4.7 m / 6.3 m / 4.1 m` — mutually non-integer ratios!), and modulate splat weights gently with low-frequency world Perlin noise (`freq ~ 0.03–0.05`) so Layer 0/2/3 organic mottling hides tile repetition naturally.
-  - **BIRP:** Use `Custom/TerrainMacroNoise` (or URP-ported `TerrainMacroNoise.shader` when migrating BIRP→URP) on PC/high-tier targets.
+- **Cliff Rule (`slope > 40°`):** Never expose tall bare vertical Unity Terrain cliffs! Dress artificial elevation drops with **Quay / Retaining Wall Meshes**, and dress natural terraced cliffs with **Modular Cliff Rock Meshes** placed along the ridge (leaving crisp openings at staircases and paths; grade stair ramps cleanly through terrain!).
+- **4-Layer Anti-Tiling Defense on Wide Maps (`>= 128 m`, `L-TER-05` & `L-PBR-04`):**
+  1. **Low-Anchor Seamless Textures (`u3d-material-textures`):** Bake terrain layers with `--make-seamless 0.14 --delight 0.48..0.65 --tile-preview` and avoid giant high-contrast standout rocks/cracks/petal blobs inside base terrain tiles.
+  2. **Hex-Grid Stochastic + World Macro Shader (`URP_MobileTerrainAntiTile.shader`):** Assign a custom URP material using `Custom/URP_MobileTerrainAntiTile` to `terrain.materialTemplate` (`drawInstanced = true`, 1-pass `<= 4` layers). It applies **Heitz-Neyret Hex-Grid Stochastic Sampling** (per-hex random UV offset + rotation with exact `SAMPLE_TEXTURE2D_GRAD` derivatives and tangent-normal counter-rotation) plus zero-texture **World-Space Macro Painterly Warm/Cool Tint Modulation** (`28–65 m` waves).
+  3. **Basemap Distance on Ortho Isometric Cameras:** Always set `terrain.basemapDistance > cameraOrbitDistance` (e.g., `600 m` when orthographic `OverviewIso` sits `320 m` back!) so Unity never silently swaps your anti-tiled `ForwardLit` shader to the low-res `BaseMap`!
+  4. **Never Paint Flat 100% Single-Layer Expanses:** Break up wide dirt trails and meadows with `12%–25%` multi-octave organic splat mottling (gravel/moss variation) AND stagger non-integer `tileSize` (`10–16 m`).
+  - **BIRP:** Use `Custom/TerrainMacroNoise` (or URP-ported `URP_MobileTerrainAntiTile.shader` when migrating BIRP→URP).
 
 ## 5. Multi-Region Stitching (`u3d-world-expansion`)
 

@@ -1,6 +1,6 @@
 # Art Direction Contract — `<Project / Map Name>`
 
-> Locked at **`HC-0`** via `u3d-art-direction`. All downstream Stage 1–4 skills (`u3d-terrain-craft`, `u3d-ref-material-prep`, `u3d-mesh-architecture`, `u3d-foliage-craft`, `u3d-urp-rendering`/`u3d-birp-rendering`) read **this single file** instead of hardcoding pure PBR.
+> Locked at **`HC-0`** via `u3d-art-direction`. All downstream Stage 1–4 skills (`u3d-terrain-craft`, `u3d-ref-blueprint`, `u3d-material-textures`, `u3d-mesh-architecture`, `u3d-foliage-craft`, `u3d-urp-rendering`/`u3d-birp-rendering`) read **this single file** instead of hardcoding pure PBR.
 
 ## 1. Two-Axis Style Lock & Weighted Mix
 
