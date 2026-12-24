@@ -30,10 +30,10 @@ Use these structural patterns when interpreting blurry references or formalizing
   "canonicalFrontAxis": "-Z",
   "primaryAxes": [
     { "id": "MainSectAxis", "axis": "x", "value": 8.7 },
-    { "id": "LowerEntryAxis", "axis": "x", "value": 12.6 }
+    { "id": "CrossPlazaZ", "axis": "z", "value": 8.7 }
   ],
   "constraints": [
-    { "type": "AXIS_ALIGN", "axis": "x", "value": 8.7, "targets": ["CrossPlaza", "CentralPool", "Causeway_NE", "Causeway_SW", "GrandHall_NE", "Stair_Cross_SW"] },
+    { "type": "AXIS_ALIGN", "axisId": "MainSectAxis", "targets": ["CrossPlaza", "CentralPool", "Causeway_NE", "Causeway_SW", "GrandHall_NE", "LowerHall_SW", "GoldArch_SW", "LowerPlaza_SW", "SectGate_SW", "Stair_Cross_SW"] },
     { "type": "MIRROR_PAIR", "axis": "x", "axisValue": 8.7, "leftId": "WingHall_NW", "rightId": "WingHall_SE", "syncSize": true, "syncCrossCoord": true },
     { "type": "EQUAL_MARGIN_FLANK", "axis": "x", "centerId": "CrossPlaza", "leftId": "CrossBranch_W", "rightId": "CrossBranch_S", "gap": 3.5 },
     { "type": "COLINEAR_EDGE", "anchorId": "CrossPlaza", "anchorEdge": "maxZ", "targetId": "Causeway_NE", "targetEdge": "minZ", "gap": 0.0 },
@@ -63,3 +63,22 @@ Every run of `spatial_layout_solver.py` checks and reports:
 5. **`WALL_DANGLING_GAP`:** Two wall endpoints sit `0.15–2.2 m` apart without being listed in `allowedWallGaps` or bridged by a gate.
 6. **`HIERARCHY_VIOLATION`:** A lower-tier building exceeds a higher-tier hero building's height.
 7. **`ISOMETRIC_OCCLUSION` (Warning):** When `--calib` is supplied, flags any taller foreground building whose screen silhouette covers a rear building's entry doorway.
+
+## 5. Common-Sense Architectural Plausibility Audits (Built-In Auto-Detectors)
+
+Beyond mechanical collision checks, `spatial_layout_solver.py` enforces human-architect sanity checks automatically — even if the agent forgot to question distorted raw measurements:
+
+8. **`SUSPECT_SPLIT_AXIS` (ERROR):** Flags any two declared parallel `primaryAxes` offset by `0.8–8.0 m` (smaller than a hall width) without an explicit `"intentionalAxisShiftReason"`. Automatically calculates `impliedDeltaY = -offset / reliefShiftPerMeter` from `--calib` to expose uncompensated multi-tier elevation parallax immediately (and draws a bold RED split callout on `spatial-audit.png`).
+9. **`SUSPECT_TIER_AXIS_SHIFT` (Warning):** Even when `primaryAxes` are not split, flags any lower/upper-tier gate or archway laterally offset `1.0–7.5 m` from a same-facing hero hall or main cross-plaza on another elevation tier.
+10. **`WALL_STEP_JOG` (ERROR):** Flags any continuous same-orientation perimeter wall that jumps sideways `0.45–6.0 m` across an elevation step (`abs(y1 - y2) >= 0.8 m`).
+11. **`CATALOG_MIXES_SCREEN_RELIEF` (ERROR):** Flags legacy catalogs storing `reliefShiftPerMeter` (screen-projected `x0, z0`) while joining different-tier walls at identical XZ — which would rip the wall apart at runtime in Unity 3D! Enforce `"coordinateSpace": "world3d"` instead.
+12. **`ENCLOSURE_ASYMMETRY` (Warning):** Checks every `WALL_OPENING_SYMMETRY` gate to verify left vs. right flanking wall lengths are balanced (`<= max(2.5 m, 18%)`) unless marked `"allowAsymmetricEnclosure": true`.
+13. **`STAIR_SLOPE_IMPLAUSIBLE` (Warning):** Flags any stair whose `rise / length` falls outside plausible physical architectural slope (`0.16–0.78`, roughly `9°–38°`).
+
+### Mandatory 5-Question Pre-`HC-1` Human Sanity Checklist
+Never ship `spatial-audit.png` on `passed: true` alone — visually inspect the pure 90° blueprint and verify:
+1. **Unbroken Processional Axis:** Does `Gate → Forecourt → Stairs → Plaza → Hero Hall` run straight, or is there a suspicious `1–6 m` lateral jog right at an elevation change?
+2. **Seamless Tier Junctions:** Do perimeter walls and stair corridors continue straight across cliffs/retaining walls without stepping sideways?
+3. **Balanced Enclosure:** Is each gate centered relative to its flanking walls and aligned with the upper courtyard width?
+4. **Evidence-Backed `Δy`:** Is every tier's elevation drop verified by stair steps, vertical cliff pixels, and axis continuity (not guessed)?
+5. **1.70 m Walk-Through Feel:** Would a real architect build this floor plan for a `1.70 m` human walking from entry to summit?

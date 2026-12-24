@@ -151,6 +151,7 @@ class GroundProjector:
             self.meta["homographyWorldToUV"] = self.h_world_to_uv
             self.meta["homographyUVToWorld"] = self.h_uv_to_world
             self.meta["approxElevationDeg"] = round(math.degrees(self.el_rad), 3)
+            self.meta["reliefCotangent"] = round(1.0 / max(1e-6, math.tan(self.el_rad)), 4)
         else:
             raise ValueError(f"Unsupported calibration mode: {self.mode}")
 
@@ -160,6 +161,7 @@ class GroundProjector:
     def _build_ortho_matrices(self) -> None:
         cs, sn = math.cos(self.az_rad), math.sin(self.az_rad)
         sel = math.sin(self.el_rad)
+        cot_el = 1.0 / max(1e-6, math.tan(self.el_rad))
         # Unity LH (wx, wz, y=0) -> u = org_u + ppm*(cs*wx + sn*wz), v = org_v + ppm*sel*(sn*wx - cs*wz)
         self.h_world_to_uv = [
             [self.ppm * cs, self.ppm * sn, self.org_u],
@@ -173,10 +175,27 @@ class GroundProjector:
             "pixelsPerMeter": round(self.ppm, 4),
             "originUV": [round(self.org_u, 3), round(self.org_v, 3)],
             "referenceOrthoSize": round(self.img_h / (2.0 * self.ppm), 6),
-            "reliefCotangent": round(1.0 / math.tan(self.el_rad), 4),
+            "reliefCotangent": round(cot_el, 4),
+            "reliefShiftXZPerMeter": [round(cot_el * sn, 5), round(-cot_el * cs, 5)],
             "homographyWorldToUV": self.h_world_to_uv,
             "homographyUVToWorld": self.h_uv_to_world,
         })
+
+    def relief_shift_per_meter_xz(self) -> Tuple[float, float]:
+        """Signed (dx/dy, dz/dy) shift added by uv_to_world(u, v, wy) per +1m of ground elevation."""
+        shift = self.meta.get("reliefShiftXZPerMeter")
+        if shift is not None:
+            return (float(shift[0]), float(shift[1]))
+        cot_el = 1.0 / max(1e-6, math.tan(self.el_rad))
+        return (cot_el * math.sin(self.az_rad), -cot_el * math.cos(self.az_rad))
+
+    def implied_delta_y_from_axis_split(self, axis_split_meters: float, split_axis: str = "x") -> Optional[float]:
+        """Infers ground elevation deltaY that produces a naive Y=0 split (val_tier - val_base)."""
+        sx, sz = self.relief_shift_per_meter_xz()
+        s_axis = sx if split_axis.lower() == "x" else sz
+        if abs(s_axis) < 1e-4:
+            return None
+        return round(-float(axis_split_meters) / s_axis, 3)
 
     def world_to_uv(self, wx: float, wz: float, wy: float = 0.0) -> Tuple[float, float]:
         u, v = apply_h(self.h_world_to_uv, wx, wz)
@@ -257,6 +276,40 @@ def snap_manhattan_yaw(angle_deg: float, tol_deg: float = 8.0) -> Tuple[float, b
     return round(a, 2), False
 
 
+def _parse_elevation_tiers(proj: GroundProjector, anchors_data: Dict) -> Tuple[Dict[str, float], Dict[str, Dict]]:
+    """Parses optional elevationTiers (groundY + step/cliff cross-checks) from ground-anchors.json."""
+    raw_tiers = anchors_data.get("elevationTiers") or {}
+    tier_y: Dict[str, float] = {}
+    tier_summary: Dict[str, Dict] = {}
+    items = raw_tiers.items() if isinstance(raw_tiers, dict) else [(t["id"], t) for t in raw_tiers if isinstance(t, dict) and "id" in t]
+    for tid, spec in items:
+        if isinstance(spec, (int, float)):
+            gy = float(spec)
+            tier_y[tid] = gy
+            tier_summary[tid] = {"groundY": round(gy, 3)}
+            continue
+        rec: Dict = {}
+        if "cliffBaseUV" in spec and "cliffTopUV" in spec:
+            bu = (float(spec["cliffBaseUV"][0]), float(spec["cliffBaseUV"][1]))
+            tu = (float(spec["cliffTopUV"][0]), float(spec["cliffTopUV"][1]))
+            rec["measuredCliffHeightMeters"] = proj.estimate_height_meters(bu, tu)
+        if "stepCount" in spec:
+            rise = float(spec.get("stepRiseMeters", 0.17))
+            rec["stepCount"] = int(spec["stepCount"])
+            rec["stepEstimateMeters"] = round(int(spec["stepCount"]) * rise, 3)
+        if "axisSplitMeters" in spec:
+            implied = proj.implied_delta_y_from_axis_split(float(spec["axisSplitMeters"]), spec.get("splitAxis", "x"))
+            if implied is not None:
+                rec["impliedAxisDeltaY"] = implied
+        gy = float(spec.get("groundY", spec.get("yOffset", 0.0)))
+        rec["groundY"] = round(gy, 3)
+        if "evidence" in spec:
+            rec["evidence"] = spec["evidence"]
+        tier_y[tid] = gy
+        tier_summary[tid] = rec
+    return tier_y, tier_summary
+
+
 def process_anchors(
     proj: GroundProjector,
     rw: int,
@@ -265,9 +318,21 @@ def process_anchors(
     anchors_data: Dict,
     out_check_png: Optional[Path] = None,
 ) -> Dict:
-    """Projects Y=0 ground-contact pixel picks to Unity metric (X, Z, H) and renders anchor-check.png."""
+    """Projects ground-contact pixel picks (per-tier groundY or Y=0) to TRUE 3D Unity metric (X, Z, H) and renders anchor-check.png."""
     buf = bytearray(rpx) if out_check_png is not None else None
     results: List[Dict] = []
+    tier_y, tier_summary = _parse_elevation_tiers(proj, anchors_data)
+
+    def resolve_ground_y(item: Dict) -> Tuple[float, Optional[str]]:
+        tid = item.get("tierId")
+        for key in ("groundY", "yOffset", "tierY"):
+            if key in item and item[key] is not None:
+                return float(item[key]), tid
+        if tid is not None:
+            if tid not in tier_y:
+                raise ValueError(f"Anchor '{item.get('id', '?')}' references unknown tierId '{tid}'.")
+            return tier_y[tid], tid
+        return 0.0, None
 
     def draw_dot(u: float, v: float, col: Tuple[int, int, int], rad: int = 5) -> None:
         if buf is None:
@@ -283,22 +348,30 @@ def process_anchors(
     for item in anchors_data.get("anchors", []):
         aid = item.get("id", "A")
         kind = item.get("kind", "point")
-        rec: Dict = {"id": aid, "kind": kind}
+        wy, tid = resolve_ground_y(item)
+        rec: Dict = {"id": aid, "kind": kind, "groundY": round(wy, 3)}
+        if tid is not None:
+            rec["tierId"] = tid
+        label = f"{aid[:12]} Y={wy:+.1f}" if abs(wy) > 1e-4 else aid[:14]
+        dot_col = (60, 225, 255) if abs(wy) > 1e-4 else (255, 65, 65)
 
         if kind == "point":
             u, v = float(item["uv"][0]), float(item["uv"][1])
-            wx, wz = proj.uv_to_world(u, v, 0.0)
+            wx, wz = proj.uv_to_world(u, v, wy)
             rec["uv"] = [u, v]
             rec["worldXZ"] = [round(wx, 3), round(wz, 3)]
-            draw_dot(u, v, (255, 65, 65))
+            if abs(wy) > 1e-4:
+                x0, z0 = proj.uv_to_world(u, v, 0.0)
+                rec["projectedY0XZ"] = [round(x0, 3), round(z0, 3)]
+            draw_dot(u, v, dot_col)
             if buf is not None:
-                draw_text(buf, rw, rh, int(u) + 8, int(v) - 8, aid[:14], (255, 235, 90), scale=2)
+                draw_text(buf, rw, rh, int(u) + 8, int(v) - 8, label, (140, 245, 255) if abs(wy) > 1e-4 else (255, 235, 90), scale=2)
 
         elif kind in ("segment", "wall", "facade"):
             p0 = (float(item["uvA"][0]), float(item["uvA"][1]))
             p1 = (float(item["uvB"][0]), float(item["uvB"][1]))
-            ax, az = proj.uv_to_world(p0[0], p0[1], 0.0)
-            bx, bz = proj.uv_to_world(p1[0], p1[1], 0.0)
+            ax, az = proj.uv_to_world(p0[0], p0[1], wy)
+            bx, bz = proj.uv_to_world(p1[0], p1[1], wy)
             length = math.hypot(bx - ax, bz - az)
             raw_yaw = math.degrees(math.atan2(-(bz - az), bx - ax))
             snapped_yaw, is_ortho = snap_manhattan_yaw(raw_yaw)
@@ -311,16 +384,20 @@ def process_anchors(
                 "snappedYawDeg": snapped_yaw,
                 "manhattanSnapped": is_ortho,
             })
+            if abs(wy) > 1e-4:
+                ax0, az0 = proj.uv_to_world(p0[0], p0[1], 0.0)
+                bx0, bz0 = proj.uv_to_world(p1[0], p1[1], 0.0)
+                rec["projectedY0MidXZ"] = [round((ax0 + bx0) * 0.5, 3), round((az0 + bz0) * 0.5, 3)]
             if buf is not None:
                 col = (55, 255, 210) if kind == "facade" else (210, 120, 255)
                 draw_line(buf, rw, rh, p0[0], p0[1], p1[0], p1[1], col, 0.95, 3)
-                draw_dot(p0[0], p0[1], (255, 70, 70), 4)
-                draw_dot(p1[0], p1[1], (255, 70, 70), 4)
-                draw_text(buf, rw, rh, int((p0[0] + p1[0]) * 0.5) - 24, int((p0[1] + p1[1]) * 0.5) + 6, aid[:14], col, scale=2)
+                draw_dot(p0[0], p0[1], dot_col, 4)
+                draw_dot(p1[0], p1[1], dot_col, 4)
+                draw_text(buf, rw, rh, int((p0[0] + p1[0]) * 0.5) - 24, int((p0[1] + p1[1]) * 0.5) + 6, label, col, scale=2)
 
         elif kind == "quad":
             pts_uv = [(float(p[0]), float(p[1])) for p in item["uvCorners"]]
-            pts_w = [proj.uv_to_world(u, v, 0.0) for u, v in pts_uv]
+            pts_w = [proj.uv_to_world(u, v, wy) for u, v in pts_uv]
             xs = [p[0] for p in pts_w]
             zs = [p[1] for p in pts_w]
             rec.update({
@@ -335,12 +412,12 @@ def process_anchors(
                 for i in range(len(pts_uv)):
                     a, b = pts_uv[i], pts_uv[(i + 1) % len(pts_uv)]
                     draw_line(buf, rw, rh, a[0], a[1], b[0], b[1], (255, 225, 60), 0.95, 3)
-                    draw_dot(a[0], a[1], (255, 75, 75), 5)
+                    draw_dot(a[0], a[1], dot_col, 5)
                 cx = int(sum(p[0] for p in pts_uv) / len(pts_uv))
                 cy = int(sum(p[1] for p in pts_uv) / len(pts_uv))
-                draw_text(buf, rw, rh, cx - 30, cy - 8, aid[:14], (255, 235, 90), scale=2)
+                draw_text(buf, rw, rh, cx - 30, cy - 8, label, (140, 245, 255) if abs(wy) > 1e-4 else (255, 235, 90), scale=2)
 
-        # Optional vertical height check: baseUV (Y=0) -> topUV (directly vertically above base)
+        # Optional vertical height check: baseUV (on tier groundY) -> topUV (directly vertically above base)
         if "heightBaseUV" in item and "heightTopUV" in item:
             bu = (float(item["heightBaseUV"][0]), float(item["heightBaseUV"][1]))
             tu = (float(item["heightTopUV"][0]), float(item["heightTopUV"][1]))
@@ -356,7 +433,10 @@ def process_anchors(
     if buf is not None and out_check_png is not None:
         encode_png_rgb(out_check_png, rw, rh, bytes(buf))
 
-    return {"calibration": proj.meta, "anchors": results}
+    out: Dict = {"coordinateSpace": "world3d", "calibration": proj.meta, "anchors": results}
+    if tier_summary:
+        out["elevationTiers"] = tier_summary
+    return out
 
 
 def self_test() -> None:
@@ -414,6 +494,24 @@ def self_test() -> None:
         assert abs(rep["anchors"][0]["lengthMeters"] - 20.0) < 0.02
         assert rep["anchors"][0]["snappedYawDeg"] == 0.0
         assert check_png.stat().st_size > 500
+
+        # 4. Multi-tier elevation parallax de-projection round-trip (e.g. Lower terrace at dY = -3.4m)
+        p_iso = GroundProjector({"mode": "ortho_camera", "azimuthDeg": 45.0, "elevationDeg": 30.6508, "pixelsPerMeter": 4.1451, "originUV": [200.0, 150.0]}, w, h)
+        gate_uv = p_iso.world_to_uv(8.7, -52.75, -3.4)
+        naive_x, _ = p_iso.uv_to_world(gate_uv[0], gate_uv[1], 0.0)
+        split_m = naive_x - 8.7
+        assert abs(split_m - 4.057) < 0.02, f"Expected ~4.057m parallax shift, got {split_m}"
+        assert abs(p_iso.implied_delta_y_from_axis_split(split_m, "x") - (-3.4)) < 0.02
+        mt_rep = process_anchors(p_iso, rw, rh, rpx, {
+            "elevationTiers": {
+                "MainCourtyard": {"groundY": 0.0, "evidence": "datum"},
+                "LowerSect": {"groundY": -3.4, "stepCount": 20, "axisSplitMeters": round(split_m, 3), "splitAxis": "x"},
+            },
+            "anchors": [{"id": "SectGate", "kind": "point", "tierId": "LowerSect", "uv": list(gate_uv)}],
+        })
+        assert abs(mt_rep["anchors"][0]["worldXZ"][0] - 8.7) < 0.01, mt_rep["anchors"][0]
+        assert abs(mt_rep["anchors"][0]["worldXZ"][1] - (-52.75)) < 0.01, mt_rep["anchors"][0]
+        assert abs(mt_rep["elevationTiers"]["LowerSect"]["impliedAxisDeltaY"] - (-3.4)) < 0.02
 
     print("PASS rectify_ground_plane self-test")
 

@@ -139,11 +139,50 @@ def same_elevation_tier(a: Dict[str, Any], b: Dict[str, Any], tol: float = 2.0) 
     return abs(float(a.get("yOffset", 0.0)) - float(b.get("yOffset", 0.0))) <= tol
 
 
+def calib_relief_shift_xz(
+    calib_doc: Optional[Dict[str, Any]],
+    catalog: Optional[Dict[str, Any]] = None,
+) -> Optional[Tuple[float, float]]:
+    """Returns signed (dx/dy, dz/dy) shift per +1m elevation from calibration.json (or legacy catalog)."""
+    if calib_doc:
+        if "reliefShiftXZPerMeter" in calib_doc and len(calib_doc["reliefShiftXZPerMeter"]) == 2:
+            return float(calib_doc["reliefShiftXZPerMeter"][0]), float(calib_doc["reliefShiftXZPerMeter"][1])
+        if "azimuthDeg" in calib_doc and "elevationDeg" in calib_doc:
+            az = math.radians(float(calib_doc["azimuthDeg"]))
+            el = math.radians(float(calib_doc["elevationDeg"]))
+            cot_el = 1.0 / max(1e-4, math.tan(el))
+            return cot_el * math.sin(az), -cot_el * math.cos(az)
+    if catalog and "reliefShiftPerMeter" in catalog:
+        s = float(catalog["reliefShiftPerMeter"])
+        return s, -s
+    return None
+
+
+def _implied_dy_for_axis_split(
+    delta_val: float,
+    axis: str,
+    calib_doc: Optional[Dict[str, Any]],
+    catalog: Optional[Dict[str, Any]] = None,
+) -> Optional[float]:
+    shift = calib_relief_shift_xz(calib_doc, catalog)
+    if shift is None:
+        return None
+    s_axis = shift[0] if axis.lower() == "x" else shift[1]
+    if abs(s_axis) < 1e-4:
+        return None
+    return round(-delta_val / s_axis, 2)
+
+
 # ---------------------------------------------------------------------------
 # 1. AUTO-ANALYZE (DETECT ARCHITECTURAL CANDIDATES IN RAW ANCHORS)
 # ---------------------------------------------------------------------------
 
-def analyze_catalog(catalog: Dict[str, Any], tol_axis: float = 2.2, tol_mirror: float = 2.8) -> Dict[str, Any]:
+def analyze_catalog(
+    catalog: Dict[str, Any],
+    tol_axis: float = 2.2,
+    tol_mirror: float = 2.8,
+    calib_doc: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     """Scans a raw catalog to suggest primary axes, bilateral mirror pairs, and colinear rows."""
     rects: List[Tuple[str, Dict[str, Any]]] = []
     for col in ("plazas", "buildings", "ponds"):
@@ -213,12 +252,36 @@ def analyze_catalog(catalog: Dict[str, Any], tol_axis: float = 2.2, tol_mirror: 
                                 "crossAlignErrorMeters": round(cross_err, 3),
                             })
 
+    # Detect near-colinear parallel axis groups (classic elevation-parallax split warning)
+    suspect_split_axes: List[Dict[str, Any]] = []
+    for i in range(len(axis_groups)):
+        for j in range(i + 1, len(axis_groups)):
+            a1, a2 = axis_groups[i], axis_groups[j]
+            if a1["axis"] != a2["axis"]:
+                continue
+            dv = float(a2["suggestedValue"]) - float(a1["suggestedValue"])
+            if 0.8 <= abs(dv) <= 8.0:
+                entry: Dict[str, Any] = {
+                    "axis": a1["axis"],
+                    "axisA": a1["anchorHint"],
+                    "valueA": a1["suggestedValue"],
+                    "axisB": a2["anchorHint"],
+                    "valueB": a2["suggestedValue"],
+                    "offsetMeters": round(abs(dv), 3),
+                }
+                idy = _implied_dy_for_axis_split(dv, a1["axis"], calib_doc, catalog)
+                if idy is not None:
+                    entry["impliedDeltaY"] = idy
+                suspect_split_axes.append(entry)
+
     return {
         "suggestedAxes": axis_groups,
         "suggestedMirrorPairs": mirror_candidates,
+        "suspectSplitAxes": suspect_split_axes,
         "summary": {
             "axesFound": len(axis_groups),
             "mirrorPairsFound": len(mirror_candidates),
+            "suspectSplitAxesFound": len(suspect_split_axes),
         },
     }
 
@@ -719,6 +782,171 @@ def audit_catalog(
                         "message": f"Foreground roof of {fg['id']} may partially occlude doorway of {bg['id']} at elevation {calib_doc['elevationDeg']} deg.",
                     })
 
+    # 7. Common-Sense Plausibility Audit: SUSPECT_SPLIT_AXIS (near-colinear parallel axes 0.8..8.0m apart)
+    split_axis_overlays: List[Dict[str, Any]] = []
+    primary_axes = (constraints_doc or {}).get("primaryAxes", []) or []
+    all_zs = [float(b["z"]) for b in buildings] or [0.0]
+    all_xs = [float(b["x"]) for b in buildings] or [0.0]
+    mid_z = (min(all_zs) + max(all_zs)) * 0.5
+    mid_x = (min(all_xs) + max(all_xs)) * 0.5
+    for i in range(len(primary_axes)):
+        for j in range(i + 1, len(primary_axes)):
+            pa1, pa2 = primary_axes[i], primary_axes[j]
+            if pa1.get("axis") != pa2.get("axis"):
+                continue
+            if pa1.get("intentionalAxisShiftReason") or pa2.get("intentionalAxisShiftReason"):
+                continue
+            v1, v2 = float(pa1["value"]), float(pa2["value"])
+            dv = v2 - v1
+            if 0.8 <= abs(dv) <= 8.0:
+                ax = pa1["axis"]
+                idy = _implied_dy_for_axis_split(dv, ax, calib_doc, catalog)
+                pos = [round((v1 + v2) * 0.5, 2), round(mid_z, 2)] if ax == "x" else [round(mid_x, 2), round((v1 + v2) * 0.5, 2)]
+                hint = (
+                    f" Matches uncompensated elevation parallax dY={idy:+.2f}m!"
+                    if idy is not None
+                    else " Suspect uncompensated elevation parallax across terraced ground!"
+                )
+                err = {
+                    "code": "SUSPECT_SPLIT_AXIS",
+                    "axes": [pa1["id"], pa2["id"]],
+                    "axis": ax,
+                    "values": [v1, v2],
+                    "offsetMeters": round(abs(dv), 3),
+                    "posXZ": pos,
+                    "message": (
+                        f"Parallel {ax}-axes '{pa1['id']}' ({v1:.2f}m) and '{pa2['id']}' ({v2:.2f}m) split by {abs(dv):.2f}m.{hint} "
+                        f"Re-project anchors with per-tier groundY in rectify_ground_plane.py, or justify with 'intentionalAxisShiftReason'."
+                    ),
+                }
+                if idy is not None:
+                    err["impliedDeltaY"] = idy
+                errors.append(err)
+                split_axis_overlays.append({"axis": ax, "v1": v1, "v2": v2, "offset": round(abs(dv), 2), "impliedDeltaY": idy})
+
+    # 7b. Undeclared multi-tier ceremonial gate/hall lateral split check (even when primaryAxes aren't split)
+    if not split_axis_overlays:
+        gate_like = [b for b in buildings if any(k in b["id"].lower() for k in ("gate", "arch", "paifang"))]
+        hero_like = [b for b in buildings if any(k in b["id"].lower() for k in ("grandhall", "mainhall", "palace"))] + [
+            p for p in (catalog.get("plazas", []) or []) if "cross" in p["id"].lower() or "main" in p["id"].lower()
+        ]
+        for g in gate_like:
+            gy = float(g.get("yOffset", 0.0))
+            for h in hero_like:
+                hy = float(h.get("yOffset", 0.0))
+                if abs(gy - hy) < 1.0:
+                    continue
+                yaw_diff = abs(((float(g.get("yawDeg", 0.0)) - float(h.get("yawDeg", 0.0)) + 180.0) % 360.0) - 180.0)
+                if yaw_diff > 15.0:
+                    continue
+                is_z_facing = abs(round(float(g.get("yawDeg", 0.0))) % 180) < 15
+                dv = float(g["x"]) - float(h["x"]) if is_z_facing else float(g["z"]) - float(h["z"])
+                ax = "x" if is_z_facing else "z"
+                if 1.0 <= abs(dv) <= 7.5:
+                    idy = _implied_dy_for_axis_split(dv, ax, calib_doc, catalog)
+                    warnings.append({
+                        "code": "SUSPECT_TIER_AXIS_SHIFT",
+                        "ids": [h["id"], g["id"]],
+                        "axis": ax,
+                        "offsetMeters": round(abs(dv), 3),
+                        "impliedDeltaY": idy,
+                        "posXZ": [round(float(g["x"]), 2), round(float(g["z"]), 2)],
+                        "message": f"Lower-tier {g['id']} (y={gy:+.1f}m) is offset {abs(dv):.2f}m laterally from {h['id']} (y={hy:+.1f}m) along {ax} (implied parallax dY={idy}).",
+                    })
+
+    # 8. Common-Sense Plausibility Audit: WALL_STEP_JOG & Legacy Screen-Projected Relief Mix
+    has_legacy_relief = float(catalog.get("reliefShiftPerMeter", 0.0)) > 0.05 and catalog.get("coordinateSpace") != "world3d"
+    legacy_relief_flagged = False
+    for i in range(len(walls)):
+        for j in range(i + 1, len(walls)):
+            w1, w2 = walls[i], walls[j]
+            y1, y2 = float(w1.get("yOffset", 0.0)), float(w2.get("yOffset", 0.0))
+            if abs(y1 - y2) < 0.8:
+                continue
+            pair = tuple(sorted((w1["id"], w2["id"])))
+            if pair in allowed_gap_pairs:
+                continue
+            w1_is_x = abs(float(w1["bx"]) - float(w1["ax"])) >= abs(float(w1["bz"]) - float(w1["az"]))
+            w2_is_x = abs(float(w2["bx"]) - float(w2["ax"])) >= abs(float(w2["bz"]) - float(w2["az"]))
+            if w1_is_x != w2_is_x:
+                continue
+            if w1_is_x:
+                c1 = (float(w1["az"]) + float(w1["bz"])) * 0.5
+                c2 = (float(w2["az"]) + float(w2["bz"])) * 0.5
+                r1 = (min(float(w1["ax"]), float(w1["bx"])), max(float(w1["ax"]), float(w1["bx"])))
+                r2 = (min(float(w2["ax"]), float(w2["bx"])), max(float(w2["ax"]), float(w2["bx"])))
+                along_gap = max(0.0, max(r1[0], r2[0]) - min(r1[1], r2[1]))
+                lat = abs(c1 - c2)
+                mid_pos = [round((max(r1[0], r2[0]) + min(r1[1], r2[1])) * 0.5, 2), round((c1 + c2) * 0.5, 2)]
+            else:
+                c1 = (float(w1["ax"]) + float(w1["bx"])) * 0.5
+                c2 = (float(w2["ax"]) + float(w2["bx"])) * 0.5
+                r1 = (min(float(w1["az"]), float(w1["bz"])), max(float(w1["az"]), float(w1["bz"])))
+                r2 = (min(float(w2["az"]), float(w2["bz"])), max(float(w2["az"]), float(w2["bz"])))
+                along_gap = max(0.0, max(r1[0], r2[0]) - min(r1[1], r2[1]))
+                lat = abs(c1 - c2)
+                mid_pos = [round((c1 + c2) * 0.5, 2), round((max(r1[0], r2[0]) + min(r1[1], r2[1])) * 0.5, 2)]
+
+            if along_gap <= 6.0 and 0.45 <= lat <= 6.0:
+                errors.append({
+                    "code": "WALL_STEP_JOG",
+                    "ids": [w1["id"], w2["id"]],
+                    "jogMeters": round(lat, 3),
+                    "deltaY": round(y2 - y1, 3),
+                    "posXZ": mid_pos,
+                    "message": f"Continuous perimeter wall jumps sideways by {lat:.2f}m between {w1['id']} (y={y1:+.1f}m) and {w2['id']} (y={y2:+.1f}m) across an elevation step.",
+                })
+            elif has_legacy_relief and not legacy_relief_flagged and along_gap <= 0.5 and lat < 0.25:
+                runtime_jog = round(float(catalog["reliefShiftPerMeter"]) * abs(y2 - y1), 2)
+                errors.append({
+                    "code": "CATALOG_MIXES_SCREEN_RELIEF",
+                    "ids": [w1["id"], w2["id"]],
+                    "runtimeJogMeters": runtime_jog,
+                    "posXZ": mid_pos,
+                    "message": (
+                        f"Catalog carries legacy 'reliefShiftPerMeter' while joining {w1['id']} (y={y1:+.1f}m) and {w2['id']} (y={y2:+.1f}m) "
+                        f"at identical XZ — runtime relief shift will tear the wall apart by {runtime_jog:.2f}m! Store True 3D World XZ ('coordinateSpace': 'world3d') instead."
+                    ),
+                })
+                legacy_relief_flagged = True
+
+    # 9. Common-Sense Plausibility Audit: ENCLOSURE_ASYMMETRY (gate off-center inside flanking walls)
+    for rule in (constraints_doc or {}).get("constraints", []) or []:
+        if rule.get("type", "").upper() != "WALL_OPENING_SYMMETRY" or rule.get("allowAsymmetricEnclosure"):
+            continue
+        lid, rid, gid = rule.get("leftWallId"), rule.get("rightWallId"), rule.get("gateId")
+        if lid in idx and rid in idx and gid in idx:
+            wl, wr, g = idx[lid][1], idx[rid][1], idx[gid][1]
+            len_l = math.hypot(float(wl["bx"]) - float(wl["ax"]), float(wl["bz"]) - float(wl["az"]))
+            len_r = math.hypot(float(wr["bx"]) - float(wr["ax"]), float(wr["bz"]) - float(wr["az"]))
+            diff = abs(len_l - len_r)
+            if diff > max(2.5, 0.18 * max(len_l, len_r, 1.0)):
+                warnings.append({
+                    "code": "ENCLOSURE_ASYMMETRY",
+                    "ids": [gid, lid, rid],
+                    "leftWallMeters": round(len_l, 2),
+                    "rightWallMeters": round(len_r, 2),
+                    "posXZ": [round(float(g["x"]), 2), round(float(g["z"]), 2)],
+                    "message": f"Gate {gid} sits asymmetrically inside its flanking walls ({lid}={len_l:.1f}m vs {rid}={len_r:.1f}m, diff={diff:.1f}m).",
+                })
+
+    # 10. Common-Sense Plausibility Audit: STAIR_SLOPE_IMPLAUSIBLE
+    for st in catalog.get("stairs", []) or []:
+        length = float(st.get("length", 0.0))
+        rise = float(st.get("rise", 0.0))
+        if length > 0.1 and rise > 0.05:
+            slope = rise / length
+            if slope < 0.16 or slope > 0.78:
+                warnings.append({
+                    "code": "STAIR_SLOPE_IMPLAUSIBLE",
+                    "id": st["id"],
+                    "riseMeters": round(rise, 2),
+                    "lengthMeters": round(length, 2),
+                    "slopeRatio": round(slope, 3),
+                    "posXZ": [round(float(st["x"]), 2), round(float(st["z"]), 2)],
+                    "message": f"Stair {st['id']} slope rise/run={slope:.2f} ({rise:.2f}m/{length:.2f}m) falls outside plausible architectural range (0.16-0.78).",
+                })
+
     return {
         "passed": len(errors) == 0,
         "errorCount": len(errors),
@@ -726,6 +954,7 @@ def audit_catalog(
         "errors": errors,
         "warnings": warnings,
         "_clearanceBoxes": clearance_boxes,
+        "_splitAxisOverlays": split_axis_overlays,
     }
 
 
@@ -837,7 +1066,16 @@ def render_audit_png(
                 la, rb = idx[lid][1], idx[rid][1]
                 dr.line([to_px(float(la["x"]), float(la["z"])), to_px(float(rb["x"]), float(rb["z"]))], fill=(242, 88, 215), width=2)
 
-    # 6. Audit Errors (bright RED circles) & Warnings (AMBER circles)
+    # 6. Audit Errors (bright RED circles) & Warnings (AMBER circles) + Split Axis Callout
+    for sp in audit.get("_splitAxisOverlays", []):
+        if sp["axis"] == "x":
+            p1, p2 = to_px(sp["v1"], cz), to_px(sp["v2"], cz)
+        else:
+            p1, p2 = to_px(cx, sp["v1"]), to_px(cx, sp["v2"])
+        dr.line([p1, p2], fill=(255, 48, 48), width=4)
+        dy_tag = f" dY~{sp['impliedDeltaY']:+.1f}m?" if sp.get("impliedDeltaY") is not None else ""
+        dr.text(((p1[0] + p2[0]) // 2 + 12, (p1[1] + p2[1]) // 2 - 18), f"SPLIT {sp['offset']}m{dy_tag}", fill=(255, 96, 96))
+
     for err in audit.get("errors", []):
         if "posXZ" in err:
             px, py = to_px(err["posXZ"][0], err["posXZ"][1])
@@ -912,6 +1150,30 @@ def self_test() -> None:
     audit = audit_catalog(solved, rules)
     assert audit["passed"], f"Expected audit PASS: {audit}"
 
+    # Plausibility Audit Regression Tests (Parallax split axis, Wall step jog, Enclosure asymmetry, Steep stair)
+    bad_calib = {"azimuthDeg": 45.0, "elevationDeg": 30.6508}
+    bad_cat = copy.deepcopy(solved)
+    bad_cat["walls"].append({"id": "WallW_High", "ax": -7.4, "az": 20.0, "bx": -7.4, "bz": 40.0, "yOffset": 2.2})
+    bad_cat["walls"][0]["ax"] = -2.0  # shorten WallL so gate is strongly asymmetric vs WallR
+    bad_cat["stairs"].append({"id": "StairSteep", "x": 10.0, "z": -5.0, "width": 4.0, "length": 2.5, "rise": 3.0, "yawDeg": 0.0})
+    bad_rules = copy.deepcopy(rules)
+    bad_rules["primaryAxes"].append({"id": "LowerSplit", "axis": "x", "value": 13.9})
+    bad_audit = audit_catalog(bad_cat, bad_rules, bad_calib)
+    err_codes = {e["code"] for e in bad_audit["errors"]}
+    warn_codes = {w["code"] for w in bad_audit["warnings"]}
+    assert not bad_audit["passed"], "Expected plausibility audit FAIL on split axis & wall step jog"
+    assert "SUSPECT_SPLIT_AXIS" in err_codes, err_codes
+    assert "WALL_STEP_JOG" in err_codes, err_codes
+    assert "ENCLOSURE_ASYMMETRY" in warn_codes, warn_codes
+    assert "STAIR_SLOPE_IMPLAUSIBLE" in warn_codes, warn_codes
+    split_err = [e for e in bad_audit["errors"] if e["code"] == "SUSPECT_SPLIT_AXIS"][0]
+    assert abs(split_err["impliedDeltaY"] - (-3.27)) < 0.05, split_err
+
+    # Opt-out justification clears SUSPECT_SPLIT_AXIS when architectural dog-leg is genuinely intentional
+    bad_rules["primaryAxes"][-1]["intentionalAxisShiftReason"] = "Verified Zhaobi screen wall dog-leg"
+    ok_split = audit_catalog(solved, bad_rules, bad_calib)
+    assert "SUSPECT_SPLIT_AXIS" not in {e["code"] for e in ok_split["errors"]}
+
     with tempfile.TemporaryDirectory(prefix="u3d-spatial-test-") as tmp:
         out_png = Path(tmp) / "audit.png"
         render_audit_png(solved, audit, rules, out_png, size=512)
@@ -945,7 +1207,7 @@ def main() -> None:
 
     report: Dict[str, Any] = {"sourceCatalog": args.catalog.as_posix()}
     if args.analyze or constraints is None:
-        report["analysis"] = analyze_catalog(raw)
+        report["analysis"] = analyze_catalog(raw, calib_doc=calib)
 
     active = raw
     if constraints is not None:

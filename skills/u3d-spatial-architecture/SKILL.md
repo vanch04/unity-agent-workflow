@@ -11,7 +11,8 @@ Read [the 10 spatial laws & solver contract](references/ten-spatial-laws-and-sol
 
 ## Core Principles
 
-- **Observe First, Regularize Second, Re-Verify Third:** Remove blurry-pixel micro-jitter (`0.5–1.5 m`) within `maxDriftMeters <= 2.2 m` without inventing buildings or breaking the reference silhouette.
+- **Observe First, Question Absurdities Second, Regularize Third:** Never blindly accept raw pixel anchors as ground truth when they violate basic architectural common sense! If a ceremonial gate/forecourt measures `1–8 m` off-axis from the main hall right across a staircase, **suspect uncompensated elevation parallax FIRST** (`Δy_implied = -ΔX / (cot φ · sin az)`) — NEVER "legalize" the shift by declaring two split parallel axes!
+- **True-3D Coordinates Only:** `placement-catalog.json` MUST store True 3D World `(x, z, yOffset)` (`"coordinateSpace": "world3d"`) after per-tier de-projection in `rectify_ground_plane.py`, so the solver and Unity inspect the **exact same 3D layout**.
 - **Architectural Order vs. Organic Flow:** Enforce mathematical symmetry, colinearity, and flush junctions on built structures (palaces, plazas, walls, bridges, lanterns). Keep terrain, cliffs, and groves organic (`Rule of 3 / Big–Medium–Small` clustering). Tag any occluded inference `"inferredByRule"` in `spatial-constraints.json`.
 
 ## The 10 Spatial Laws (Checklist)
@@ -29,7 +30,7 @@ Read [the 10 spatial laws & solver contract](references/ten-spatial-laws-and-sol
 
 ## Mandatory 4-Step Gate 2.5 Workflow (`spatial_layout_solver.py`)
 
-1. **Analyze (`--analyze`):** `python -B <kit>/scripts/python/spatial_layout_solver.py --catalog <raw-catalog.json> --analyze` to detect near-axes, mirror pairs, and overlaps.
-2. **Author `<level>-spatial-constraints.json`:** Declare `primaryAxes`, `constraints`, `hierarchyTiers`, and `maxDriftMeters` (`<= 2.2 m`).
-3. **Solve & Audit:** Run `spatial_layout_solver.py --catalog <raw> --constraints <constraints> --calib <calib> --out-catalog <catalog> --out-report <report.json> --out-audit-png <spatial-audit.png>` — confirm **`passed: true`, `0` errors**.
-4. **Re-Verify in Graybox Overlay Gate:** Confirm the solved catalog still hugs `reference.png` on BOTH Macro and Micro 2× Direct-Overlay.
+1. **Analyze (`--analyze --calib <calib>`):** Run `python -B <kit>/scripts/python/spatial_layout_solver.py --catalog <raw-catalog.json> --calib <calib.json> --analyze` to detect near-axes, mirror pairs, AND `suspectSplitAxes` (with automatic `impliedDeltaY` elevation-parallax hints!).
+2. **Author `<level>-spatial-constraints.json`:** Declare `primaryAxes`, `constraints`, `hierarchyTiers`, and `maxDriftMeters` (`<= 2.2 m`). Never declare two parallel axes `0.8–8.0 m` apart unless genuinely intentional (requires explicit `intentionalAxisShiftReason`).
+3. **Solve & Common-Sense Plausibility Audit:** Run `spatial_layout_solver.py --catalog <raw> --constraints <constraints> --calib <calib> --out-catalog <catalog> --out-report <report.json> --out-audit-png <spatial-audit.png>` — confirm **`passed: true`, `0` errors** (including zero `SUSPECT_SPLIT_AXIS`, `WALL_STEP_JOG`, `CATALOG_MIXES_SCREEN_RELIEF`, and resolved `ENCLOSURE_ASYMMETRY` / `STAIR_SLOPE_IMPLAUSIBLE` warnings).
+4. **Pre-`HC-1` Human Common-Sense Review (Mandatory):** Inspect `spatial-audit.png` (pure 90° plan without ref overlay) and explicitly verify **5 common-sense questions** before `HC-1`: (1) Is the main procession unbroken across terraces? (2) Do stairs & perimeter walls stay colinear across elevation steps? (3) Are walled enclosures symmetric around central gates? (4) Is every tier's `Δy` backed by stair/cliff/axis evidence? (5) Does a `1.70 m` human walk naturally from gate to hero hall? Then confirm on Tri-View Graybox Overlay Gate.

@@ -24,19 +24,49 @@ When parallel lines converge to vanishing points (photos, 2-point/3-point concep
 
 ---
 
-## 2. The Relief Displacement Rule (`Y = 0` Ground Contact ONLY!)
+## 2. The Multi-Tier Relief Displacement Rule (Per-Tier `groundY`, NEVER Single-Plane `Y = 0` on Terraced Maps!)
 
-In a rectified ground-plane orthophoto, **anything touching `Y = 0` has zero positional error (`0 cm`)**, while elevated points (roofs, tree canopies, tower tops) lean diagonally along the camera viewing ray by:
+In a rectified ground-plane orthophoto, **only points on the reference datum (`Y = 0`) have zero positional error (`0 cm`)**. Any elevated roof of height `H` **OR any lower/upper terrain terrace at elevation `Δy != 0`** shifts diagonally along the camera viewing ray by:
 
 ```text
-groundShiftMeters = heightMeters * cot(elevationRad)
+shiftX_per_m =  cot(elevationRad) * sin(azimuthRad)
+shiftZ_per_m = -cot(elevationRad) * cos(azimuthRad)
+naiveY0_X = trueWorldX - Δy * shiftX_per_m
+naiveY0_Z = trueWorldZ - Δy * shiftZ_per_m
 ```
 
-At `elevation = 28.35°`, `cot(28.35°) = 1.85` — so a `6.2 m` tall hall roof appears **`11.5 m`** behind its true foundation on the rectified ground map!
+At `azimuth = 45°`, `elevation = 30.65°` (`cot = 1.6875`), `shiftX = +1.1932 m/m` and `shiftZ = -1.1932 m/m`:
+- A `6.2 m` tall hall roof appears **`10.5 m`** behind its true foundation on the `Y = 0` plane.
+- A lower forecourt terrace dropped by **`Δy = -3.4 m`** appears shifted **`+4.06 m` in `+X`** and **`-4.06 m` in `-Z`** if you naively de-project it at `wy = 0.0`!
 
-- **ALWAYS pick `(X, Z)` coordinates at `Y = 0`:** plinth bottom corners, stair bottom edges, wall-meets-ground lines, doorway thresholds, tree trunk bases, boulder contact seams, villager feet.
-- **Measure height `H` separately** along a vertical pixel pair (`heightBaseUV` at `Y = 0` → `heightTopUV` straight vertically above it): `H = (v_base - v_top) / (pixelsPerMeter * cos(elevationRad))`.
-- Always inspect **`anchor-check.png`** (red dots & height arrows drawn directly over `reference.png`) before trusting projected metric coordinates!
+### Mandatory 3-Source Elevation Tier Triangulation (Before Picking Anchors)
+Whenever a map has stairs, retaining cliffs, or canals, build an `elevationTiers` table in `ground-anchors.json` by cross-checking **3 independent measurements**:
+1. **Stair Step Count:** `Δy_steps ≈ N_steps × 0.17 m` (`0.18–0.20 m` for monumental stone steps).
+2. **Vertical Cliff / Quay Wall Pixels:** Pick `cliffBaseUV` and `cliffTopUV` vertically aligned on the cliff face → `Δy_cliff = (v_base - v_top) / (ppm · cos φ)`.
+3. **Architectural Axis Continuity Lock:** If a straight ceremonial axis (`Gate → Arch → CrossPlaza → GrandHall`) splits sideways by `ΔX_split` across a staircase on the `Y = 0` plane, the elevation drop that restores axial colinearity is `Δy_axis = -ΔX_split / shiftX_per_m`. Cross-check `Δy_axis` against `Δy_steps` and `Δy_cliff` to lock the true tier `groundY`!
+
+```json
+{
+  "elevationTiers": {
+    "MainCourtyard": { "groundY": 0.0, "evidence": "Reference datum (CrossPlaza)" },
+    "LowerSect": {
+      "groundY": -3.4,
+      "stepCount": 19,
+      "cliffBaseUV": [842, 434],
+      "cliffTopUV": [842, 422],
+      "axisSplitMeters": 4.06,
+      "splitAxis": "x",
+      "evidence": "19 steps + 12px cliff (3.36m) + MainSectAxis lock (3.40m)"
+    }
+  },
+  "anchors": [
+    { "id": "SectGate_SW", "kind": "point", "tierId": "LowerSect", "uv": [702, 487] }
+  ]
+}
+```
+
+- **True-3D Catalog Invariant (`"coordinateSpace": "world3d"`):** `rectify_ground_plane.py` de-projects every anchor onto its **own `groundY`** (`proj.uv_to_world(u, v, groundY)`). `placement-catalog.json` MUST store **True 3D World `(x, z, yOffset)`** directly — NEVER store distorted `Y = 0` coordinates `(x0, z0)` and hack a `ToWorldCompensated` offset inside the C# builder!
+- **ALWAYS pick at ground contact of each point's own tier** (plinth bottoms, stair feet, wall bases, tree trunks), NEVER roofs. Measure building height `H` separately via `heightBaseUV → heightTopUV` and visually inspect **`anchor-check.png`** (non-zero tiers display cyan `Y=±X` tags).
 
 ---
 
@@ -104,13 +134,16 @@ Store ONE single source of truth at **`Assets/Data/Layout/placement-catalog.json
 
 ---
 
-## 5. Closed-Loop Direct-Overlay Graybox Verification Gate (Mandatory Before Final Prefabs)
+## 5. Closed-Loop Tri-View Direct-Overlay Gate (Breaking Single-View Isometric Ray Ambiguity)
 
-Side-by-side comparison hides `2–5 m` layout drift. Always run `<kit>/scripts/python/overlay_compare.py`:
+**WARNING — Single-View Ray Ambiguity:** On terraced maps, ANY 3D position `(wx + δy·sx, wy + δy, wz + δy·sz)` sliding along the isometric viewing ray projects to the **EXACT SAME 2D pixel `(u, v)`** in `OverviewIso`! Therefore, passing `overlay_compare.py` from ONE isometric camera alone **DOES NOT prove `(X, Y, Z)` is correct in 3D** — an underestimated `Δy` will silently split axes and tear perimeter walls apart in Top-Down and Play Mode while looking 100% aligned in the reference overlay!
+
+Always verify **all 3 independent views** before `HC-1`:
 
 | View in `layout-overlay-gate.png` | Pass Criteria Before Swapping to Final Prefabs |
 | :--- | :--- |
-| **Direct 50/50 + Cyan Edge Overlay (`graybox-overlay.png`)** | Every Graybox ground base (`Y = 0`), facade width, wall line, and roof top aligns tightly onto its real `reference.png` building silhouette (no `> 0.5–1.0 m` drift or wrong roof angle) |
-| **Rectified Ground (`Y = 0`) vs. Unity `TopDown90`** | Plaza boundaries, straight `0°/90°` walls, road paths, and tree trunk positions match `rectified-ground.png` cleanly |
+| **1. Direct 50/50 + Cyan Edge Overlay (`OverviewIso` + 2× Micro)** | Every Graybox ground base, facade width, wall line, and roof top aligns tightly onto its real `reference.png` silhouette (`<= 2 px` error) |
+| **2. True-3D `TopDown90` (`spatial-audit-after.png` + Unity `TopDown90`)** | Zero split ceremonial axes across stairs, unbroken straight perimeter walls across cliffs, symmetric enclosures, `0` solver errors |
+| **3. Rotated / Close-Up Elevation-Junction View** | Looking across the stair/cliff transition from a rotated oblique angle (not the ref ray!) proves stairs meet both upper and lower paths cleanly with zero lateral jump or wall step-jog |
 
-Iterate on `placement-catalog.json` (seconds per loop, zero asset rework!) until the Direct-Overlay Gate passes cleanly — only then switch the builder to Final Prefab Mode.
+Iterate on `elevationTiers` + `placement-catalog.json` (seconds per loop, zero asset rework!) until all 3 views pass cleanly — only then switch the builder to Final Prefab Mode.

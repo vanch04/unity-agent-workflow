@@ -16,6 +16,21 @@
 - **Proven Fix:** Always run `spatial_layout_solver.py` (Gate 2.5) with explicit axial symmetry, bilateral mirror pairs, equal flanking margins, `>= 1.70 m` circulation widths, and flush 90° wall/stair junctions until `audit.passed == true` (`0` errors, `0` warnings) BEFORE final assembly.
 - **Regression Check:** Visual `spatial-audit-after.png` shows zero red overlap/gap boxes and green aligned symmetry axes.
 
+## `L-LAY-03` — Multi-Tier Elevation Parallax & Single-View Isometric Ray Ambiguity
+- **Symptom:** On terraced maps (e.g., `ThuyYenMon` lower forecourt vs. upper `CrossPlaza`), lower-tier gates, plazas, and flanking walls shift sideways by `1–5 m` relative to the upper main axis in Top-Down/Play Mode, and continuous perimeter walls tear sideways across cliff steps — **even though `OverviewIso` `overlay_compare.py` looks `100%` pixel-aligned!**
+- **Root Cause:** (1) `rectify_ground_plane.py` de-projected lower-tier pixels onto the flat `Y = 0` datum (`ΔX = -Δy · cot(φ) · sin(az)`: at `az=45°, el=30.65°`, a `-3.4 m` drop shifts `+4.06 m` in `+X`!), (2) `placement-catalog.json` stored distorted screen-projected `(x0, z0)` while the C# builder applied a partial runtime `ToWorldCompensated` using an underestimated `yOffset` (`-1.1 / -2.2 m` instead of `-3.4 m`), and (3) **Isometric Ray Ambiguity** — any point sliding along the viewing ray `(X + δy·sx, Y + δy, Z + δy·sz)` maps to the exact same 2D pixel in ONE reference camera!
+- **Proven Fix:**
+  1. Triangulate every terrace's `groundY` BEFORE picking anchors using **3 cross-checks**: stair step count (`N × 0.17 m`), vertical cliff pixel height (`Δv / (ppm·cos φ)`), and inverse architectural axis lock (`Δy = -ΔX_split / sx`).
+  2. Declare `elevationTiers` + per-anchor `tierId`/`groundY` in `ground-anchors.json` so `rectify_ground_plane.py` outputs **True 3D World `(X, Z, groundY)`** (`"coordinateSpace": "world3d"`). Never store `Y=0` screen-projected coords in `placement-catalog.json` or hack `ToWorldCompensated` on buildings/walls in C#!
+  3. Break ray ambiguity at Gate 4 with **3 independent views**: `OverviewIso` Overlay + True-3D `TopDown90` + a rotated close-up of every stair/cliff transition.
+- **Regression Check:** `OverviewIso` overlay stays within `<= 2 px`, True-3D `TopDown90` shows ONE continuous ceremonial axis (`0` split axes), and rotated cliff close-up shows unbroken walls and flush stairs.
+
+## `L-LAY-04` — Common-Sense Architectural Plausibility Beats Blind Pixel Trust
+- **Symptom:** Solver reports `PASS (0 ERRORS, 0 WARNINGS)`, yet a human glances at `spatial-audit-after.png` and spots an obvious absurdity in 1 second (e.g., two parallel ceremonial axes `MainSectAxis = 8.7` and `LowerEntryAxis = 12.6` split by `3.9 m` across a staircase, or an off-center sect gate).
+- **Root Cause:** Treating distorted raw pixel measurements as indisputable truth and "legalizing" the error by authoring a second split axis in `spatial-constraints.json`, without running independent architectural common-sense audits.
+- **Proven Fix:** Always run `spatial_layout_solver.py` with `--calib` so built-in Plausibility Audits (`SUSPECT_SPLIT_AXIS` with `impliedDeltaY`, `WALL_STEP_JOG`, `CATALOG_MIXES_SCREEN_RELIEF`, `ENCLOSURE_ASYMMETRY`, `STAIR_SLOPE_IMPLAUSIBLE`) block absurd floor plans automatically — and complete the 5-question Pre-`HC-1` Human Sanity Review on the bare 90° blueprint before asking for approval.
+- **Regression Check:** `0` unexcused `SUSPECT_SPLIT_AXIS` / `WALL_STEP_JOG` / `CATALOG_MIXES_SCREEN_RELIEF` errors, balanced gate enclosures, and verified stair slopes (`0.16–0.78`).
+
 ## `L-CLI-01` — Unity `6000.7` API & PowerShell 5.1 CLI Gotchas
 - **Symptom:** Script compile warnings/errors or exit code `2` when invoking `unity command` / Python helpers on Windows PowerShell 5.1.
 - **Root Cause:** Legacy Unity APIs deprecated in `6000.7`, PowerShell 5.1 stripping inner double quotes in JSON `--args`, or wrong flag signatures.
