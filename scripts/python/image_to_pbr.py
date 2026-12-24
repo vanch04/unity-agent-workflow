@@ -429,6 +429,107 @@ def extract_silhouette_contour(
     }
 
 
+def extract_alpha_cutout_rgba(
+    w: int,
+    h: int,
+    rgb: bytes,
+    albedo_rgb: bytes,
+    bg_tolerance: float = 36.0,
+    feather: float = 18.0,
+    dilate_px: int = 12,
+    chroma_mode: str = "auto",
+) -> bytes:
+    """
+    Extracts clean RGBA cutout from a flat-backdrop botanical/ornament sheet AND dilates
+    foreground RGB outward into transparent pixels (mip-bleed) to eliminate grey/colored mip halos.
+    chroma_mode: 'auto' (4-corner Euclidean distance) or 'blue' (cobalt-blue chroma key + blue despill).
+    """
+    n = w * h
+    corners = [(2, 2), (w - 3, 2), (2, h - 3), (w - 3, h - 3)]
+    br = sum(rgb[(y * w + x) * 3] for x, y in corners) / 4.0
+    bg = sum(rgb[(y * w + x) * 3 + 1] for x, y in corners) / 4.0
+    bb = sum(rgb[(y * w + x) * 3 + 2] for x, y in corners) / 4.0
+
+    # Auto-detect blue screen if corners are strongly blue-dominant
+    use_blue = chroma_mode == "blue" or (chroma_mode == "auto" and bb > max(br, bg) + 55.0 and bb > 130.0)
+    alpha = [0] * n
+    t0 = max(1.0, bg_tolerance)
+    t1 = t0 + max(1.0, feather)
+
+    for i in range(n):
+        k = i * 3
+        r, g, b = float(rgb[k]), float(rgb[k + 1]), float(rgb[k + 2])
+        if use_blue:
+            # Blue dominance score: high on blue backdrop, <= 0 on pink/white/brown/green foliage!
+            b_excess = b - max(r, g)
+            dist = math.hypot(r - br, math.hypot(g - bg, b - bb))
+            if b_excess > 35.0 and dist < t1 * 2.2:
+                a_f = max(0.0, min(1.0, (dist - t0 * 1.1) / max(1.0, (t1 - t0) * 1.6)))
+                if b_excess > 65.0:
+                    a_f = 0.0
+            else:
+                a_f = max(0.0, min(1.0, (dist - t0) / max(1.0, t1 - t0)))
+        else:
+            dist = math.hypot(r - br, math.hypot(g - bg, b - bb))
+            a_f = max(0.0, min(1.0, (dist - t0) / max(1.0, t1 - t0)))
+        alpha[i] = int(round(a_f * 255.0))
+
+    # Build RGB working buffer + despill semi-transparent fringe pixels on blue chroma screen
+    out_r = [albedo_rgb[i * 3] for i in range(n)]
+    out_g = [albedo_rgb[i * 3 + 1] for i in range(n)]
+    out_b = [albedo_rgb[i * 3 + 2] for i in range(n)]
+    if use_blue:
+        for i in range(n):
+            if alpha[i] > 0:
+                cap = max(out_r[i], out_g[i])
+                if out_b[i] > cap + 6:
+                    # Preserve natural cool pink petals (pink has R > B) while suppressing pure blue backdrop spill
+                    out_b[i] = int(round(cap + (out_b[i] - cap) * (0.25 if alpha[i] > 200 else 0.0)))
+
+    # Multi-pass RGB dilation from opaque/solid pixels into transparent pixels (eliminates mipmap fringe!)
+    filled = [alpha[i] >= 128 for i in range(n)]
+    for _ in range(max(0, dilate_px)):
+        next_filled = list(filled)
+        nr = list(out_r)
+        ng = list(out_g)
+        nb = list(out_b)
+        changed = False
+        for y in range(h):
+            row = y * w
+            for x in range(w):
+                idx = row + x
+                if filled[idx]:
+                    continue
+                sr = sg = sb = cnt = 0
+                for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                    ny, nx = y + dy, x + dx
+                    if 0 <= ny < h and 0 <= nx < w:
+                        ni = ny * w + nx
+                        if filled[ni]:
+                            sr += out_r[ni]
+                            sg += out_g[ni]
+                            sb += out_b[ni]
+                            cnt += 1
+                if cnt > 0:
+                    nr[idx] = sr // cnt
+                    ng[idx] = sg // cnt
+                    nb[idx] = sb // cnt
+                    next_filled[idx] = True
+                    changed = True
+        filled, out_r, out_g, out_b = next_filled, nr, ng, nb
+        if not changed:
+            break
+
+    rgba = bytearray(n * 4)
+    for i in range(n):
+        o = i * 4
+        rgba[o] = out_r[i]
+        rgba[o + 1] = out_g[i]
+        rgba[o + 2] = out_b[i]
+        rgba[o + 3] = alpha[i]
+    return bytes(rgba)
+
+
 def self_test() -> None:
     with tempfile.TemporaryDirectory(prefix="u3d-pbr-test-") as tmp:
         td = Path(tmp)
@@ -457,6 +558,21 @@ def self_test() -> None:
         assert mean_nz > 180, f"Unexpected normal Z mean {mean_nz}"
         contour = extract_silhouette_contour(lw, lh, lrgb, bg_tolerance=18.0, max_points=16)
         assert 6 <= contour["pointCount"] <= 16, f"Unexpected contour count {contour['pointCount']}"
+        # Alpha cutout + mip-bleed dilation self-test (blue chroma screen -> pink blossom disc)
+        blue_bg = bytearray(w * h * 3)
+        for y in range(h):
+            for x in range(w):
+                idx = (y * w + x) * 3
+                if (x - 32) ** 2 + (y - 32) ** 2 <= 14 ** 2:
+                    blue_bg[idx : idx + 3] = bytes([225, 145, 168])
+                else:
+                    blue_bg[idx : idx + 3] = bytes([16, 80, 216])
+        rgba_cut = extract_alpha_cutout_rgba(w, h, bytes(blue_bg), bytes(blue_bg), dilate_px=6, chroma_mode="blue")
+        assert rgba_cut[(32 * w + 32) * 4 + 3] == 255, "Center blossom pixel must be opaque"
+        assert rgba_cut[3] == 0, "Corner backdrop pixel must be transparent"
+        # Pixel 2px outside disc should have dilated pink RGB (R > B) instead of blue halo!
+        fringe_i = (32 * w + 48) * 4
+        assert rgba_cut[fringe_i + 3] == 0 and rgba_cut[fringe_i] > rgba_cut[fringe_i + 2], "Mip-bleed dilation failed"
     print("PASS image_to_pbr self-test")
 
 
@@ -477,7 +593,11 @@ def main() -> None:
     parser.add_argument("--weather-style", choices=["none", "roof", "stone", "wood", "gold"], default="none", help="Material-specific natural weathering palette")
     parser.add_argument("--tile-preview", type=Path, default=None, help="Optional 2x2 tiled preview PNG path")
     parser.add_argument("--contour-out", type=Path, default=None, help="Optional 2.5D silhouette contour JSON output")
-    parser.add_argument("--bg-tolerance", type=float, default=24.0, help="Background color tolerance for contour tracing")
+    parser.add_argument("--alpha-cutout", action="store_true", help="Emit RGBA _D.png with chroma/backdrop alpha cutout + RGB mip-bleed dilation (for foliage/botanical atlases)")
+    parser.add_argument("--chroma-mode", choices=["auto", "blue"], default="auto", help="Alpha cutout key mode (default auto; 'blue' adds blue-screen despill)")
+    parser.add_argument("--dilate-px", type=int, default=12, help="RGB edge-bleed dilation passes into transparent pixels (default 12)")
+    parser.add_argument("--alpha-feather", type=float, default=18.0, help="Soft edge transition width in RGB distance (default 18)")
+    parser.add_argument("--bg-tolerance", type=float, default=24.0, help="Background color tolerance for contour tracing or alpha cutout")
     parser.add_argument("--max-points", type=int, default=24, help="Max polygon points for 2.5D contour")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
@@ -512,7 +632,17 @@ def main() -> None:
     out_d = args.out_dir / f"{args.stem}_D.png"
     out_n = args.out_dir / f"{args.stem}_N.png"
     out_m = args.out_dir / f"{args.stem}_M.png"
-    encode_png_rgb(out_d, w, h, albedo)
+    if args.alpha_cutout:
+        rgba_d = extract_alpha_cutout_rgba(
+            w, h, rgb, albedo,
+            bg_tolerance=args.bg_tolerance,
+            feather=args.alpha_feather,
+            dilate_px=args.dilate_px,
+            chroma_mode=args.chroma_mode,
+        )
+        encode_png_rgba(out_d, w, h, rgba_d)
+    else:
+        encode_png_rgb(out_d, w, h, albedo)
     encode_png_rgb(out_n, w, h, normal)
     encode_png_rgba(out_m, w, h, mask)
 

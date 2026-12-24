@@ -193,6 +193,25 @@ def check_pack(pack: Path, kit_root: Path = None):
                     errors.append(f"Missing architectural style '{st_key}' path '{st_cfg.get('path')}' in skill-router.json")
                 elif len(sp.read_bytes()) > max_lesson_bytes:
                     errors.append(f"Architectural style bloat at {sp}: {len(sp.read_bytes())} bytes exceeds {max_lesson_bytes}-byte budget")
+            vstyles = router.get("visualStyles", {})
+            for vs_key, vs_cfg in vstyles.items():
+                vp = kit_root / vs_cfg.get("path", "")
+                if not vp.is_file():
+                    errors.append(f"Missing visual style '{vs_key}' path '{vs_cfg.get('path')}' in skill-router.json")
+                elif len(vp.read_bytes()) > max_lesson_bytes:
+                    errors.append(f"Visual style bloat at {vp}: {len(vp.read_bytes())} bytes exceeds {max_lesson_bytes}-byte budget")
+            for p_name, p_cfg in router.get("visualStylePresets", {}).items():
+                prim = p_cfg.get("primary") or []
+                if len(prim) != 2 or prim[0] not in vstyles:
+                    errors.append(f"Invalid primary visualStyle in preset '{p_name}': {prim}")
+                total_w = float(prim[1]) if len(prim) == 2 else 0.0
+                for sec in p_cfg.get("secondary", []) or []:
+                    if len(sec) != 2 or sec[0] not in vstyles:
+                        errors.append(f"Invalid secondary visualStyle in preset '{p_name}': {sec}")
+                    else:
+                        total_w += float(sec[1])
+                if abs(total_w - 1.0) > 0.02:
+                    errors.append(f"Visual style preset '{p_name}' weights sum to {total_w:.2f} (expected 1.0)")
 
         for stage_name, stage_cfg in router.get("stages", {}).items():
             for grp in ("core", "specialized"):

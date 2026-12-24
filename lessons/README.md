@@ -5,8 +5,8 @@ This directory is **Tier 3** of the portable 3-tier knowledge architecture:
 | Tier | Location | Purpose & Size Discipline | When Agents Read It |
 | :--- | :--- | :--- | :--- |
 | **Tier 1 (Core Orchestrators)** | `skills/u3d-*/` (`6` core in `skill-router.json`) | Stage flow, `HC-0..HC-3` human gates, delegation (`<= 6 KB` / skill) | At stage kickoff |
-| **Tier 2 (Specialized Skills)** | `skills/u3d-*/` (`9` specialized in `skill-router.json`) | Domain procedures, contracts, tool flags (`<= 6 KB` / skill) | Only for active sub-step via `skills/skill-router.json` |
-| **Tier 3 (Lessons & Styles)** | `lessons/` (`4` domain files + `3` style playbooks) | Hard-won cross-project bug fixes, visual pitfalls, style grammar, engine/CLI gotchas (`<= 12 KB` / file) | Mapped per skill in `skills/skill-router.json` (`"lessons"` & `"architecturalStyles"`) — read ONLY the 1 domain file + 1 active style file! |
+| **Tier 2 (Specialized Skills)** | `skills/u3d-*/` (`11` specialized in `skill-router.json`) | Domain procedures, Art Direction, foliage craft, tool flags (`<= 6 KB` / skill) | Only for active sub-step via `skills/skill-router.json` |
+| **Tier 3 (Lessons & Styles)** | `lessons/` (`5` domain files + `3` architectural + `5` visual styles) | Cross-project bug fixes, visual pitfalls, style grammar, shading presets (`<= 12 KB` / file) | Mapped in `skills/skill-router.json`; `art-styles/` are blended ONCE at `HC-0` into `<project>/docs/studies/art-direction.md`! |
 
 > **Why Tier 3 Exists (Anti-Bloat + Cross-Project Memory):**
 > Putting every bug fix inside `SKILL.md` bloats skills past `6 KB` and causes context decay. Putting fixes only in `<project>/artifacts/game-progress.md` traps lessons inside one project so future projects repeat the same mistakes. Tier 3 distills every verified fix into a compact, cross-project **Symptom → Root Cause → Proven Fix → Regression Check** catalog.
@@ -19,6 +19,19 @@ This directory is **Tier 3** of the portable 3-tier knowledge architecture:
 | [proportion-and-ref-lessons.md](proportion-and-ref-lessons.md) | 5-View (`Rear` + `90° Top-Down`) blind-spot prevention, **Plinth-Anchored 50/50 Sub-Band Overlays**, `16:9 RenderTexture` anti-squish, crop-locked sub-refs (`L-REF-01..05`) | `u3d-ref-pbr-extraction`, `u3d-study-verification`, `u3d-asset-generation` |
 | [pbr-and-weathering-lessons.md](pbr-and-weathering-lessons.md) | Anti-sterile natural weathering/patina after `--delight`, crevice AO & roughness contrast, `wa dang` eave UV lock, ASTC & URP/BIRP shaders (`L-PBR-01..03`) | `u3d-ref-pbr-extraction`, `u3d-urp-rendering`, `u3d-birp-rendering` |
 | [layout-and-unity-cli-lessons.md](layout-and-unity-cli-lessons.md) | Homography anchors, multi-tier `elevationTiers` parallax & ray ambiguity, Gate 2.5 architectural plausibility audits, Unity `6000.7` API deprecations, PowerShell 5.1 CLI quoting (`L-LAY-01..04`, `L-CLI-01..02`) | `u3d-level-layout`, `u3d-camera-terrain-calib`, `u3d-spatial-architecture`, `u3d-qa-release`, `u3d-scene-director` |
+| [foliage-and-organic-lessons.md](foliage-and-organic-lessons.md) | `#0848D8` cobalt-blue chroma cutouts + RGB mip-bleed + `mipMapsPreserveCoverage`, continuous leader trunks & tapered tips, volumetric multi-axis crown cards (zero TopDown slivers), spherical crown normals + URP foliage shader, S-curve boughs, Dual-Tier Hero vs. Grove forest budgets (`L-FOL-01..06`) | `u3d-foliage-craft`, `u3d-study-verification` |
+
+## Visual Art Styles & Layered Style-Mix (`lessons/art-styles/`)
+
+> Read **ONLY during `Phase 0 (HC-0)`** via `u3d-art-direction` to bake `1 Primary (50–80%) + 1–2 Secondary Infusions (10–35%)` into `<project>/docs/studies/art-direction.md` (`<= 2.5 KB`). Downstream Stages 1–4 read ONLY `art-direction.md`!
+
+| Visual Style Key (`skill-router.json`) | File | Core Shader & Surface Identity |
+| :--- | :--- | :--- |
+| `semi_realistic_pbr` | [art-styles/semi-realistic-pbr.md](art-styles/semi-realistic-pbr.md) | Full `_D/_N/_M` weathered PBR (`URP/Lit`), realistic glaze/roughness contrast |
+| `handpainted_stylized` | [art-styles/handpainted-stylized.md](art-styles/handpainted-stylized.md) | Brushwork-first Albedo, soft normals, warm/cool tinted shadows, chunky bevels |
+| `anime_cel_toon` | [art-styles/anime-cel-toon.md](art-styles/anime-cel-toon.md) | Clean 2–3 band Cel/Toon shading, Rim Light, zero gritty weathering, cloud-puff foliage |
+| `lowpoly_flat_minimal` | [art-styles/lowpoly-flat-minimal.md](art-styles/lowpoly-flat-minimal.md) | Faceted flat normals, Palette LUT / Vertex Color (skip PBR!), `25–45%` poly budget |
+| `ink_wash_painterly` | [art-styles/ink-wash-painterly.md](art-styles/ink-wash-painterly.md) | Mineral pigment restraint, ink-edge Fresnel rim, misty depth separation, calligraphic silhouettes |
 
 ## Architectural Style Compendium (`lessons/styles/`)
 

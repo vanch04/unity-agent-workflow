@@ -31,6 +31,6 @@ Read [compound roof hygiene & LOD matrix](references/compound-roof-and-lod-rules
 
 ## 3. Complexity-Driven LODs, Colliders & Nested Prefabs
 
-- Bind ONLY `Universal Render Pipeline/Lit` (or BIRP `Standard` in Type B BIRP), `enableInstancing = true`, satin gilt smoothness (`0.34–0.40`), and ASTC textures (`isReadable = false`, Mipmaps ON). Use explicit `SmoothStepEdge(e0, e1, x)`, never `Mathf.SmoothStep`.
+- Bind the shader locked in `<project>/docs/studies/art-direction.md` (`Universal Render Pipeline/Lit` or BIRP `Standard` for PBR/Hand-Painted, custom URP Toon/Cel for `anime_cel_toon`, `URP/SimpleLit` + Vertex Colors for `lowpoly_flat_minimal`, or URP Ink/Watercolor for `ink_wash_painterly`), always with `enableInstancing = true` and ASTC textures (`isReadable = false`, Mipmaps ON). Use explicit `SmoothStepEdge(e0, e1, x)`, never `Mathf.SmoothStep`.
 - Generate complexity-driven LODs (**Tier A `< 150`:** 1 tier; **Tier B `150–1,200`:** 2 tiers; **Tier C `> 1,200`:** 3 tiers; **Tier D Foliage:** 3 tiers, LOD2 shadows off — see [compound-roof-and-lod-rules.md](references/compound-roof-and-lod-rules.md)).
 - Use primitive `BoxCollider` / `CapsuleCollider` (zero `MeshCollider`), assemble Nested Prefabs with `StaticEditorFlags.BatchingStatic | StaticEditorFlags.ReflectionProbeStatic` & URP Rendering Layer Masks, and **never** bake Study ground slabs into Prefabs.

@@ -21,7 +21,7 @@ Coordinate broad multi-system Unity 6 requests without overloading context: insp
 
 Never build an entire map + 10+ assets in one uninterrupted prompt. Persist progress in `<project>/docs/studies/<map>-production-plan.md` ([production-plan.template.md](../../docs/templates/production-plan.template.md)):
 
-1. **`HC-0` (Phase 0 — Plan & Confirm BEFORE Building):** Analyze refs + archetype, break down zones & asset kit, propose stage order & decision branches, and **STOP for explicit user approval**.
+1. **`HC-0` (Phase 0 — Art Direction, Plan & Confirm BEFORE Building):** Run [u3d-art-direction](../u3d-art-direction/SKILL.md) to lock the project's 2-axis `visualStyleMix` × `architecturalStyle` into `<project>/docs/studies/art-direction.md` (never hardcode pure PBR!), break down zones & asset kit into `<map>-production-plan.md`, propose stage order & decision branches, and **STOP for explicit user approval**.
 2. **`HC-1` (After Stage 1 — Layout Graybox & Spatial Audit):** Route to [u3d-level-layout](../u3d-level-layout/SKILL.md); **STOP for layout approval** before producing final assets.
 3. **`HC-2` (Stage 2 — Max 1–2 Assets/Batch, `NO SILENT DOWNGRADE`):** Route to [u3d-asset-generation](../u3d-asset-generation/SKILL.md) (Type A / gap) or [u3d-asset-library-ops](../u3d-asset-library-ops/SKILL.md) (Type B); **STOP per batch** after Study Ref-vs-3D passes.
 4. **`HC-3` (After Stage 3 — Final World Assembly):** Mount approved prefabs via [u3d-world-expansion](../u3d-world-expansion/SKILL.md), confirm lighting/visuals, then run Stage 4 QA via [u3d-qa-release](../u3d-qa-release/SKILL.md).
@@ -32,9 +32,10 @@ Read [skill-router.json](../skill-router.json) to pick **only** the narrow core 
 
 | Stage / Need | Core Skill | Specialized Delegates (Read On-Demand Only) |
 | --- | --- | --- |
+| Phase 0 Art Direction & Plan | [u3d-scene-director](SKILL.md) | `u3d-art-direction` (locks `art-direction.md` once for Stages 1–4) |
 | Stage 1 Layout & Terrain | [u3d-level-layout](../u3d-level-layout/SKILL.md) | `u3d-camera-terrain-calib`, `u3d-spatial-architecture` |
-| Stage 2 Scratch Assets | [u3d-asset-generation](../u3d-asset-generation/SKILL.md) | `u3d-ref-pbr-extraction`, `u3d-mesh-architecture`, `u3d-study-verification` |
-| Stage 2 Existing Library | [u3d-asset-library-ops](../u3d-asset-library-ops/SKILL.md) | `u3d-mesh-architecture` (import/LOD/collider rules) |
+| Stage 2 Scratch Assets | [u3d-asset-generation](../u3d-asset-generation/SKILL.md) | `u3d-ref-pbr-extraction`, `u3d-mesh-architecture`, `u3d-foliage-craft`, `u3d-study-verification` |
+| Stage 2 Existing Library | [u3d-asset-library-ops](../u3d-asset-library-ops/SKILL.md) | `u3d-mesh-architecture`, `u3d-foliage-craft` |
 | Stage 3 World / Visuals / UI | [u3d-world-expansion](../u3d-world-expansion/SKILL.md) | `u3d-urp-rendering` *or* `u3d-birp-rendering`, `u3d-environment-life`, `u3d-interaction` |
 | Stage 4 Verification & Release | [u3d-qa-release](../u3d-qa-release/SKILL.md) | *(self-contained)* |
 

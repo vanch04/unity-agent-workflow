@@ -13,14 +13,14 @@ Mục tiêu cốt lõi: **mọi ảnh được AI gen ra trong cùng một dự 
 > | `2A. Turnaround Elevation` (Front/Side/Rear) | `L61–L96` |
 > | `2B. Top-Down 90° Roof Plan` (công trình đa mái) | `L97–L118` |
 > | `3. Template 3` — Crop Sub-Part Lock | `L119–L149` |
-> | `4A / 4B / 4C` — Seamless PBR / Trim / 2.5D Cutout | `L150–L208` |
-> | `5. Template 5` — Outpainting ngoài khung & `6. Checklist` | `L209–L250` |
+> | `4A / 4B / 4C / 4D` — Seamless PBR / Trim / 2.5D Cutout / **Botanical Foliage Atlas** | `L150–L227` |
+> | `5. Template 5` — Outpainting ngoài khung & `6. Checklist` | `L228–L269` |
 
 ---
 
 ## 0. Khối Neo Phong Cách Bắt Buộc (`STYLE_ANCHOR`)
 
-Trước khi sinh ảnh cho bất kỳ asset nào, khóa 1 khối `STYLE_ANCHOR` duy nhất cho dự án (lưu trong `docs/PROJECT_CONTEXT.md` hoặc `docs/studies/style-anchor.md`) và **dán nguyên văn vào đầu mọi prompt**. Không đổi tính từ mô tả phong cách giữa các lần gen!
+Trước khi sinh ảnh cho bất kỳ asset nào, khóa 1 khối `STYLE_ANCHOR` duy nhất cho dự án (lưu trong `<project>/docs/studies/art-direction.md` qua skill `u3d-art-direction`, hoặc `docs/PROJECT_CONTEXT.md`) khớp đúng tỷ lệ `visualStyleMix` (vd: `semi_realistic_pbr`, `handpainted_stylized`, `anime_cel_toon`, `ink_wash_painterly`, hoặc preset mix như `wuxia_jx3d_signature`) và **dán nguyên văn vào đầu mọi prompt**. Không đổi tính từ mô tả phong cách giữa các lần gen!
 
 ```text
 [STYLE_ANCHOR — Dán nguyên văn vào đầu mọi prompt trong cùng dự án]
@@ -202,6 +202,25 @@ Items (exact front orthographic view, strictly matching the approved Master Turn
 - Right third: <vd: Carved stepped cloud-scroll Que Ti archway corner spandrel>
 
 Strict rules: 100% straight-on flat orthographic front view, solid uniform #808080 background with ZERO cast shadow or floor line, sharp dark outer outline contrast against #808080, zero overlap between items, zero text or labels.
+```
+
+### 4D. 2×2 Botanical Foliage & Blossom Cutout Atlas (cho `image_to_pbr.py --alpha-cutout --chroma-mode blue --dilate-px 14`)
+**Dùng khi:** Tạo cành lá, chùm hoa đào/mai/tùng/trúc hoặc bụi cây hữu cơ cho [u3d-foliage-craft](../skills/u3d-foliage-craft/SKILL.md) mà **tuyệt đối không để viền lem mipmap** (`L-FOL-01`):
+
+```text
+[STYLE_ANCHOR]
+
+Task: Ultra-crisp 1:1 square (1024x1024) 2x2 BOTANICAL FOLIAGE CUTOUT BRANCH ATLAS for "<SPECIES_NAME>" strictly matching the attached cropped scene reference and locked visualStyleMix.
+
+CRITICAL CHROMA-KEY BACKDROP CONTRACT:
+- The ENTIRE background MUST be a 100% SOLID, FLAT, UNIFORM PURE COBALT BLUE (#0848D8) with ZERO gradient, ZERO shadows, ZERO vignette, ZERO blue pixels inside any leaf/petal/twig, and ZERO text/borders/dividers!
+- Keep >= 6% clean cobalt-blue margin around outer borders AND cleanly separate the 4 clusters into a strict 2x2 grid (ZERO overlap between quadrants):
+  1. Top-Left quadrant: Dense hero branch spray (woody twig forking upward from bottom-center bearing rich overlapping foliage/blossom clusters).
+  2. Top-Right quadrant: Airy outer-canopy lacy twig spray (delicate spaced-out twigs & tips for soft crown silhouette edges).
+  3. Bottom-Left quadrant: Mixed accent branch (blending young leaves / contrasting mid-crown tones on gnarled woody twigs).
+  4. Bottom-Right quadrant: Compact radial rosette cluster (full 360-deg symmetrical bouquet for upward-facing crown caps & LOD1/LOD2!).
+
+Flat top-down orthographic studio scan, even overcast diffuse lighting, zero cast shadows, razor-sharp edges against #0848D8.
 ```
 
 ---

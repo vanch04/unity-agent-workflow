@@ -21,7 +21,9 @@ Read [ref & PBR contract](references/ref-and-pbr-contract.md), [AI ref prompt te
 3. **Step 3 — Crop-Locked Sub-Parts & Roof Topology Table:**
    - Crop sub-part regions directly from the approved turnaround via `crop_ref.py` before running Template 3 (`L-REF-04`) — **never** generate sub-parts from text alone; reject on any drift vs. parent turnaround.
    - Write the **Visual Element Blueprint** (bay counts, bracket clusters, authentic style ornaments from `lessons/styles/<style>.md`) AND the **Roof Topology Table** (every roof mass, exact typology, ridge axis, free outer eaves vs. valley junctions, and rear-range/courtyard coverage).
-4. **Step 4 — Ref-Matched Naturally Weathered PBR & 2.5D Contours (`image_to_pbr.py`):**
-   - **FORBID `Mathf.Sin/Cos` procedural noise for carved cultural motifs!**
-   - Generate flat orthographic **Trim Sheets (`Template 4B`)**, dedicated square stone/masonry tiles (`L-PBR-02` — never stretch a `10%` trim strip onto 15 m plinths!), and **2.5D Ornament Cutouts on `#808080` (`Template 4C`)**.
-   - Run `python -B <kit>/scripts/python/image_to_pbr.py` with **`--weathering <0.40..0.70>` & `--weather-style {roof,stone,wood,gold}`** (`L-PBR-01`) to bake naturally aged Delighted Albedo (`_D.png`), Multi-Scale Scharr Normal (`_N.png`), high-contrast Cavity/Roughness MaskMap (`_M.png`), `--tile-preview` 2×2 checks, and `--contour-out` JSONs (`Assets/Data/Contours/`). Visually verify green contour overlays hug each ornament cleanly before Step 5.
+4. **Step 4 — Style-Driven Texture, PBR & Cutout Extraction (`art-direction.md` + `image_to_pbr.py`):**
+   - **FORBID `Mathf.Sin/Cos` procedural noise for carved motifs or dot-blob foliage!**
+   - **Read `<project>/docs/studies/art-direction.md` FIRST** to select the exact material branch:
+     - `full_pbr` / `painted_pbr` (e.g., `semi_realistic_pbr`, `wuxia_jx3d_signature`, `handpainted_stylized`, `ink_wash_painterly`): Generate orthographic Trim Sheets (`Template 4B`), dedicated square masonry tiles (`L-PBR-02`), 2.5D Cutouts on `#808080` (`Template 4C`), or 2×2 Botanical Cutout Atlases on `#0848D8` (`Template 4D`), and run `image_to_pbr.py` using the **blended knobs** (`--weathering`, `--normal-strength`, `--delight`, plus `--alpha-cutout --chroma-mode blue --dilate-px 14` for foliage!).
+     - `clean_toon` (`anime_cel_toon`): Bake clean smooth Albedo gradients (`--weathering 0`, `--normal-strength 0.0–0.8`, zero gritty dirt!).
+     - `palette_lut` (`lowpoly_flat_minimal`): Skip `image_to_pbr.py` and author a compact shared `64²–256²` Palette Gradient LUT or Vertex Color swatches.
