@@ -49,6 +49,7 @@ unity-agent-workflow/
     ├── WORKFLOW.md
     ├── VERIFICATION_CONTRACTS.md
     └── templates/               # Copy sang dự án Unity mới (.gitignore.unity, art-direction, production-plan, ...)
+└── samples/                     # 2 dự án Unity 6 mẫu: jx3d-urp-sample (URP) & jx3d-birp-sample (BIRP) — xem samples/README.md
 ```
 
 ---
