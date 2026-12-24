@@ -1,6 +1,6 @@
 ---
 name: u3d-world-expansion
-description: "Extend a Unity 6 world with adjacent streets, terrain, compounds, or regions using Additive Scenes, Addressables, LODGroups, and occlusion culling. Use for layout, ground seams, spatial batching, and region lifecycle management."
+description: "Extend a Unity 6 world across adjacent compounds or regions using Additive Scenes, Addressables, Terrain.SetNeighbors seam stitching, LODGroups, and occlusion culling. (For single-region terrain sculpting/painting/shaders, use u3d-terrain-craft.)"
 ---
 
 # Unity World Expansion
@@ -9,11 +9,10 @@ Expand the world one coherent region at a time while preserving scale, reachabil
 
 Read [project context](../../docs/templates/PROJECT_CONTEXT.template.md), [ref-to-level pipeline](../../docs/REF_TO_LEVEL_PIPELINE.md), [mobile asset standards](../../docs/MOBILE_ASSET_STANDARDS.md), and [region integration](references/region-integration.md). Inspect current camera limits, shadow coverage, NavMesh surfaces, and neighboring Additive Scenes before assuming a new area is reachable or properly lit.
 
-## Unity Terrain first (Sculpt -> Paint -> Place)
+## Multi-Region Terrain Seam Stitching
 
-- Use **Unity Terrain** (`TerrainData` + `TerrainLayer[]`) for region ground so elevation, slopes, and ground transitions remain freely editable in the Editor (see [SampleTerrainBuilder.cs](../../scripts/unity/Templates/SampleTerrainBuilder.cs)).
-- Limit each Terrain tile to **`<= 4` `TerrainLayer` assets** (e.g. Base Grass/Moss, Packed Dirt Road, Gravel Edge, Damp/Accent Soil) so Android Mobile renders ground in **1 splat pass**, with `drawInstanced = true` and `heightmapPixelError = 8..12`.
-- Follow strict ordering: **Sculpt Heightmap first** (flatten building/plaza plateaus at exact datum, raise natural outer hills) -> **Paint Splatmap layers second** (soft organic borders, worn roads, damp wall edges) -> **Graybox Scale Blockout** -> **Place baked Prefabs** at exact catalog positions/rotations grounded via `Terrain.SampleHeight` (relying on `-0.35 m` plinth skirts).
+- Delegate single-region terrain sculpting, 4-layer ref-extracted PBR painting, cliff anti-stretching, and water carving to [u3d-terrain-craft](../u3d-terrain-craft/SKILL.md) (`L-TER-01..06`).
+- Across adjacent Additive Regions, lock shared border heightmap & alphamap rows identically, bind `Terrain.SetNeighbors(...)` + `Flush()`, and ground prefabs via `Terrain.SampleHeight` (relying on `-0.35..-0.50 m` plinth skirts).
 
 ## Enforce the Region Contract from Region #1
 

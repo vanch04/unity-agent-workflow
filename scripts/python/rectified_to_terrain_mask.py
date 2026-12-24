@@ -27,21 +27,73 @@ from crop_ref import encode_png_rgb, load_rgb_any
 from rectify_ground_plane import GroundProjector, warp_ground_plane
 
 
-def classify_pixel(r: int, g: int, b: int, bg_rgb: Optional[Tuple[int, int, int]] = None) -> str:
+BIOME_PALETTES: Dict[str, List[Tuple[str, Tuple[int, int, int]]]] = {
+    "snow": [
+        ("G", (226, 232, 240)),
+        ("D", (156, 148, 138)),
+        ("P", (118, 122, 130)),
+        ("W", (62, 118, 146)),
+        ("M", (54, 72, 62)),
+    ],
+    "desert": [
+        ("G", (214, 184, 126)),
+        ("D", (176, 138, 86)),
+        ("P", (152, 142, 128)),
+        ("W", (58, 138, 148)),
+        ("M", (118, 92, 62)),
+    ],
+    "autumn": [
+        ("G", (166, 122, 54)),
+        ("G", (178, 86, 48)),
+        ("D", (152, 130, 96)),
+        ("P", (142, 140, 136)),
+        ("W", (72, 126, 134)),
+        ("M", (76, 68, 44)),
+    ],
+    "urban": [
+        ("G", (86, 124, 68)),
+        ("D", (78, 82, 88)),
+        ("P", (154, 156, 160)),
+        ("W", (54, 112, 146)),
+        ("M", (46, 50, 56)),
+    ],
+}
+
+
+def classify_pixel(
+    r: int,
+    g: int,
+    b: int,
+    bg_rgb: Optional[Tuple[int, int, int]] = None,
+    bg_tol: int = 6,
+    biome: str = "temperate",
+    prototypes: Optional[List[Tuple[str, Tuple[int, int, int]]]] = None,
+) -> str:
     """
     Classifies a ground-plane RGB pixel into semantic terrain codes:
       '.' = Out-of-frame void (rgb ~(28,31,36) or explicit --bg-rgb editor backdrop)
-      'W' = Lake/river/pond water (cyan-teal hue, higher G&B than R)
-      'D' = Dirt road / packed earth / sandy shoulder (warm yellow-tan)
-      'P' = Paved stone courtyard / neutral grey stonework
-      'M' = Deep forest / dark mossy canopy floor
-      'G' = Island meadow grass / blossom canopy ground
+      'W' = Lake/river/pond water
+      'D' = Dirt road / packed earth / trail / asphalt road
+      'P' = Paved stone courtyard / plaza / structure
+      'M' = Deep forest / dark mossy shadow / cliff accent
+      'G' = Dominant biome base ground (meadow, snowfield, desert sand, autumn grass)
     """
     if abs(r - 28) <= 4 and abs(g - 31) <= 4 and abs(b - 36) <= 4:
         return "."
     if bg_rgb is not None:
-        if abs(r - bg_rgb[0]) <= 6 and abs(g - bg_rgb[1]) <= 6 and abs(b - bg_rgb[2]) <= 6:
+        if abs(r - bg_rgb[0]) <= bg_tol and abs(g - bg_rgb[1]) <= bg_tol and abs(b - bg_rgb[2]) <= bg_tol:
             return "."
+
+    active_protos = prototypes if prototypes else BIOME_PALETTES.get(biome.lower())
+    if active_protos:
+        best_code = "G"
+        best_d2 = 1e18
+        for code, (pr, pg, pb) in active_protos:
+            d2 = (r - pr) ** 2 + (g - pg) ** 2 + (b - pb) ** 2
+            if d2 < best_d2:
+                best_d2 = d2
+                best_code = code
+        return best_code
 
     rf, gf, bf = r / 255.0, g / 255.0, b / 255.0
     h, s, v = colorsys.rgb_to_hsv(rf, gf, bf)
@@ -100,6 +152,19 @@ def majority_filter(grid: List[List[str]], passes: int = 1) -> List[List[str]]:
     return cur
 
 
+def load_palette_json(palette_path: Path) -> Tuple[Optional[Tuple[int, int, int]], int, List[Tuple[str, Tuple[int, int, int]]]]:
+    doc = json.loads(palette_path.read_text(encoding="utf-8"))
+    bg = tuple(int(v) for v in doc["backgroundRGB"]) if "backgroundRGB" in doc else None
+    bg_tol = int(doc.get("bgTolerance", 8))
+    protos: List[Tuple[str, Tuple[int, int, int]]] = []
+    for item in doc.get("prototypes", []):
+        rgb = item["rgb"]
+        protos.append((str(item["code"]), (int(rgb[0]), int(rgb[1]), int(rgb[2]))))
+    if not protos:
+        raise ValueError(f"Palette JSON '{palette_path}' must define non-empty 'prototypes'.")
+    return bg, bg_tol, protos
+
+
 def extract_terrain_mask(
     image_path: Path,
     world_width: float,
@@ -108,8 +173,16 @@ def extract_terrain_mask(
     smooth_passes: int = 1,
     calib_path: Optional[Path] = None,
     bg_rgb: Optional[Tuple[int, int, int]] = None,
+    biome: str = "temperate",
+    palette_path: Optional[Path] = None,
 ) -> Dict:
     rw, rh, rpx = load_rgb_any(image_path)
+    bg_tol = 6
+    prototypes = None
+    if palette_path is not None:
+        p_bg, bg_tol, prototypes = load_palette_json(palette_path)
+        if bg_rgb is None and p_bg is not None:
+            bg_rgb = p_bg
 
     if calib_path is not None:
         calib = json.loads(calib_path.read_text(encoding="utf-8"))
@@ -133,7 +206,7 @@ def extract_terrain_mask(
             for py in range(sy0, sy1 + 1):
                 for px in range(sx0, sx1 + 1):
                     idx = (py * rw + px) * 3
-                    c = classify_pixel(rpx[idx], rpx[idx + 1], rpx[idx + 2], bg_rgb=bg_rgb)
+                    c = classify_pixel(rpx[idx], rpx[idx + 1], rpx[idx + 2], bg_rgb=bg_rgb, bg_tol=bg_tol, biome=biome, prototypes=prototypes)
                     votes[c] = votes.get(c, 0) + 1
             row.append(max(votes.items(), key=lambda kv: kv[1])[0])
         grid.append(row)
@@ -150,6 +223,7 @@ def extract_terrain_mask(
     return {
         "sourceImage": image_path.as_posix(),
         "calibrationJson": calib_path.as_posix() if calib_path else "",
+        "biome": biome if palette_path is None else f"custom:{palette_path.name}",
         "gridSize": grid_size,
         "worldWidthMeters": round(world_width, 3),
         "worldMinX": round(cx - half, 3),
@@ -222,6 +296,26 @@ def self_test() -> None:
         prev = Path(tmp) / "prev.png"
         render_mask_preview(m, prev, scale=2)
         assert prev.is_file() and prev.stat().st_size > 100
+
+        # Test biome='snow' & custom --palette JSON (snowfield must NOT misclassify as stone 'P'!)
+        snow_buf = bytearray(w * h * 3)
+        for y in range(h):
+            for x in range(w):
+                idx = (y * w + x) * 3
+                col = (60, 118, 144) if x < 16 else ((154, 148, 140) if 28 <= x <= 36 else (228, 234, 242))
+                snow_buf[idx : idx + 3] = bytes(col)
+        snow_img = Path(tmp) / "snow.png"
+        encode_png_rgb(snow_img, w, h, bytes(snow_buf))
+        ms = extract_terrain_mask(snow_img, world_width=100.0, center_xz=(0.0, 0.0), grid_size=32, smooth_passes=0, biome="snow")
+        assert ms["classCounts"].get("G", 0) > 300 and ms["classCounts"].get("W", 0) > 100, ms["classCounts"]
+
+        pal_path = Path(tmp) / "pal.json"
+        pal_path.write_text(json.dumps({
+            "backgroundRGB": [28, 31, 36],
+            "prototypes": [{"code": "G", "rgb": [228, 234, 242]}, {"code": "D", "rgb": [154, 148, 140]}, {"code": "W", "rgb": [60, 118, 144]}],
+        }), encoding="utf-8")
+        mp = extract_terrain_mask(snow_img, world_width=100.0, center_xz=(0.0, 0.0), grid_size=32, smooth_passes=0, palette_path=pal_path)
+        assert mp["classCounts"].get("G", 0) > 300 and mp["classCounts"].get("D", 0) > 50, mp["classCounts"]
     print("PASS rectified_to_terrain_mask self-test")
 
 
@@ -233,6 +327,8 @@ def main() -> None:
     parser.add_argument("--center-xz", type=str, default="0,0")
     parser.add_argument("--grid", type=int, default=256)
     parser.add_argument("--smooth", type=int, default=1)
+    parser.add_argument("--biome", choices=["temperate", "autumn", "snow", "desert", "urban"], default="temperate", help="Built-in biome color classifier preset (default temperate)")
+    parser.add_argument("--palette", type=Path, default=None, help="Custom biome RGB prototype palette JSON (overrides --biome)")
     parser.add_argument("--bg-rgb", type=str, default=None, help="Optional editor backdrop RGB to treat as '.' void, e.g. '73,73,73'")
     parser.add_argument("--out-json", type=Path, default=None)
     parser.add_argument("--out-png", type=Path, default=None)
@@ -251,6 +347,7 @@ def main() -> None:
     mask = extract_terrain_mask(
         args.image, args.world_width, (cx, cz),
         grid_size=args.grid, smooth_passes=args.smooth, calib_path=args.calib, bg_rgb=bg_rgb,
+        biome=args.biome, palette_path=args.palette,
     )
     if args.out_png:
         render_mask_preview(mask, args.out_png, scale=2)

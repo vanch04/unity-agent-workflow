@@ -1,6 +1,6 @@
 # Architectural Style Compendium — East Asian Classical (Chinese / Vietnamese / Wuxia)
 
-> **Tier 3 Style Playbook** (`skill-router.json -> architecturalStyles.east_asian_classical`). Read during **Phase 0 (`HC-0`)** and **Stage 2 (`u3d-ref-pbr-extraction` / `u3d-mesh-architecture`)** for Imperial Palaces, Martial-Arts Sects (JX1/JX3D), Temples, Courtyards (`Siheyuan`), Paifang Gates, and Historic Villages.
+> **Tier 3 Style Playbook** (`skill-router.json -> architecturalStyles.east_asian_classical`). Read during **Phase 0 (`HC-0`)** and **Stage 2 (`u3d-ref-material-prep` / `u3d-mesh-architecture`)** for Imperial Palaces, Martial-Arts Sects (JX1/JX3D), Temples, Courtyards (`Siheyuan`), Paifang Gates, and Historic Villages.
 
 ---
 

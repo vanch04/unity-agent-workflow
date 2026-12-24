@@ -268,13 +268,15 @@ def self_test():
         spec_skill.mkdir(parents=True)
         (kit / ".agents").mkdir(parents=True)
         (kit / "rules").mkdir(parents=True)
-        (kit / "lessons/styles").mkdir(parents=True)
+        (kit / "lessons/arch-styles").mkdir(parents=True)
+        (kit / "lessons/art-styles").mkdir(parents=True)
         (kit / "plugin.json").write_text(json.dumps({"name": "u3d-fixture", "version": "3.0.0"}), encoding="utf-8")
         (kit / "rules/AGENTS.md").write_text("# Rules\n", encoding="utf-8")
         (kit / ".agents/skills.json").write_text(json.dumps({"entries": [{"path": "skills"}]}), encoding="utf-8")
         (kit / "lessons/README.md").write_text("# Lessons\n", encoding="utf-8")
         (kit / "lessons/mesh.md").write_text("# Mesh\n", encoding="utf-8")
-        (kit / "lessons/styles/east.md").write_text("# East\n", encoding="utf-8")
+        (kit / "lessons/arch-styles/east.md").write_text("# East\n", encoding="utf-8")
+        (kit / "lessons/art-styles/pbr.md").write_text("# PBR\n", encoding="utf-8")
         (core_skill / "SKILL.md").write_text(
             '---\nname: u3d-boss\ndescription: "Core orchestrator fixture."\n---\n[leaf](../u3d-leaf/SKILL.md)\n',
             encoding="utf-8",
@@ -290,7 +292,8 @@ def self_test():
             "maxSpecializedSkillBytes": 6000,
             "maxLessonFileBytes": 12000,
             "lessonsIndex": "lessons/README.md",
-            "architecturalStyles": {"east": {"path": "lessons/styles/east.md"}},
+            "architecturalStyles": {"east": {"path": "lessons/arch-styles/east.md"}},
+            "visualStyles": {"pbr": {"path": "lessons/art-styles/pbr.md"}},
             "stages": {"s1": {"core": ["u3d-boss"], "specialized": ["u3d-leaf"]}},
             "skills": {
                 "u3d-boss": {"tier": "core", "path": "u3d-boss/SKILL.md", "delegates": {"step": "u3d-leaf"}},
@@ -341,7 +344,7 @@ def main():
         for error in errors:
             print(error)
         raise SystemExit(1)
-    print(f"PASS {count} skills, plugin.json, rules/AGENTS.md, skill-router.json, .agents/skills.json, lessons/styles, zero YAML, and all Markdown links")
+    print(f"PASS {count} skills, plugin.json, rules/AGENTS.md, skill-router.json, .agents/skills.json, lessons/arch-styles+art-styles, zero YAML, and all Markdown links")
 
 
 if __name__ == "__main__":

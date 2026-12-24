@@ -7,7 +7,7 @@ description: "Specialized Stage 2/3 modeling & integration skill (Steps 5-7 of u
 
 Execute **Steps 5–7** of [u3d-asset-generation](../u3d-asset-generation/SKILL.md) (and external FBX/glTF/CoordBridge integration) with zero recurring roof, soffit, UV, or ornament artifacts under strict Android Mobile budgets.
 
-Read [compound roof hygiene & LOD matrix](references/compound-roof-and-lod-rules.md), [mesh-and-roof-lessons](../../lessons/mesh-and-roof-lessons.md), and the active style file in `lessons/styles/` before authoring any C# builder; read [external asset integration](references/external-asset-integration.md) for FBX/glTF imports.
+Read [compound roof hygiene & LOD matrix](references/compound-roof-and-lod-rules.md), [mesh-and-roof-lessons](../../lessons/mesh-and-roof-lessons.md), and the active style file in `lessons/arch-styles/` before authoring any C# builder; read [external asset integration](references/external-asset-integration.md) for FBX/glTF imports.
 
 ## 1. Out-of-Assets Builder & Unity 6 Baking Contract
 
@@ -26,7 +26,7 @@ Read [compound roof hygiene & LOD matrix](references/compound-roof-and-lod-rules
 6. **World-Parallel Roof Tile UVs & Curve-Matched Pediments (`L-MESH-07`):** Map trapezoidal/hipped tile `U` directly from **real-world X or Z** (zero pinching/S-waviness!); keep straight gables level (`gableEndLift = 0`) with multi-segment curve-matched pediment infills (`y(t) - 0.05 m`).
 7. **World-Meter Planar Masonry UVs (`L-MESH-05`):** Map plinths, stairs, and sloped kerbs uniformly in world meters `(X/Z * s, Y * s)` on a square stone texture.
 8. **2.5D Trim-Rim Bevel UVs & Concave-Safe Simplify (`L-MESH-08`):** Route ALL extruded ornament perimeter rims to a tileable trim material (e.g. `_mGoldRidge`) using **cumulative arc-length × thickness UVs** (`v ∈ [0.24..0.76]`), inset face UVs `3–5%` toward centroid, and **NEVER drop reflex (concave) vertices** when simplifying contours.
-9. **Style-Driven Carved Ornamentation (`L-MESH-09`):** Consult `lessons/styles/<style>.md`; craft signature motifs from ref-extracted 2.5D contours & seamless flush sweeps — **NEVER** crude cones/pyramids!
+9. **Style-Driven Carved Ornamentation (`L-MESH-09`):** Consult `lessons/arch-styles/<style>.md`; craft signature motifs from ref-extracted 2.5D contours & seamless flush sweeps — **NEVER** crude cones/pyramids!
 10. **Unity LH Winding, Skirts & Hygiene:** Enforce outward winding (`QuadFacing`/`TriFacing`), delete hidden faces, keep `-0.35..-0.50 m` skirts below `Y=0`, and enforce `>= 0.10 m` structural thickness.
 
 ## 3. Complexity-Driven LODs, Colliders & Nested Prefabs

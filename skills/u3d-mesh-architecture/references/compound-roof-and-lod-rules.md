@@ -22,7 +22,7 @@
 | **7. Trapezoidal Tile Waviness & Gable Gap** | Barrel tiles pinch & bend into S-waves; gap under concave gable verge | Uniform `(u0..u1)` on trapezoidal quads; straight pediment triangle | Map tile `U` from **real-world X/Z**; build multi-segment curve-matched pediments (`gableEndLift = 0`, `L-MESH-07`) |
 | **8. Stretched Masonry UVs** | Bricks stretched `3–5×` horizontally on stairs/kerbs/plinths | Reusing narrow facade strip or skewed planar UVs | Map plinth/steps/kerbs in uniform world meters `(X/Z * s, Y * s)` on a square stone map (`L-MESH-05`) |
 | **9. 2.5D Ornament Barcode Rim & Grey Halo** | Cut side edge shows horizontal stripes (`kẻ kẻ`) or `#808080` grey crescent | Stretching border UVs `(ua, ua, ub, ub)` across thickness; skipping reflex vertices | Route rims to dedicated trim material (`_mGoldRidge`) with **arc-length × thickness UVs**, inset face UV `3–5%`, and **NEVER drop reflex (concave) vertices** when simplifying (`L-MESH-08`) |
-| **10. Crude Pyramid Ornaments / Broken GUIDs** | Blocky cone `Zou Shou` / notched corner sticks; lost Prefab mesh refs | Primitive cones instead of ref motifs; `DeleteAsset`+`CreateAsset` | Use ref-extracted 2.5D carved motifs (`lessons/styles/`) + flush tip sweeps; bake in place via `existing.Clear() + UploadMeshData(false)` (`L-MESH-06`, `L-MESH-09`) |
+| **10. Crude Pyramid Ornaments / Broken GUIDs** | Blocky cone `Zou Shou` / notched corner sticks; lost Prefab mesh refs | Primitive cones instead of ref motifs; `DeleteAsset`+`CreateAsset` | Use ref-extracted 2.5D carved motifs (`lessons/arch-styles/`) + flush tip sweeps; bake in place via `existing.Clear() + UploadMeshData(false)` (`L-MESH-06`, `L-MESH-09`) |
 
 ## 3. Complexity-Driven LOD Matrix
 

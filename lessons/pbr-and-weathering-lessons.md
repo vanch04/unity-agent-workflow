@@ -1,6 +1,6 @@
 # Tier 3 Lessons — PBR Material Craft, Weathering & Texture Hygiene
 
-> Read before running `image_to_pbr.py` (`u3d-ref-pbr-extraction`) or tuning URP/BIRP materials (`u3d-urp-rendering` / `u3d-birp-rendering`). Keep entries crisp (`<= 12 KB` total).
+> Read before running `image_to_pbr.py` (`u3d-ref-material-prep`) or tuning URP/BIRP materials (`u3d-urp-rendering` / `u3d-birp-rendering`). Keep entries crisp (`<= 12 KB` total).
 
 ---
 

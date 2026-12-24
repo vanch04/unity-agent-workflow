@@ -1,6 +1,6 @@
 # Tier 3 Lessons — Proportions, Multi-View References & Study Verification
 
-> Read before generating turnarounds (`u3d-ref-pbr-extraction`) or verifying an asset in a Study Scene (`u3d-study-verification`). Keep entries crisp (`<= 12 KB` total).
+> Read before generating turnarounds (`u3d-ref-material-prep`) or verifying an asset in a Study Scene (`u3d-study-verification`). Keep entries crisp (`<= 12 KB` total).
 
 ---
 

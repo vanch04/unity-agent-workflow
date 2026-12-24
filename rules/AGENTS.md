@@ -2,7 +2,7 @@
 
 This portable kit works against **any external Unity 6 project** (no need to nest projects inside the kit). Resolve kit paths (`docs/`, `skills/`, `lessons/`, `scripts/`) relative to this kit's install directory (`<kit>/`), and target the user's Unity project via `--project-path <project>`.
 
-Before substantial changes, inspect the target project's `docs/PROJECT_CONTEXT.md`, `docs/PROJECT_WORKTREE.md` (generate via `<kit>/scripts/python/export_context_worktree.py --project <project>`), and `artifacts/game-progress.md`. Consult `<kit>/skills/skill-router.json` first so you load **only** the 1–2 skills, 1 domain lesson file (`<kit>/lessons/`), and 1 matching architectural style guide (`<kit>/lessons/styles/`) needed for the active step.
+Before substantial changes, inspect the target project's `docs/PROJECT_CONTEXT.md`, `docs/PROJECT_WORKTREE.md` (generate via `<kit>/scripts/python/export_context_worktree.py --project <project>`), `docs/studies/art-direction.md`, and `artifacts/game-progress.md`. Consult `<kit>/skills/skill-router.json` first so you load **only** the 1–2 skills, 1 domain lesson file (`<kit>/lessons/`), and 1 matching architectural style guide (`<kit>/lessons/arch-styles/`) needed for the active step.
 
 ## 1. Non-Destructive Project & Folder Discipline (Mandatory)
 
@@ -39,7 +39,7 @@ Follow [PROJECT_STRUCTURE_RULES.md](../docs/PROJECT_STRUCTURE_RULES.md) on every
 
 ## 4. Three-Tier Knowledge Routing & Context Hygiene (`skills/skill-router.json`)
 
-- **Tier 1 (6 Core Orchestrators) & Tier 2 (11 Specialized Skills):** All 17 skills live flat under `<kit>/skills/u3d-*/SKILL.md` (`<= 6 KB` each) for native Plugin & `.agents/skills.json` auto-discovery, logically routed by `<kit>/skills/skill-router.json` (`<= 9.2 KB`).
-- **Tier 3 (Lessons, Architectural Styles & Visual Art Styles):** `<kit>/lessons/` (`<= 12 KB`/file) — load only the mapped domain lesson file and the single active `lessons/styles/<arch>.md`; resolve `lessons/art-styles/*.md` **once** at `HC-0` into `<project>/docs/studies/art-direction.md` so Stages 1–4 read only that single 2 KB contract!
+- **Tier 1 (6 Core Orchestrators) & Tier 2 (12 Specialized Skills):** All 18 skills live flat under `<kit>/skills/u3d-*/SKILL.md` (`<= 6 KB` each) for native Plugin & `.agents/skills.json` auto-discovery, logically routed by `<kit>/skills/skill-router.json` (`<= 9.8 KB`).
+- **Tier 3 (Lessons, Architectural Styles & Visual Art Styles):** `<kit>/lessons/` (`<= 12 KB`/file) — load only the mapped domain lesson file and the single active `lessons/arch-styles/<arch>.md`; resolve `lessons/art-styles/*.md` **once** at `HC-0` into `<project>/docs/studies/art-direction.md` so Stages 1–4 read only that single 2 KB contract!
 - **Checkpoint Context Flush & Media/Doc Economy:** After `HC-1` and every `1–2` `HC-2` batches (once `<map>-production-plan.md`, `PROJECT_WORKTREE.md`, and `game-progress.md` are saved), recommend `/compact` or a fresh session so accumulated QA/turnaround PNGs never cause context decay. Read overview/audit PNGs at `medium` resolution (reserve `high` for zoomed 4-junction/pixel-ruler audits), and slice large reference docs (`> 15 KB`, e.g., `docs/AI_REF_PROMPT_TEMPLATES.md` & `docs/REF_TO_LEVEL_PIPELINE.md`) by line range via their Quick Slice Index instead of loading entire files.
 - Validate any edit to the kit with `python -B <kit>/scripts/python/validate_pack.py --self-test`. Delegate core Unity engine APIs to `using-unity`.

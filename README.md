@@ -13,26 +13,34 @@ unity-agent-workflow/
 ├── plugin.json                  # Manifest Antigravity Plugin gốc (tự nhận skills + rules)
 ├── .agents/skills.json          # Đăng ký auto-discovery 1 cấp cho workspace/inherits
 ├── rules/AGENTS.md              # Bộ luật cốt lõi tự nạp khi bật Plugin
-├── skills/                      # 15 skills phẳng 1 cấp (6 Core + 9 Specialized, <= 6 KB/skill)
+├── skills/                      # 18 skills phẳng 1 cấp (6 Core + 12 Specialized, <= 6 KB/skill)
 │   ├── skill-router.json        # Bộ định tuyến 3 tầng JSON (Core -> Specialized -> Lessons & Styles)
-│   ├── README.md                # Mục lục 15 skills & kiến trúc 3 tầng
+│   ├── README.md                # Mục lục 18 skills & kiến trúc 3 tầng
 │   └── u3d-*/SKILL.md
 ├── lessons/                     # Tầng 3: Kinh nghiệm thực chiến xuyên dự án (<= 12 KB/file)
 │   ├── README.md
 │   ├── mesh-and-roof-lessons.md # L-MESH-01..09 (mái đa khối, UV song song, bevel rim 2.5D, rồng góc)
 │   ├── proportion-and-ref-lessons.md # L-REF-01..05 (5 góc 2A+2B, Overlay 50/50 khóa bệ đá, 16:9 RT)
 │   ├── pbr-and-weathering-lessons.md # L-PBR-01..03 (weathering tự nhiên, wa dang, ASTC/Instancing)
-│   ├── layout-and-unity-cli-lessons.md # L-LAY-01..02, L-CLI-01..02
-│   └── styles/                  # Bộ kinh nghiệm thể loại kiến trúc (chỉ nạp đúng 1 style đang làm!)
-│       ├── east-asian-classical.md
-│       ├── european-medieval-fantasy.md
-│       └── modern-urban-scifi.md
+│   ├── layout-and-unity-cli-lessons.md # L-LAY-01..04 (elevationTiers world3d, plausibility), L-CLI-01..02
+│   ├── foliage-and-organic-lessons.md # L-FOL-01..06 (#0848D8 atlas, S-curve, volumetric crown, Hero+Grove)
+│   ├── terrain-lessons.md       # L-TER-01..06 (ref PBR terrain, chống kéo giãn vách > 40°, biome mask, water basin)
+│   ├── arch-styles/             # Thể loại kiến trúc (chỉ nạp đúng 1 style đang làm!)
+│   │   ├── east-asian-classical.md
+│   │   ├── european-medieval-fantasy.md
+│   │   └── modern-urban-scifi.md
+│   └── art-styles/              # Phong cách thị giác (mix 1 Primary + 1–2 Secondary tại HC-0 -> art-direction.md)
+│       ├── semi-realistic-pbr.md
+│       ├── handpainted-stylized.md
+│       ├── anime-cel-toon.md
+│       ├── lowpoly-flat-minimal.md
+│       └── ink-wash-painterly.md
 ├── scripts/                     # Script dùng chung 0 pip dependency (chạy với mọi --project-path)
 │   ├── README.md
-│   ├── python/                  # 11 công cụ Python (validate_pack, rectify, spatial_solver, image_to_pbr, ...)
+│   ├── python/                  # 11 công cụ Python (validate_pack, rectify, spatial_solver, terrain_mask, image_to_pbr, ...)
 │   └── unity/
 │       ├── Checks/              # 4 C# kiểm định ngoài Assets/ (AuditMobileBudget, IndexAssetLibrary, ExportAiAssetReport, SampleSceneProbe)
-│       └── Templates/           # 2 C# Builder mẫu (SampleStudyBuilder, SampleTerrainBuilder)
+│       └── Templates/           # 2 C# Builder mẫu (SampleStudyBuilder, SampleTerrainBuilder) + URP_MobileFoliageCutout.shader
 └── docs/                        # Đặc tả kỹ thuật tinh gọn + mẫu khởi tạo dự án
     ├── PROJECT_STRUCTURE_RULES.md
     ├── MOBILE_ASSET_STANDARDS.md
@@ -40,7 +48,7 @@ unity-agent-workflow/
     ├── REF_TO_LEVEL_PIPELINE.md
     ├── WORKFLOW.md
     ├── VERIFICATION_CONTRACTS.md
-    └── templates/               # Copy sang dự án Unity mới (.gitignore.unity, PROJECT_CONTEXT, production-plan, ...)
+    └── templates/               # Copy sang dự án Unity mới (.gitignore.unity, art-direction, production-plan, ...)
 ```
 
 ---
@@ -52,7 +60,7 @@ Copy hoặc `git clone` kho này vào thư mục plugin toàn cục của Antigr
 ```powershell
 git clone https://github.com/vanch04/unity-agent-workflow.git "$env:USERPROFILE\.gemini\config\plugins\unity-agent-workflow"
 ```
-→ Mở bất kỳ dự án Unity nào, Agent tự động nạp `rules/AGENTS.md` + 15 skills `u3d-*` ngay lập tức.
+→ Mở bất kỳ dự án Unity nào, Agent tự động nạp `rules/AGENTS.md` + 18 skills `u3d-*` ngay lập tức.
 
 ### Cách B — Thả trực tiếp vào 1 Dự án Unity cụ thể (Team VCS / Git Submodule)
 Đặt vào `.agents/plugins/unity-agent-workflow/` ở thư mục gốc dự án Unity của team:

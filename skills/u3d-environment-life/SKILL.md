@@ -1,6 +1,6 @@
 ---
 name: u3d-environment-life
-description: "Author Unity 6 trees, planting, weather dynamics, forest wildlife, and animated NPCs. Use for foliage density, wind, rain/snow systems, Jobs/Burst wildlife navigation, NPC footing/IK, and deterministic daily schedules."
+description: "Scatter/plant existing foliage prefabs, author weather dynamics (wind, rain, snow), Jobs/Burst wildlife navigation, NPC footing/IK, and deterministic WorldClock daily schedules. (For modeling tree/shrub assets from scratch, use u3d-foliage-craft instead.)"
 ---
 
 # Unity Environment and Life
@@ -11,7 +11,7 @@ Read [inhabitants and weather](references/inhabitants-and-weather.md) and [proje
 
 ## Foliage and weather
 
-- Place trees for silhouette, composition, and dappled light while managing alpha overdraw. Partition vegetation by region for frustum/occlusion culling and GPU instancing rather than building a single global foliage mesh.
+- Place pre-authored `Hero` and `Grove` tree prefabs (crafted via [u3d-foliage-craft](../u3d-foliage-craft/SKILL.md)) for silhouette, composition, and dappled light while managing alpha overdraw. Partition vegetation by region for frustum/occlusion culling and GPU instancing rather than building a single global foliage mesh.
 - Check actual trunk roots, colliders, and shadows against building footprints and walkways.
 - Drive wind sway, storm gusts, rain runoff, and snow coverage from shared global shader properties updated by the Weather controller (`QualityProfile`-aware). Keep vertex wind synchronized with the `ShadowCaster` pass.
 

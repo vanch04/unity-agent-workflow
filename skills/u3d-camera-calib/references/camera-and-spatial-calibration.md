@@ -1,4 +1,4 @@
-# 3D Spatial Calibration, Ground-Plane Rectification, Placement Catalog & Unity Terrain Guide (v2)
+# 3D Spatial Calibration, Ground-Plane Rectification & Placement Catalog Guide (v3)
 
 ## 1. Why Mathematical Ground-Plane Rectification Beats AI-Generated Top-Down Plans
 
@@ -120,17 +120,9 @@ Store ONE single source of truth at **`Assets/Data/Layout/placement-catalog.json
 
 ---
 
-## 4. Ref-Matched 4-Layer Mobile Unity Terrain Rules
+## 4. Handoff to `u3d-terrain-craft` (Zero Duplicate Terrain Rules)
 
-1. **Strict `<= 4 TerrainLayer` Cap (1-Pass Mobile Android Splatting):**
-   - `Layer 0 (Base)`: Dominant biome turf (`AutumnMeadow`).
-   - `Layer 1 (Primary Path)`: Compacted dirt roads & workshop yards observed directly on `rectified-ground.png`.
-   - `Layer 2 (Transition / Shoulder)`: Gravel/grit softening road & plaza borders.
-   - `Layer 3 (Accent / Moisture)`: Dark damp mossy soil/humus along wall bases, boulder beds, and dense tree canopies.
-2. **Texture Fidelity:** Match albedo hues and low matte smoothness (`0.05–0.15`) directly from `reference.png`; bake `512²` ASTC `6×6`/`5×5`, `isReadable = false`, Mipmaps ON, `drawInstanced = true`.
-3. **Strict Order — Sculpt FIRST, Paint SECOND:**
-   - **Step A (Sculpt):** Flatten every `plaza` and `building` pad from `placement-catalog.json` (`padMargin = 1.5–2.5 m` feathered via GLSL-style `SmoothStepEdge(e0, e1, d)` — NEVER Unity `Mathf.SmoothStep(from, to, t)`!). Grade road corridors slightly (`-0.07..-0.08 m`); sculpt outer perimeter hills gently outside the courtyard.
-   - **Step B (Paint):** Paint `Layer 1` along `roads[]` with multi-octave edge noise, `Layer 2` on road shoulders, and `Layer 3` along `walls[]`, plaza edges, and `trees[]`; normalize all 4 weights so `sum == 1.0`.
+After locking `camera-calibration.json`, `rectified-ground.png`, and `placement-catalog.json` (`"coordinateSpace": "world3d"`), delegate **all terrain mask extraction (`rectified_to_terrain_mask.py --biome/--palette`), 4-layer ref PBR materialization, plateau sculpting, cliff anti-stretching, water basin carving, and splatmap painting** to [u3d-terrain-craft](../../u3d-terrain-craft/SKILL.md) and [terrain-lessons.md](../../../lessons/terrain-lessons.md).
 
 ---
 

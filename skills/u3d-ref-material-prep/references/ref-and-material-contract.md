@@ -1,4 +1,4 @@
-# Reference Coverage, Sub-Part Lock & Weathered Image-to-PBR Contract
+# Reference Coverage, Sub-Part Lock & Style-Aware Material Extraction Contract
 
 ## 1. Blind-Spot Coverage Matrix (3-View vs. 5-View Full Coverage)
 
@@ -12,7 +12,7 @@
 
 1. **Single Approved Truth:** Once the Master Turnaround (2A + 2B) is approved, never silently mix conflicting ornaments from other refs.
 2. **Crop First (`crop_ref.py`), Never Text-Only:** Physically crop each sub-part region (`--box x0,y0,x1,y1`) and pass that exact crop as the image input when clarifying via Template 3. Reject immediately if ANY finial, scroll, or bracket contradicts the parent turnaround.
-3. **Mandatory Roof Topology & Style Motif Count:** Consult the active style file (`lessons/styles/<style>.md`) and record in `docs/studies/<slug>.md`:
+3. **Mandatory Roof Topology & Style Motif Count:** Consult the active style file (`lessons/arch-styles/<style>.md`) and record in `docs/studies/<slug>.md`:
    - Exact count of bays (front/side/rear), steps, columns, bracket clusters, eave drip discs, dentil rafters, and carved 2.5D ornaments.
    - Explicit **Roof Topology Table**: every roof mass, exact typology, ridge axis, bounds (`X, Z, Y`), free outer eaves vs. valley-clipped junctions, and rear-range/courtyard lightwell geometry verified against Sheet 2B.
 

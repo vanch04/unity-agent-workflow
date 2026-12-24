@@ -1,13 +1,13 @@
 # Art Direction Contract — `<Project / Map Name>`
 
-> Locked at **`HC-0`** via `u3d-art-direction`. All downstream Stage 1–4 skills (`u3d-ref-pbr-extraction`, `u3d-mesh-architecture`, `u3d-foliage-craft`, `u3d-urp-rendering`/`u3d-birp-rendering`) read **this single file** instead of hardcoding pure PBR.
+> Locked at **`HC-0`** via `u3d-art-direction`. All downstream Stage 1–4 skills (`u3d-terrain-craft`, `u3d-ref-material-prep`, `u3d-mesh-architecture`, `u3d-foliage-craft`, `u3d-urp-rendering`/`u3d-birp-rendering`) read **this single file** instead of hardcoding pure PBR.
 
 ## 1. Two-Axis Style Lock & Weighted Mix
 
 - **Preset / Custom Mix:** `<e.g. wuxia_jx3d_signature>`
 - **Primary Visual Style (`50%–80%`):** `<semi_realistic_pbr>` — weight **`0.55`**
 - **Secondary Infusion(s) (`10%–35%`):** `<handpainted_stylized>` (**`0.30`**), `<ink_wash_painterly>` (**`0.15`**)
-- **Architectural / Cultural Style:** `<east_asian_classical>` (`lessons/styles/east-asian-classical.md`)
+- **Architectural / Cultural Style:** `<east_asian_classical>` (`lessons/arch-styles/east-asian-classical.md`)
 
 ### Layer Ownership (Conflict Resolution)
 | Layer | Owner Style | Concrete Direction |

@@ -15,21 +15,24 @@ unity-agent-workflow/
 ├── AGENTS.md                        # Entry-point gọn khi mở trực tiếp repo kit
 ├── README.md                        # Hướng dẫn cài đặt & tự kiểm
 ├── rules/AGENTS.md                  # Bộ luật cốt lõi tự nạp khi bật Plugin
-├── skills/                          # 15 skills u3d-* phẳng 1 cấp (<= 6 KB/skill, 0 file .yaml)
-│   ├── skill-router.json            # Bộ định tuyến 3 tầng JSON (6 core + 9 specialized + lessons + styles)
+├── skills/                          # 18 skills u3d-* phẳng 1 cấp (<= 6 KB/skill, 0 file .yaml)
+│   ├── skill-router.json            # Bộ định tuyến 3 tầng JSON (6 core + 12 specialized + lessons + styles)
 │   ├── README.md
 │   └── u3d-*/SKILL.md
-├── lessons/                         # Tầng 3: 4 bộ kinh nghiệm kỹ thuật + 3 bộ thể loại kiến trúc (<= 12 KB/file)
+├── lessons/                         # Tầng 3: 6 bộ kinh nghiệm kỹ thuật + 3 arch-styles + 5 art-styles (<= 12 KB/file)
 │   ├── README.md
 │   ├── mesh-and-roof-lessons.md
 │   ├── proportion-and-ref-lessons.md
 │   ├── pbr-and-weathering-lessons.md
 │   ├── layout-and-unity-cli-lessons.md
-│   └── styles/{east-asian-classical,european-medieval-fantasy,modern-urban-scifi}.md
+│   ├── foliage-and-organic-lessons.md
+│   ├── terrain-lessons.md
+│   ├── arch-styles/{east-asian-classical,european-medieval-fantasy,modern-urban-scifi}.md
+│   └── art-styles/{semi-realistic-pbr,handpainted-stylized,anime-cel-toon,lowpoly-flat-minimal,ink-wash-painterly}.md
 ├── scripts/                         # Bộ công cụ dùng chung (gọi thẳng với --project-path, KHÔNG copy sang project đích)
 │   ├── README.md
 │   ├── python/                      # 11 script Python 0 pip dependency
-│   └── unity/{Checks,Templates}/    # 4 C# Checks + 2 C# Starter Templates (chạy ngoài Assets/, 0 domain reload)
+│   └── unity/{Checks,Templates}/    # 4 C# Checks + 2 C# Starter Templates + URP_MobileFoliageCutout.shader (ngoài Assets/)
 └── docs/                            # 6 tài liệu đặc tả tinh gọn + templates/ mẫu khởi tạo dự án
     ├── PROJECT_STRUCTURE_RULES.md   # File này
     ├── WORKFLOW.md                  # Runbook Unity 6 CLI, HC-0..HC-3 & phân tách 4 lớp kiến trúc

@@ -1,6 +1,6 @@
 # Tier 3 Lessons — Level Layout, Spatial Solving & Unity 6 CLI Hygiene
 
-> Read during Stage 1 layout (`u3d-level-layout`, `u3d-camera-terrain-calib`, `u3d-spatial-architecture`) or Stage 4 QA (`u3d-qa-release`). Keep entries crisp (`<= 12 KB` total).
+> Read during Stage 1 layout (`u3d-level-layout`, `u3d-camera-calib`, `u3d-spatial-architecture`) or Stage 4 QA (`u3d-qa-release`). Keep entries crisp (`<= 12 KB` total).
 
 ---
 

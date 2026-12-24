@@ -61,7 +61,7 @@ Một tấm ảnh 2D duy nhất luôn có góc khuất và biến dạng phối 
    - **Inhabitants / Wildlife** (NPC, Gà, Thú)
 2. **Cô lập đa góc nhìn & Tách đệ quy bộ phận chi tiết (Ref Isolation & Recursive Sub-Split):**
    - Trong ảnh tổng thể, nhiều prop/nhà bị che một phần, góc nghiêng hoặc thiếu chi tiết mặt sau.
-   - Với từng Hero Building, Prop quan trọng hoặc Nhân vật, sử dụng skill chuyên trách [u3d-asset-generation](../skills/u3d-asset-generation/SKILL.md) (và các skill con `u3d-ref-pbr-extraction` → `u3d-mesh-architecture` → `u3d-study-verification`) cùng **Template 2** kèm khối `STYLE_ANCHOR` trong [AI_REF_PROMPT_TEMPLATES.md](AI_REF_PROMPT_TEMPLATES.md) để **gen lại tờ Ref đa góc nhìn độc lập** trên nền `#808080` không bóng đổ, khóa tỷ lệ `1.70 m` (`artifacts/references/isolated/<asset-slug>-turnaround*.png`):
+   - Với từng Hero Building, Prop quan trọng hoặc Nhân vật, sử dụng skill chuyên trách [u3d-asset-generation](../skills/u3d-asset-generation/SKILL.md) (và các skill con `u3d-ref-material-prep` → `u3d-mesh-architecture` hoặc `u3d-foliage-craft` → `u3d-study-verification`) cùng **Template 2** kèm khối `STYLE_ANCHOR` trong [AI_REF_PROMPT_TEMPLATES.md](AI_REF_PROMPT_TEMPLATES.md) để **gen lại tờ Ref đa góc nhìn độc lập** trên nền `#808080` không bóng đổ, khóa tỷ lệ `1.70 m` (`artifacts/references/isolated/<asset-slug>-turnaround*.png`):
      - *Asset đơn giản / 2 mặt trước–sau đối xứng:* 1 tờ **3 góc** (`Front + 1.70 m` | `Side` | `3/4 Iso`).
      - ***Công trình phức hợp đa mái / mặt sau khác mặt trước (Bắt buộc 5 góc — xóa sổ điểm mù):*** Bộ **2 tờ đồng bộ (Template 2A + 2B)** gồm `Front + 1.70 m | Rear | Side` (khóa chung đường đáy `Y=0`) **+** **`90° Top-Down Orthographic Roof Plan` | `Front 3/4 Iso` | `Rear 3/4 Iso`** để thấy rõ 100% dãy mái sau, trục nóc, khe giao mái và giếng trời trước khi dựng 3D!
    - **Đo thước Pixel (`0.5 m` ruler) & Lập Sơ đồ Giao Mái (Roof Topology Plan):** Đo trực tiếp tọa độ pixel các tầng cao độ trên `Front/Side/Top-Down` quy đổi ra mét và lập bảng **Observed vs. Inferred + Roof Topology** theo [STUDIES_TEMPLATE.md](templates/STUDIES_TEMPLATE.md) trước khi viết code mesh.
@@ -93,7 +93,7 @@ Tuyệt đối không sinh 1 công trình thành 1 cục mesh khổng lồ duy n
    - **Mọi phụ kiện dưới mái bám theo đúng hàm cong `Pt(u, t)`:** Gầm mái (`Soffit`) phải đi đủ từng đoạn `vSegs` (cấm nối 1 mặt phẳng từ `t=1 -> t=0` gây xé tam giác đen dưới góc mái vểnh); mọi thanh rui `Chuan`, đấu củng `Dougong`, ván chắn đầu hồi phải sample tọa độ từ `Pt(u, t)` (cấm hardcode hằng số `Y` làm thanh rui bay lơ lửng).
    - **Winding & Normals chuẩn Unity Left-Handed:** Dùng helper kiểm hướng (`QuadFacing`/`TriFacing`) đảm bảo mọi mặt hướng ra ngoài; tính đủ `RecalculateTangents()`; độ dày tối thiểu `0.10 m`; hạn chế `Cull Off` trừ tán lá.
    - **UV chuẩn Texel Density (`256–512 px/m`) & Chống lỗi UV đặc thù (`L-MESH-05`, `L-MESH-07`, `L-MESH-08`):** Mái hình thang/mái hông tính `U` song song theo tọa độ thế giới `X/Z` (hết co ngói/uốn éo); bệ đá/bậc thang dùng UV mét thế giới; mặt cắt chi tiết 2.5D ép sang vật liệu trim liền mạch với UV theo cung chu vi (hết sọc kẻ kẻ) và đơn giản hóa đỉnh an toàn không bỏ đỉnh lõm.
-   - **Hoa văn đúng thể loại kiến trúc (`L-MESH-09`):** Tham chiếu file style tương ứng trong [lessons/README.md](../lessons/README.md) (`lessons/styles/`) và dựng hoa văn góc mái/đầu hồi từ contour 2.5D thật + đường sống mái chạy trọn vào khe — cấm dùng hình chóp/khối thô.
+   - **Hoa văn đúng thể loại kiến trúc (`L-MESH-09`):** Tham chiếu file style tương ứng trong [lessons/README.md](../lessons/README.md) (`lessons/arch-styles/`) và dựng hoa văn góc mái/đầu hồi từ contour 2.5D thật + đường sống mái chạy trọn vào khe — cấm dùng hình chóp/khối thô.
 4. **Sinh LOD theo độ phức tạp từng tài sản:**
    - **Đơn giản (`< 150 tris`):** Chỉ `LOD0` → Culled (`1 tầng`).
    - **Trung bình (`150 – 1,200 tris`):** `LOD0` → `LOD1` (~45%) → Culled (`2 tầng`).
@@ -114,26 +114,26 @@ Tuyệt đối không sinh 1 công trình thành 1 cục mesh khổng lồ duy n
 
 ## Stage 4 — Unity Terrain cho Ground (Sculpt trước → Paint Layer sau)
 
-Thay vì tạo lưới tĩnh phẳng hoặc shader đường hardcode khó chỉnh sửa, **toàn bộ mặt đất thế giới dùng Unity Terrain** để Level Designer & AI tùy chỉnh tự do mà vẫn đạt chuẩn hiệu năng Mobile:
+Thay vì tạo lưới tĩnh phẳng hoặc shader đường hardcode khó chỉnh sửa, **toàn bộ mặt đất thế giới dùng Unity Terrain** qua skill chuyên trách [u3d-terrain-craft](../skills/u3d-terrain-craft/SKILL.md) và [terrain-lessons.md](../lessons/terrain-lessons.md) (`L-TER-01..06`) để Level Designer & AI tùy chỉnh tự do mà vẫn đạt chuẩn hiệu năng Mobile:
 
-1. **Phân tích các lớp mặt đất từ ảnh Ref (Tối đa 4 Layers / Tile cho Mobile 1-Pass):**
-   - Đọc ảnh ref và gom toàn bộ bề mặt đất về đúng **4 `TerrainLayer` cốt lõi** (vượt 4 layer sẽ buộc URP chạy thêm splat pass, tốn gấp đôi bandwidth GPU trên Android!):
-     - **Layer 0 (Base):** Cỏ / Rêu nền tự nhiên (`GrassMoss`)
-     - **Layer 1 (Primary Path):** Đường đất nện ấm (`PackedDirt`)
-     - **Layer 2 (Wear / Edge):** Sỏi đá rìa đường / đất khô mòn (`GravelEdge`)
-     - **Layer 3 (Accent / Special):** Đất ẩm rêu chân tường / bùn / cát ven bờ (`DampSoil` hoặc `StoneTransition`)
-   - *Lưu ý cho sân lát đá vuông (Plaza):* Có thể dùng 1 Layer đá lát trên Terrain **hoặc** 1 tấm decal/mesh mỏng (`< 400 tris`) dùng Trim/Tileable Normal Map đặt phẳng lên nền Terrain đã san bằng, kết hợp sơn rêu/đất mềm ở viền ngoài bằng Terrain Layer 0/2 để không bao giờ lộ đường cắt giả.
-2. **Tạo bộ Texture & `TerrainLayer` `.asset` sạch:**
-   - Sinh 4 bộ Tileable PBR sạch (`512²` hoặc `1024²`, không bóng nắng gắt, seamless 2×2): Albedo (`_D`), Normal (`_N`), MaskMap (`_M` với `Smoothness` thấp `0.06–0.18` để đất không bị bóng nhựa).
-   - Tạo `TerrainLayer` `.asset` với `tileSize` phù hợp tỷ lệ (`4×4 m` đến `8×8 m`).
-3. **Cấu hình `TerrainData` chuẩn Mobile:**
-   - Kích thước phủ đủ vùng chơi + rìa khung hình (vd `128 × 128 m` hoặc `256 × 256 m`).
-   - `heightmapResolution`: `257` (vùng nhỏ/vừa) hoặc `513` (vùng lớn); `alphamapResolution`: `512`.
-   - Bật `terrain.drawInstanced = true` (GPU Instancing cho Terrain URP!), đặt `heightmapPixelError = 8..12` và `basemapDistance = 60..100 m` (giảm tải mảnh xa trên Mobile).
-4. **Thứ tự thao tác bắt buộc: SCULPT TRƯỚC → PAINT SAU:**
-   - **Bước 4A — Sculpt Heightmap:** Khóa cao độ cốt nền chuẩn (vd Sân = `Y = 0.00 m`, Đường làng = `-0.08 m`, Đồi rìa ngoài = `+0.4..+2.5 m`, Lòng sông/hồ = `-0.8..-1.5 m`). Luôn **san phẳng plateau** tại mọi footprint công trình & giao lộ trước khi vẽ họa tiết.
-   - **Bước 4B — Paint Splatmap / Alphamap:** Phủ nền Layer 0 (`100%`) → tô dải đường Layer 1 theo bản đồ đường đi (cọ biên mềm + biến thiên nhiễu hữu cơ) → dặm sỏi mòn Layer 2 dọc vai đường & sân trước công trình → dặm đất ẩm/rêu Layer 3 tại chân tường, chân bậc và vùng khuất nắng.
-   - *Mẫu tự động hóa:* Xem [SampleTerrainBuilder.cs](../scripts/unity/Templates/SampleTerrainBuilder.cs) (chạy ngoài `Assets/` qua `unity command script run`).
+1. **Trích xuất Mask đa Biome & Khóa tối đa 4 Layers / Tile cho Mobile 1-Pass (`L-TER-03`, `L-TER-06`):**
+   - Dùng `rectified_to_terrain_mask.py --biome {temperate,autumn,snow,desert,urban}` (hoặc `--palette <palette.json>` tùy biến cho map tuyết/sa mạc/đô thị) kết hợp raster đường/sân từ `placement-catalog.json` (tuyệt đối không dùng 2D Tilemap cũ).
+   - Gom toàn bộ bề mặt đất về đúng **4 `TerrainLayer` cốt lõi** (vượt 4 layer buộc URP chạy thêm splat pass, tốn gấp đôi bandwidth GPU trên Android!):
+     - **Layer 0 (Base):** Cỏ / Rêu / Tuyết / Cát nền chính theo biome (`GrassMoss` / `BaseBiome`)
+     - **Layer 1 (Primary Path):** Đường đất nện / đường mòn / đá lát (`PackedDirt`)
+     - **Layer 2 (Wear / Edge):** Sỏi đá rìa đường / chuyển tiếp khô mòn (`GravelEdge`)
+     - **Layer 3 (Accent / Special):** Đất ẩm rêu chân tường / bờ nước ướt `+0.35 m` / đá nền (`DampSoil` hoặc `StoneTransition`)
+   - *Lưu ý cho sân lát đá vuông (Plaza):* Hạ cốt Terrain dưới sân `-0.03 m` chống Z-fighting (`L-TER-04`) rồi đặt tấm sàn/mesh plaza phẳng phía trên, kết hợp sơn rêu/đất mềm ở viền ngoài bằng Layer 0/2 để không bao giờ lộ đường cắt giả.
+2. **Tạo bộ Texture `TerrainLayer` từ Ref (cấm Perlin C# cho bản Final — `L-TER-01`):**
+   - Sinh 4 bộ Tileable PBR sạch từ **Template 4A + `image_to_pbr.py`** theo thông số trong `art-direction.md` (`512²` hoặc `1024²`, không bóng nắng gắt, seamless 2×2; `Smoothness` thấp `0.06–0.18` trừ bờ ướt): Albedo (`_D`), Normal (`_N`), MaskMap (`_M`). *(Chỉ cho phép C# Perlin ở bước Graybox `HC-1`).*
+   - Tạo `TerrainLayer` `.asset` với `tileSize` lớn (`8×8 m` – `14×14 m`) + macro modulation để triệt lặp ô bàn cờ (`L-TER-05`).
+3. **Cấu hình `TerrainData` chuẩn Mobile & Chống giãn UV Vách Dốc (`L-TER-02`):**
+   - Kích thước phủ đủ vùng chơi + rìa khung hình (vd `128 × 128 m` hoặc `256 × 256 m`); `heightmapResolution`: `257` hoặc `513`; `alphamapResolution`: `512`; `terrain.drawInstanced = true`, `heightmapPixelError = 8..12`, `basemapDistance = 60..100 m`.
+   - **Cấm để trơ sườn Terrain dựng đứng `> 40°`:** Mọi bậc thềm/vách đá/bờ kè dốc `> 40°` bắt buộc ốp bằng prefab đá kè/tường chắn (`RetainingWall` / `CliffRockKit`, cắm skirt âm `-0.50 m`) để tránh lỗi kéo giãn UV sọc dọc trên heightmap.
+4. **Thứ tự thao tác bắt buộc: SCULPT TRƯỚC → PAINT SAU (`L-TER-04`, `L-TER-05`):**
+   - **Bước 4A — Sculpt Heightmap:** Khóa cao độ các tầng `elevationTiers` từ `placement-catalog.json`; **san phẳng plateau** tại mọi footprint công trình & sân (hạ `-0.03 m` dưới slab đá, vát biên bằng `SmoothStepEdge(e0, e1, d)` — cấm `Mathf.SmoothStep`); đào sâu lòng sông/hồ `-1.5..-2.5 m` dưới mặt nước.
+   - **Bước 4B — Paint Splatmap / Alphamap:** Phủ nền Layer 0 (`100%`) → tô dải đường Layer 1 từ mask + vector đường (cọ biên mềm + nhiễu hữu cơ) → dặm sỏi mòn Layer 2 dọc vai đường & vùng dốc `> 22°` → dặm đất ẩm/rêu Layer 3 tại chân tường, bờ nước `waterY + 0.35 m` và dưới tán cây.
+   - *Mẫu tự động hóa:* Xem [SampleTerrainBuilder.cs](../scripts/unity/Templates/SampleTerrainBuilder.cs) (chạy ngoài `Assets/` qua `unity command script run`). Với map mở rộng nhiều vùng, nối biên bằng `Terrain.SetNeighbors` (`u3d-world-expansion`, `L-TER-06`).
 
 ---
 
