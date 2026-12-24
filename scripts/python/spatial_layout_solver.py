@@ -1,0 +1,978 @@
+#!/usr/bin/env python3
+"""
+Spatial Architecture Constraint Solver & Micro-Layout Auditor (Gate 2.5).
+
+Bridges raw pixel-measured reference anchors (rectify_ground_plane.py) and
+Graybox/Final level assembly by regularizing micro-jitter according to classical
+architectural & game level-design laws while enforcing a strict drift guardrail
+against the visual reference.
+
+Capabilities:
+  --analyze       Auto-detect near-symmetric pairs, shared axes & colinear chains
+  --solve         Apply declarative architectural constraints from spatial-constraints.json
+  --audit         Check overlaps, front-entry clearance, wall corner gaps, hierarchy & iso occlusion
+  --out-audit-png Render a crisp top-down spatial blueprint highlighting axes, mirrors & defects
+  --self-test     Run deterministic built-in verification suite
+
+Usage:
+  python -B scripts/python/spatial_layout_solver.py --catalog placement-catalog.json --analyze
+  python -B scripts/python/spatial_layout_solver.py --catalog raw.json --constraints rules.json \
+      --calib calib.json --out-catalog solved.json --out-report audit.json --out-audit-png audit.png
+  python -B scripts/python/spatial_layout_solver.py --self-test
+"""
+import argparse
+import copy
+import json
+import math
+import tempfile
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+try:
+    from PIL import Image, ImageDraw
+except ImportError:
+    Image = None
+    ImageDraw = None
+
+
+# ---------------------------------------------------------------------------
+# Entity Indexing & Geometry Helpers
+# ---------------------------------------------------------------------------
+
+RECT_COLLECTIONS = ("plazas", "ponds", "buildings", "stairs", "bridges", "docks")
+
+
+def world_half_extents(ent: Dict[str, Any]) -> Tuple[float, float]:
+    """Returns axis-aligned XZ half extents accounting for 90/-90 yaw rotation."""
+    w = float(ent.get("width", ent.get("cols", 2) * 2.6))
+    d = float(ent.get("depth", ent.get("length", ent.get("rows", 2) * 2.0)))
+    yaw = float(ent.get("yawDeg", 0.0))
+    rad = math.radians(yaw)
+    c, s = abs(math.cos(rad)), abs(math.sin(rad))
+    hx = 0.5 * (w * c + d * s)
+    hz = 0.5 * (w * s + d * c)
+    return hx, hz
+
+
+def entity_bounds(ent: Dict[str, Any]) -> Tuple[float, float, float, float]:
+    """Returns (minX, maxX, minZ, maxZ)."""
+    cx, cz = float(ent["x"]), float(ent["z"])
+    hx, hz = world_half_extents(ent)
+    return cx - hx, cx + hx, cz - hz, cz + hz
+
+
+def entity_front_dir(ent: Dict[str, Any], canonical_front: str = "-Z") -> Tuple[float, float]:
+    """Returns world XZ unit vector pointing out of the entity's front facade (Unity LH)."""
+    yaw = math.radians(float(ent.get("yawDeg", 0.0)))
+    # Unity LH Euler(0, yaw, 0): local (0,0,1) -> (sin(yaw), cos(yaw)), local (0,0,-1) -> (-sin(yaw), -cos(yaw))
+    sign = -1.0 if canonical_front.strip().upper() == "-Z" else 1.0
+    return sign * math.sin(yaw), sign * math.cos(yaw)
+
+
+def build_index(catalog: Dict[str, Any]) -> Dict[str, Tuple[str, Dict[str, Any]]]:
+    idx: Dict[str, Tuple[str, Dict[str, Any]]] = {}
+    for col in RECT_COLLECTIONS + ("walls", "props", "heroTrees"):
+        for item in catalog.get(col, []) or []:
+            eid = item.get("id")
+            if eid:
+                idx[eid] = (col, item)
+    return idx
+
+
+def get_edge(ent: Dict[str, Any], edge: str) -> float:
+    minx, maxx, minz, maxz = entity_bounds(ent)
+    if edge == "minX":
+        return minx
+    if edge == "maxX":
+        return maxx
+    if edge == "minZ":
+        return minz
+    if edge == "maxZ":
+        return maxz
+    if edge == "centerX":
+        return float(ent["x"])
+    if edge == "centerZ":
+        return float(ent["z"])
+    raise ValueError(f"Unsupported edge '{edge}'")
+
+
+def set_edge(ent: Dict[str, Any], edge: str, val: float) -> None:
+    hx, hz = world_half_extents(ent)
+    if edge == "minX":
+        ent["x"] = round(val + hx, 3)
+    elif edge == "maxX":
+        ent["x"] = round(val - hx, 3)
+    elif edge == "minZ":
+        ent["z"] = round(val + hz, 3)
+    elif edge == "maxZ":
+        ent["z"] = round(val - hz, 3)
+    elif edge == "centerX":
+        ent["x"] = round(val, 3)
+    elif edge == "centerZ":
+        ent["z"] = round(val, 3)
+    else:
+        raise ValueError(f"Unsupported edge '{edge}'")
+
+
+def box_overlap_2d(a: Tuple[float, float, float, float], b: Tuple[float, float, float, float]) -> Tuple[float, float]:
+    ox = min(a[1], b[1]) - max(a[0], b[0])
+    oz = min(a[3], b[3]) - max(a[2], b[2])
+    return max(0.0, ox), max(0.0, oz)
+
+
+def seg_dist_to_box(ax: float, az: float, bx: float, bz: float, box: Tuple[float, float, float, float]) -> float:
+    """Samples 9 points along segment AB to measure distance to an axis-aligned box."""
+    best = 1e9
+    for i in range(9):
+        t = i / 8.0
+        px = ax + (bx - ax) * t
+        pz = az + (bz - az) * t
+        dx = max(box[0] - px, 0.0, px - box[1])
+        dz = max(box[2] - pz, 0.0, pz - box[3])
+        d = math.hypot(dx, dz)
+        if d < best:
+            best = d
+    return best
+
+
+def same_elevation_tier(a: Dict[str, Any], b: Dict[str, Any], tol: float = 2.0) -> bool:
+    return abs(float(a.get("yOffset", 0.0)) - float(b.get("yOffset", 0.0))) <= tol
+
+
+# ---------------------------------------------------------------------------
+# 1. AUTO-ANALYZE (DETECT ARCHITECTURAL CANDIDATES IN RAW ANCHORS)
+# ---------------------------------------------------------------------------
+
+def analyze_catalog(catalog: Dict[str, Any], tol_axis: float = 2.2, tol_mirror: float = 2.8) -> Dict[str, Any]:
+    """Scans a raw catalog to suggest primary axes, bilateral mirror pairs, and colinear rows."""
+    rects: List[Tuple[str, Dict[str, Any]]] = []
+    for col in ("plazas", "buildings", "ponds"):
+        for item in catalog.get(col, []) or []:
+            rects.append((col, item))
+
+    # Candidate axes from plazas and large buildings
+    candidate_x: List[Tuple[str, float]] = []
+    candidate_z: List[Tuple[str, float]] = []
+    for col, it in rects:
+        if col == "plazas" or float(it.get("width", 0)) >= 9.0:
+            candidate_x.append((it["id"], float(it["x"])))
+            candidate_z.append((it["id"], float(it["z"])))
+
+    axis_groups: List[Dict[str, Any]] = []
+    seen_axes = set()
+    for axis_name, cands in (("x", candidate_x), ("z", candidate_z)):
+        for anchor_id, val in cands:
+            key = (axis_name, round(val / 2.0))
+            if key in seen_axes:
+                continue
+            members = []
+            for col, it in rects:
+                if abs(float(it[axis_name]) - val) <= tol_axis:
+                    members.append({"id": it["id"], "collection": col, "delta": round(float(it[axis_name]) - val, 3)})
+            if len(members) >= 3:
+                seen_axes.add(key)
+                axis_groups.append({
+                    "axis": axis_name,
+                    "suggestedValue": round(val, 3),
+                    "anchorHint": anchor_id,
+                    "members": members,
+                })
+
+    # Detect bilateral mirror pairs across top candidate X axes
+    mirror_candidates: List[Dict[str, Any]] = []
+    seen_pairs = set()
+    for ag in axis_groups:
+        if ag["axis"] != "x":
+            continue
+        ax = ag["suggestedValue"]
+        for col in ("buildings", "ponds", "plazas"):
+            items = catalog.get(col, []) or []
+            for i in range(len(items)):
+                for j in range(i + 1, len(items)):
+                    a, b = items[i], items[j]
+                    if not same_elevation_tier(a, b, 1.5):
+                        continue
+                    da = float(a["x"]) - ax
+                    db = float(b["x"]) - ax
+                    if da * db >= -4.0:  # must sit on opposite sides of axis
+                        continue
+                    mirror_err = abs((float(a["x"]) + float(b["x"])) * 0.5 - ax)
+                    cross_err = abs(float(a["z"]) - float(b["z"]))
+                    if mirror_err <= tol_mirror and cross_err <= tol_mirror:
+                        pair_key = tuple(sorted((a["id"], b["id"])))
+                        if pair_key not in seen_pairs:
+                            seen_pairs.add(pair_key)
+                            left, right = (a, b) if float(a["x"]) < float(b["x"]) else (b, a)
+                            mirror_candidates.append({
+                                "collection": col,
+                                "axis": "x",
+                                "axisValue": ax,
+                                "leftId": left["id"],
+                                "rightId": right["id"],
+                                "mirrorErrorMeters": round(mirror_err, 3),
+                                "crossAlignErrorMeters": round(cross_err, 3),
+                            })
+
+    return {
+        "suggestedAxes": axis_groups,
+        "suggestedMirrorPairs": mirror_candidates,
+        "summary": {
+            "axesFound": len(axis_groups),
+            "mirrorPairsFound": len(mirror_candidates),
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
+# 2. CONSTRAINT SOLVER (REGULARIZE CATALOG WITH DRIFT GUARDRAIL)
+# ---------------------------------------------------------------------------
+
+def solve_constraints(
+    raw_catalog: Dict[str, Any],
+    constraints_doc: Dict[str, Any],
+) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    solved = copy.deepcopy(raw_catalog)
+    orig_idx = build_index(raw_catalog)
+    idx = build_index(solved)
+
+    applied: List[Dict[str, Any]] = []
+    warnings: List[str] = []
+
+    def require_ent(eid: str) -> Optional[Dict[str, Any]]:
+        if eid not in idx:
+            warnings.append(f"Constraint target '{eid}' not found in catalog.")
+            return None
+        return idx[eid][1]
+
+    # Lookup map for named primaryAxes
+    axis_map: Dict[str, Tuple[str, float]] = {}
+    for pa in constraints_doc.get("primaryAxes", []) or []:
+        axis_map[pa["id"]] = (pa["axis"], float(pa["value"]))
+
+    def resolve_axis(rule: Dict[str, Any]) -> Tuple[str, float]:
+        if "axisId" in rule and rule["axisId"] in axis_map:
+            return axis_map[rule["axisId"]]
+        axis = rule.get("axis", "x")
+        if "axisValue" in rule:
+            return axis, float(rule["axisValue"])
+        if "value" in rule:
+            return axis, float(rule["value"])
+        if "axisFromId" in rule and rule["axisFromId"] in idx:
+            return axis, float(idx[rule["axisFromId"]][1][axis])
+        raise ValueError(f"Cannot resolve axis value for rule: {rule}")
+
+    for rule in constraints_doc.get("constraints", []) or []:
+        rtype = rule.get("type", "").upper()
+
+        if rtype == "AXIS_ALIGN":
+            axis, val = resolve_axis(rule)
+            moved = []
+            for tid in rule.get("targets", []):
+                ent = require_ent(tid)
+                if ent is None:
+                    continue
+                old = float(ent[axis])
+                ent[axis] = round(val, 3)
+                moved.append({"id": tid, "before": old, "after": ent[axis]})
+            applied.append({"type": rtype, "axis": axis, "value": val, "moved": moved})
+
+        elif rtype == "MIRROR_PAIR":
+            axis, ax_val = resolve_axis(rule)
+            cross = "z" if axis == "x" else "x"
+            a = require_ent(rule["leftId"])
+            b = require_ent(rule["rightId"])
+            if a is None or b is None:
+                continue
+            # Preserve average offset distance from symmetry axis
+            off = float(rule.get("offset", (abs(float(a[axis]) - ax_val) + abs(float(b[axis]) - ax_val)) * 0.5))
+            a[axis] = round(ax_val - off, 3)
+            b[axis] = round(ax_val + off, 3)
+            if rule.get("syncCrossCoord", True):
+                avg_c = float(rule.get("crossValue", (float(a[cross]) + float(b[cross])) * 0.5))
+                a[cross] = round(avg_c, 3)
+                b[cross] = round(avg_c, 3)
+            if rule.get("syncSize", True):
+                for dim in ("width", "depth", "height"):
+                    if dim in a and dim in b:
+                        avg_d = round((float(a[dim]) + float(b[dim])) * 0.5, 3)
+                        a[dim] = avg_d
+                        b[dim] = avg_d
+            applied.append({
+                "type": rtype,
+                "leftId": rule["leftId"],
+                "rightId": rule["rightId"],
+                "axis": axis,
+                "axisValue": ax_val,
+                "offset": round(off, 3),
+            })
+
+        elif rtype == "EQUAL_MARGIN_FLANK":
+            axis = rule.get("axis", "x")
+            cross = "z" if axis == "x" else "x"
+            center = require_ent(rule["centerId"])
+            left = require_ent(rule["leftId"])
+            right = require_ent(rule["rightId"])
+            if center is None or left is None or right is None:
+                continue
+            cmin, cmax = (get_edge(center, "minX"), get_edge(center, "maxX")) if axis == "x" else (get_edge(center, "minZ"), get_edge(center, "maxZ"))
+            l_hx, l_hz = world_half_extents(left)
+            r_hx, r_hz = world_half_extents(right)
+            l_half = l_hx if axis == "x" else l_hz
+            r_half = r_hx if axis == "x" else r_hz
+            if "gap" in rule:
+                gap = float(rule["gap"])
+            else:
+                g_l = cmin - (float(left[axis]) + l_half)
+                g_r = (float(right[axis]) - r_half) - cmax
+                gap = max(0.0, (g_l + g_r) * 0.5)
+            left[axis] = round(cmin - gap - l_half, 3)
+            right[axis] = round(cmax + gap + r_half, 3)
+            if rule.get("syncCrossCoord", False):
+                avg_c = round((float(left[cross]) + float(right[cross])) * 0.5, 3)
+                left[cross] = avg_c
+                right[cross] = avg_c
+            applied.append({"type": rtype, "centerId": rule["centerId"], "leftId": rule["leftId"], "rightId": rule["rightId"], "gap": round(gap, 3)})
+
+        elif rtype == "CENTER_BETWEEN":
+            axis = rule.get("axis", "x")
+            ent = require_ent(rule["targetId"])
+            a = require_ent(rule["aId"])
+            b = require_ent(rule["bId"])
+            if ent is None or a is None or b is None:
+                continue
+            ent[axis] = round((float(a[axis]) + float(b[axis])) * 0.5, 3)
+            applied.append({"type": rtype, "targetId": rule["targetId"], "axis": axis, "value": ent[axis]})
+
+        elif rtype == "COLINEAR_EDGE":
+            anchor = require_ent(rule["anchorId"])
+            target = require_ent(rule["targetId"])
+            if anchor is None or target is None:
+                continue
+            ref_val = get_edge(anchor, rule["anchorEdge"])
+            gap = float(rule.get("gap", 0.0))
+            t_edge = rule["targetEdge"]
+            # Positive gap moves target away from anchor along its edge direction
+            if t_edge in ("minX", "minZ"):
+                set_edge(target, t_edge, ref_val + gap)
+            elif t_edge in ("maxX", "maxZ"):
+                set_edge(target, t_edge, ref_val - gap)
+            else:
+                set_edge(target, t_edge, ref_val + gap)
+            applied.append({"type": rtype, "anchorId": rule["anchorId"], "targetId": rule["targetId"], "targetEdge": t_edge})
+
+        elif rtype == "FLUSH_STAIR":
+            stair = require_ent(rule["stairId"])
+            anchor = require_ent(rule["anchorId"])
+            if stair is None or anchor is None:
+                continue
+            edge = rule["anchorEdge"]
+            overlap = float(rule.get("overlap", 0.15))
+            if edge == "minZ":
+                set_edge(stair, "maxZ", get_edge(anchor, "minZ") + overlap)
+                stair["x"] = round(float(anchor["x"]), 3)
+            elif edge == "maxZ":
+                set_edge(stair, "minZ", get_edge(anchor, "maxZ") - overlap)
+                stair["x"] = round(float(anchor["x"]), 3)
+            elif edge == "minX":
+                set_edge(stair, "maxX", get_edge(anchor, "minX") + overlap)
+                stair["z"] = round(float(anchor["z"]), 3)
+            elif edge == "maxX":
+                set_edge(stair, "minX", get_edge(anchor, "maxX") - overlap)
+                stair["z"] = round(float(anchor["z"]), 3)
+            if "maxWidthFromId" in rule and rule["maxWidthFromId"] in idx:
+                ref_p = idx[rule["maxWidthFromId"]][1]
+                max_w = float(ref_p.get("width", 99.0)) if edge in ("minZ", "maxZ") else float(ref_p.get("depth", 99.0))
+                if float(stair["width"]) > max_w - 0.4:
+                    stair["width"] = round(max_w - 0.6, 3)
+            applied.append({"type": rtype, "stairId": rule["stairId"], "anchorId": rule["anchorId"], "anchorEdge": edge})
+
+        elif rtype == "WALL_OPENING_SYMMETRY":
+            gate = require_ent(rule["gateId"])
+            wl = require_ent(rule["leftWallId"])
+            wr = require_ent(rule["rightWallId"])
+            if gate is None or wl is None or wr is None:
+                continue
+            line_axis = rule.get("lineAxis", "z")  # walls run along X at fixed Z, or along Z at fixed X
+            jamb_overlap = float(rule.get("jambOverlap", 0.35))
+            hx, hz = world_half_extents(gate)
+            if line_axis == "z":
+                gz = float(gate["z"])
+                gx = float(gate["x"])
+                wl["az"] = round(gz, 3)
+                wl["bz"] = round(gz, 3)
+                wr["az"] = round(gz, 3)
+                wr["bz"] = round(gz, 3)
+                # Ensure wall left ends flush at gx - hx + overlap, wall right starts at gx + hx - overlap
+                if float(wl["ax"]) < float(wl["bx"]):
+                    wl["bx"] = round(gx - hx + jamb_overlap, 3)
+                else:
+                    wl["ax"] = round(gx - hx + jamb_overlap, 3)
+                if float(wr["ax"]) < float(wr["bx"]):
+                    wr["ax"] = round(gx + hx - jamb_overlap, 3)
+                else:
+                    wr["bx"] = round(gx + hx - jamb_overlap, 3)
+            else:
+                gx = float(gate["x"])
+                gz = float(gate["z"])
+                wl["ax"] = round(gx, 3)
+                wl["bx"] = round(gx, 3)
+                wr["ax"] = round(gx, 3)
+                wr["bx"] = round(gx, 3)
+                if float(wl["az"]) < float(wl["bz"]):
+                    wl["bz"] = round(gz - hz + jamb_overlap, 3)
+                else:
+                    wl["az"] = round(gz - hz + jamb_overlap, 3)
+                if float(wr["az"]) < float(wr["bz"]):
+                    wr["az"] = round(gz + hz - jamb_overlap, 3)
+                else:
+                    wr["bz"] = round(gz + hz - jamb_overlap, 3)
+            applied.append({"type": rtype, "gateId": rule["gateId"], "leftWallId": rule["leftWallId"], "rightWallId": rule["rightWallId"]})
+
+        elif rtype == "WALL_CLOSE_CORNER":
+            wa = require_ent(rule["wallA"])
+            wb = require_ent(rule["wallB"])
+            if wa is None or wb is None:
+                continue
+            ea = rule.get("endA", "a")
+            eb = rule.get("endB", "a")
+            # Determine dominant axis of each Manhattan wall
+            a_is_x = abs(float(wa["bx"]) - float(wa["ax"])) >= abs(float(wa["bz"]) - float(wa["az"]))
+            b_is_x = abs(float(wb["bx"]) - float(wb["ax"])) >= abs(float(wb["bz"]) - float(wb["az"]))
+            if a_is_x != b_is_x:
+                # Exact 90-deg intersection!
+                if a_is_x:
+                    cx = (float(wb["ax"]) + float(wb["bx"])) * 0.5
+                    cz = (float(wa["az"]) + float(wa["bz"])) * 0.5
+                    wa["az"] = wa["bz"] = round(cz, 3)
+                    wb["ax"] = wb["bx"] = round(cx, 3)
+                else:
+                    cx = (float(wa["ax"]) + float(wa["bx"])) * 0.5
+                    cz = (float(wb["az"]) + float(wb["bz"])) * 0.5
+                    wa["ax"] = wa["bx"] = round(cx, 3)
+                    wb["az"] = wb["bz"] = round(cz, 3)
+                wa[f"{ea}x"] = round(cx, 3)
+                wa[f"{ea}z"] = round(cz, 3)
+                wb[f"{eb}x"] = round(cx, 3)
+                wb[f"{eb}z"] = round(cz, 3)
+                applied.append({"type": rtype, "wallA": rule["wallA"], "wallB": rule["wallB"], "cornerXZ": [round(cx, 3), round(cz, 3)]})
+            else:
+                mx = round((float(wa[f"{ea}x"]) + float(wb[f"{eb}x"])) * 0.5, 3)
+                mz = round((float(wa[f"{ea}z"]) + float(wb[f"{eb}z"])) * 0.5, 3)
+                wa[f"{ea}x"] = wb[f"{eb}x"] = mx
+                wa[f"{ea}z"] = wb[f"{eb}z"] = mz
+                applied.append({"type": rtype, "wallA": rule["wallA"], "wallB": rule["wallB"], "cornerXZ": [mx, mz]})
+
+        elif rtype == "BRIDGE_SPAN":
+            br = require_ent(rule["bridgeId"])
+            wa = require_ent(rule["wallA"])
+            wb = require_ent(rule["wallB"])
+            if br is None or wa is None or wb is None:
+                continue
+            overlap = float(rule.get("overlap", 1.1))
+            # Determine span axis (between parallel walls along Z or along X)
+            za = (float(wa["az"]) + float(wa["bz"])) * 0.5
+            zb = (float(wb["az"]) + float(wb["bz"])) * 0.5
+            xa = (float(wa["ax"]) + float(wa["bx"])) * 0.5
+            xb = (float(wb["ax"]) + float(wb["bx"])) * 0.5
+            if abs(za - zb) >= abs(xa - xb):
+                br["z"] = round((za + zb) * 0.5, 3)
+                br["length"] = round(abs(za - zb) + 2.0 * overlap, 3)
+                if "alignX" in rule:
+                    br["x"] = round(float(rule["alignX"]), 3)
+            else:
+                br["x"] = round((xa + xb) * 0.5, 3)
+                br["length"] = round(abs(xa - xb) + 2.0 * overlap, 3)
+                if "alignZ" in rule:
+                    br["z"] = round(float(rule["alignZ"]), 3)
+            applied.append({"type": rtype, "bridgeId": rule["bridgeId"], "length": br["length"]})
+
+        else:
+            warnings.append(f"Unknown constraint type '{rtype}' skipped.")
+
+    # Measure drift against original reference-anchored coordinates!
+    max_drift_cap = float(constraints_doc.get("maxDriftMeters", 2.5))
+    allow_large = set(constraints_doc.get("allowLargeDriftIds", []) or [])
+    deltas: List[Dict[str, Any]] = []
+    drift_violations: List[Dict[str, Any]] = []
+    max_observed_drift = 0.0
+
+    for eid, (col, ent) in idx.items():
+        if eid not in orig_idx:
+            continue
+        orig = orig_idx[eid][1]
+        if col == "walls":
+            da = math.hypot(float(ent["ax"]) - float(orig["ax"]), float(ent["az"]) - float(orig["az"]))
+            db = math.hypot(float(ent["bx"]) - float(orig["bx"]), float(ent["bz"]) - float(orig["bz"]))
+            drift = max(da, db)
+        elif "x" in ent and "z" in ent:
+            drift = math.hypot(float(ent["x"]) - float(orig["x"]), float(ent["z"]) - float(orig["z"]))
+        else:
+            continue
+        if drift > 0.01:
+            rec = {"id": eid, "collection": col, "driftMeters": round(drift, 3)}
+            if col != "walls":
+                rec["fromXZ"] = [orig["x"], orig["z"]]
+                rec["toXZ"] = [ent["x"], ent["z"]]
+            deltas.append(rec)
+            max_observed_drift = max(max_observed_drift, drift)
+            if drift > max_drift_cap and eid not in allow_large:
+                drift_violations.append({
+                    "code": "DRIFT_EXCEEDED",
+                    "id": eid,
+                    "driftMeters": round(drift, 3),
+                    "limitMeters": max_drift_cap,
+                    "message": f"{eid} drifted {drift:.2f}m from raw ref anchor (cap {max_drift_cap:.2f}m).",
+                })
+
+    solve_meta = {
+        "constraintsApplied": len(applied),
+        "entitiesAdjusted": len(deltas),
+        "maxObservedDriftMeters": round(max_observed_drift, 3),
+        "maxDriftCapMeters": max_drift_cap,
+        "deltas": deltas,
+        "driftViolations": drift_violations,
+        "warnings": warnings,
+    }
+    return solved, solve_meta
+
+
+# ---------------------------------------------------------------------------
+# 3. SPATIAL SANITY AUDITOR (DETECT MICRO-DEFECTS BEFORE UNITY)
+# ---------------------------------------------------------------------------
+
+def audit_catalog(
+    catalog: Dict[str, Any],
+    constraints_doc: Optional[Dict[str, Any]] = None,
+    calib_doc: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    errors: List[Dict[str, Any]] = []
+    warnings: List[Dict[str, Any]] = []
+    canonical_front = (constraints_doc or {}).get("canonicalFrontAxis", catalog.get("canonicalFrontAxis", "-Z"))
+
+    buildings = catalog.get("buildings", []) or []
+    ponds = catalog.get("ponds", []) or []
+    walls = catalog.get("walls", []) or []
+    idx = build_index(catalog)
+
+    # 1. Building-Building 2D AABB Overlap (same elevation tier)
+    for i in range(len(buildings)):
+        for j in range(i + 1, len(buildings)):
+            a, b = buildings[i], buildings[j]
+            if not same_elevation_tier(a, b, 2.2):
+                continue
+            ox, oz = box_overlap_2d(entity_bounds(a), entity_bounds(b))
+            if min(ox, oz) > 0.25:
+                errors.append({
+                    "code": "OVERLAP_BUILDING",
+                    "ids": [a["id"], b["id"]],
+                    "overlapMeters": [round(ox, 2), round(oz, 2)],
+                    "posXZ": [round((a["x"] + b["x"]) * 0.5, 2), round((a["z"] + b["z"]) * 0.5, 2)],
+                    "message": f"Buildings {a['id']} and {b['id']} overlap by {ox:.2f}x{oz:.2f}m.",
+                })
+
+    # 2. Building-Pond Overlap
+    for b in buildings:
+        bb = entity_bounds(b)
+        for p in ponds:
+            if not same_elevation_tier(b, p, 2.0):
+                continue
+            ox, oz = box_overlap_2d(bb, entity_bounds(p))
+            if min(ox, oz) > 0.20:
+                errors.append({
+                    "code": "OVERLAP_BUILDING_POND",
+                    "ids": [b["id"], p["id"]],
+                    "overlapMeters": [round(ox, 2), round(oz, 2)],
+                    "posXZ": [b["x"], b["z"]],
+                    "message": f"Building {b['id']} overlaps pond {p['id']} by {ox:.2f}x{oz:.2f}m.",
+                })
+
+    # 3. Building Front-Entry Clearance (>= 2.0m clear corridor in front of canonical -Z/+Z facade)
+    clearance_boxes: List[Dict[str, Any]] = []
+    for b in buildings:
+        fx, fz = entity_front_dir(b, canonical_front)
+        hx, hz = world_half_extents(b)
+        front_dist = (hx * abs(fx) + hz * abs(fz))
+        clear_depth = 2.0
+        clear_half_w = 1.0
+        cx = float(b["x"]) + fx * (front_dist + clear_depth * 0.5 + 0.15)
+        cz = float(b["z"]) + fz * (front_dist + clear_depth * 0.5 + 0.15)
+        cbox = (
+            cx - (clear_depth * 0.5 if abs(fx) > 0.5 else clear_half_w),
+            cx + (clear_depth * 0.5 if abs(fx) > 0.5 else clear_half_w),
+            cz - (clear_depth * 0.5 if abs(fz) > 0.5 else clear_half_w),
+            cz + (clear_depth * 0.5 if abs(fz) > 0.5 else clear_half_w),
+        )
+        blocked_by: List[str] = []
+        # Check other buildings blocking front doorway
+        for ob in buildings:
+            if ob["id"] == b["id"] or not same_elevation_tier(b, ob, 2.0):
+                continue
+            ox, oz = box_overlap_2d(cbox, entity_bounds(ob))
+            if min(ox, oz) > 0.35:
+                blocked_by.append(ob["id"])
+        # Check ponds blocking front doorway (unless pond has a stone bridge across it!)
+        for p in ponds:
+            if p.get("hasBridge", False) or not same_elevation_tier(b, p, 2.0):
+                continue
+            ox, oz = box_overlap_2d(cbox, entity_bounds(p))
+            if min(ox, oz) > 0.35:
+                blocked_by.append(p["id"])
+        # Check walls cutting straight across a building's doorway (ignore gates which intentionally sit inline with walls!)
+        is_gate = "gate" in b["id"].lower() or "arch" in b["id"].lower() or "paifang" in b["id"].lower()
+        if not is_gate:
+            for w in walls:
+                if not same_elevation_tier(b, w, 1.8):
+                    continue
+                if seg_dist_to_box(float(w["ax"]), float(w["az"]), float(w["bx"]), float(w["bz"]), cbox) < 0.25:
+                    blocked_by.append(w["id"])
+
+        clearance_boxes.append({"id": b["id"], "box": cbox, "blocked": bool(blocked_by)})
+        if blocked_by:
+            errors.append({
+                "code": "ENTRY_BLOCKED",
+                "id": b["id"],
+                "blockedBy": blocked_by,
+                "posXZ": [round(cx, 2), round(cz, 2)],
+                "message": f"Front entrance of {b['id']} is blocked within 2.0m by {', '.join(blocked_by)}.",
+            })
+
+    # 4. Wall Dangling Micro-Gap Check (0.18m .. 2.2m between wall endpoints unless allowed or bridged by a gate)
+    allowed_gap_pairs = set()
+    for ag in (constraints_doc or {}).get("allowedWallGaps", []) or []:
+        allowed_gap_pairs.add(tuple(sorted((ag["wallA"], ag["wallB"]))))
+
+    gate_boxes = [entity_bounds(b) for b in buildings if any(k in b["id"].lower() for k in ("gate", "arch", "paifang"))]
+    endpoints: List[Tuple[str, str, float, float, float]] = []
+    for w in walls:
+        yoff = float(w.get("yOffset", 0.0))
+        endpoints.append((w["id"], "a", float(w["ax"]), float(w["az"]), yoff))
+        endpoints.append((w["id"], "b", float(w["bx"]), float(w["bz"]), yoff))
+
+    for i in range(len(endpoints)):
+        for j in range(i + 1, len(endpoints)):
+            w1, e1, x1, z1, y1 = endpoints[i]
+            w2, e2, x2, z2, y2 = endpoints[j]
+            if w1 == w2 or abs(y1 - y2) > 2.2:
+                continue
+            pair = tuple(sorted((w1, w2)))
+            if pair in allowed_gap_pairs:
+                continue
+            d = math.hypot(x1 - x2, z1 - z2)
+            if 0.18 < d < 2.2:
+                mx, mz = (x1 + x2) * 0.5, (z1 + z2) * 0.5
+                near_gate = any(gb[0] - 1.5 <= mx <= gb[1] + 1.5 and gb[2] - 1.5 <= mz <= gb[3] + 1.5 for gb in gate_boxes)
+                if not near_gate:
+                    warnings.append({
+                        "code": "WALL_DANGLING_GAP",
+                        "ids": [w1, w2],
+                        "gapMeters": round(d, 3),
+                        "posXZ": [round(mx, 2), round(mz, 2)],
+                        "message": f"Wall endpoints {w1}.{e1} and {w2}.{e2} have a {d:.2f}m dangling micro-gap.",
+                    })
+
+    # 5. Massing Hierarchy Check
+    tiers = (constraints_doc or {}).get("hierarchyTiers", []) or []
+    for t_idx in range(len(tiers) - 1):
+        hi_tier = tiers[t_idx]
+        lo_tier = tiers[t_idx + 1]
+        hi_heights = [(i, float(idx[i][1].get("height", 0))) for i in hi_tier.get("ids", []) if i in idx]
+        lo_heights = [(i, float(idx[i][1].get("height", 0))) for i in lo_tier.get("ids", []) if i in idx]
+        for hi_id, hi_h in hi_heights:
+            for lo_id, lo_h in lo_heights:
+                if lo_h > hi_h + 0.05:
+                    errors.append({
+                        "code": "HIERARCHY_VIOLATION",
+                        "ids": [hi_id, lo_id],
+                        "message": f"{lo_tier['label']} '{lo_id}' ({lo_h:.1f}m) is taller than {hi_tier['label']} '{hi_id}' ({hi_h:.1f}m).",
+                    })
+
+    # 6. Isometric Foreground Occlusion Check (when calibration is provided)
+    if calib_doc and "azimuthDeg" in calib_doc and "elevationDeg" in calib_doc:
+        az = math.radians(float(calib_doc["azimuthDeg"]))
+        el = math.radians(float(calib_doc["elevationDeg"]))
+        cot_el = 1.0 / max(0.1, math.tan(el))
+        # Camera looks along (-sin(az), +cos(az)) in XZ, so roof of height H casts visual screen shadow
+        # diagonally toward (-sin(az)*cot_el*H, +cos(az)*cot_el*H)
+        sx_dir = -math.sin(az) * cot_el
+        sz_dir = math.cos(az) * cot_el
+        for fg in buildings:
+            fg_h = float(fg.get("height", 4.0))
+            fg_y = float(fg.get("yOffset", 0.0))
+            # Center of fg's projected roof shadow on rear plane
+            sh_x = float(fg["x"]) + sx_dir * fg_h * 0.65
+            sh_z = float(fg["z"]) + sz_dir * fg_h * 0.65
+            for bg in buildings:
+                if bg["id"] == fg["id"]:
+                    continue
+                bg_y = float(bg.get("yOffset", 0.0))
+                if fg_y + fg_h < bg_y + 2.5:
+                    continue
+                fx, fz = entity_front_dir(bg, canonical_front)
+                hx, hz = world_half_extents(bg)
+                door_x = float(bg["x"]) + fx * (hx * abs(fx) + hz * abs(fz))
+                door_z = float(bg["z"]) + fz * (hx * abs(fx) + hz * abs(fz))
+                if math.hypot(sh_x - door_x, sh_z - door_z) < 2.2:
+                    warnings.append({
+                        "code": "ISOMETRIC_OCCLUSION",
+                        "ids": [fg["id"], bg["id"]],
+                        "posXZ": [round(door_x, 2), round(door_z, 2)],
+                        "message": f"Foreground roof of {fg['id']} may partially occlude doorway of {bg['id']} at elevation {calib_doc['elevationDeg']} deg.",
+                    })
+
+    return {
+        "passed": len(errors) == 0,
+        "errorCount": len(errors),
+        "warningCount": len(warnings),
+        "errors": errors,
+        "warnings": warnings,
+        "_clearanceBoxes": clearance_boxes,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 4. DIAGNOSTIC BLUEPRINT RENDERER (spatial-audit.png)
+# ---------------------------------------------------------------------------
+
+def render_audit_png(
+    catalog: Dict[str, Any],
+    audit: Dict[str, Any],
+    constraints_doc: Optional[Dict[str, Any]],
+    out_png: Path,
+    size: int = 1100,
+) -> None:
+    if Image is None:
+        return
+    # Compute tight bounding box across all catalog elements
+    xs, zs = [], []
+    for col in RECT_COLLECTIONS:
+        for it in catalog.get(col, []) or []:
+            b = entity_bounds(it)
+            xs.extend([b[0], b[1]])
+            zs.extend([b[2], b[3]])
+    for w in catalog.get("walls", []) or []:
+        xs.extend([float(w["ax"]), float(w["bx"])])
+        zs.extend([float(w["az"]), float(w["bz"])])
+    if not xs:
+        return
+
+    pad = 14.0
+    minx, maxx = min(xs) - pad, max(xs) + pad
+    minz, maxz = min(zs) - pad, max(zs) + pad
+    span = max(maxx - minx, maxz - minz, 20.0)
+    cx, cz = (minx + maxx) * 0.5, (minz + maxz) * 0.5
+
+    def to_px(wx: float, wz: float) -> Tuple[int, int]:
+        u = int(((wx - (cx - span * 0.5)) / span) * (size - 40) + 20)
+        v = int((1.0 - (wz - (cz - span * 0.5)) / span) * (size - 40) + 20)
+        return u, v
+
+    img = Image.new("RGB", (size, size), (22, 26, 32))
+    dr = ImageDraw.Draw(img)
+
+    # Background 10m metric grid
+    g0x = int(math.floor((cx - span * 0.5) / 10.0) * 10)
+    g1x = int(math.ceil((cx + span * 0.5) / 10.0) * 10)
+    g0z = int(math.floor((cz - span * 0.5) / 10.0) * 10)
+    g1z = int(math.ceil((cz + span * 0.5) / 10.0) * 10)
+    for gx in range(g0x, g1x + 1, 10):
+        p0, p1 = to_px(gx, g0z), to_px(gx, g1z)
+        dr.line([p0, p1], fill=(34, 40, 48), width=1)
+    for gz in range(g0z, g1z + 1, 10):
+        p0, p1 = to_px(g0x, gz), to_px(g1x, gz)
+        dr.line([p0, p1], fill=(34, 40, 48), width=1)
+
+    def draw_box(box: Tuple[float, float, float, float], fill, outline, width=1):
+        p0 = to_px(box[0], box[3])
+        p1 = to_px(box[1], box[2])
+        dr.rectangle([min(p0[0], p1[0]), min(p0[1], p1[1]), max(p0[0], p1[0]), max(p0[1], p1[1])], fill=fill, outline=outline, width=width)
+
+    # 1. Plazas, Ponds, Stairs, Bridges
+    for pl in catalog.get("plazas", []) or []:
+        draw_box(entity_bounds(pl), (78, 84, 92), (120, 128, 138), 1)
+    for p in catalog.get("ponds", []) or []:
+        draw_box(entity_bounds(p), (34, 108, 96), (72, 185, 165), 2)
+    for s in catalog.get("stairs", []) or []:
+        draw_box(entity_bounds(s), (168, 120, 62), (240, 186, 98), 1)
+    for br in catalog.get("bridges", []) or []:
+        draw_box(entity_bounds(br), (128, 84, 46), (220, 160, 96), 2)
+
+    # 2. Entry clearance zones (green = clear, red = blocked)
+    for cb in audit.get("_clearanceBoxes", []):
+        col = (190, 40, 40) if cb["blocked"] else (36, 124, 68)
+        draw_box(cb["box"], None, col, 1)
+
+    # 3. Walls
+    for w in catalog.get("walls", []) or []:
+        p0 = to_px(float(w["ax"]), float(w["az"]))
+        p1 = to_px(float(w["bx"]), float(w["bz"]))
+        col = (210, 198, 154) if w.get("kind") == "quay" else (218, 224, 232)
+        dr.line([p0, p1], fill=col, width=3)
+
+    # 4. Buildings + Cyan Front Bars
+    canonical_front = (constraints_doc or {}).get("canonicalFrontAxis", catalog.get("canonicalFrontAxis", "-Z"))
+    for b in catalog.get("buildings", []) or []:
+        bb = entity_bounds(b)
+        draw_box(bb, (28, 122, 98), (110, 230, 195), 2)
+        fx, fz = entity_front_dir(b, canonical_front)
+        hx, hz = world_half_extents(b)
+        fcx = float(b["x"]) + fx * (hx * abs(fx) + hz * abs(fz))
+        fcz = float(b["z"]) + fz * (hx * abs(fx) + hz * abs(fz))
+        perp_x, perp_z = -fz * min(hx, hz) * 0.7, fx * min(hx, hz) * 0.7
+        dr.line([to_px(fcx - perp_x, fcz - perp_z), to_px(fcx + perp_x, fcz + perp_z)], fill=(20, 245, 255), width=3)
+        lp = to_px(float(b["x"]), float(b["z"]))
+        dr.text((lp[0] - 24, lp[1] - 6), b["id"][:14], fill=(245, 248, 250))
+
+    # 5. Primary Symmetry Axes (gold) & Mirror Pair connectors (magenta)
+    idx = build_index(catalog)
+    for pa in (constraints_doc or {}).get("primaryAxes", []) or []:
+        ax, val = pa["axis"], float(pa["value"])
+        if ax == "x":
+            dr.line([to_px(val, minz), to_px(val, maxz)], fill=(255, 212, 64), width=2)
+        else:
+            dr.line([to_px(minx, val), to_px(maxx, val)], fill=(255, 212, 64), width=2)
+    for rule in (constraints_doc or {}).get("constraints", []) or []:
+        if rule.get("type", "").upper() == "MIRROR_PAIR":
+            lid, rid = rule.get("leftId"), rule.get("rightId")
+            if lid in idx and rid in idx:
+                la, rb = idx[lid][1], idx[rid][1]
+                dr.line([to_px(float(la["x"]), float(la["z"])), to_px(float(rb["x"]), float(rb["z"]))], fill=(242, 88, 215), width=2)
+
+    # 6. Audit Errors (bright RED circles) & Warnings (AMBER circles)
+    for err in audit.get("errors", []):
+        if "posXZ" in err:
+            px, py = to_px(err["posXZ"][0], err["posXZ"][1])
+            dr.ellipse([px - 14, py - 14, px + 14, py + 14], outline=(255, 48, 48), width=3)
+            dr.text((px + 16, py - 6), err["code"], fill=(255, 96, 96))
+    for warn in audit.get("warnings", []):
+        if "posXZ" in warn:
+            px, py = to_px(warn["posXZ"][0], warn["posXZ"][1])
+            dr.ellipse([px - 10, py - 10, px + 10, py + 10], outline=(255, 190, 48), width=2)
+
+    # Header banner
+    status = "PASS (0 ERRORS)" if audit["passed"] else f"FAIL ({audit['errorCount']} ERRORS)"
+    dr.rectangle([0, 0, size, 28], fill=(14, 18, 22))
+    dr.text((12, 8), f"SPATIAL ARCHITECTURE AUDIT | {status} | WARNINGS: {audit['warningCount']} | GOLD=AXIS  MAGENTA=MIRROR  CYAN=FRONT  GREEN=CLEARANCE", fill=(100, 240, 175) if audit["passed"] else (255, 110, 110))
+
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    img.save(out_png)
+
+
+# ---------------------------------------------------------------------------
+# 5. BUILT-IN SELF-TEST
+# ---------------------------------------------------------------------------
+
+def self_test() -> None:
+    raw = {
+        "canonicalFrontAxis": "-Z",
+        "plazas": [{"id": "MainPlaza", "x": 10.0, "z": 10.0, "width": 16.0, "depth": 16.0}],
+        "ponds": [{"id": "Pool", "x": 10.2, "z": 10.0, "width": 6.0, "depth": 6.0}],
+        "buildings": [
+            {"id": "HeroHall", "x": 9.3, "z": 26.0, "width": 14.0, "depth": 8.0, "height": 9.0, "yawDeg": 0.0},
+            {"id": "WingL", "x": -4.2, "z": 15.8, "width": 8.0, "depth": 5.0, "height": 6.0, "yawDeg": 0.0},
+            {"id": "WingR", "x": 23.1, "z": 16.9, "width": 8.2, "depth": 5.0, "height": 6.0, "yawDeg": 0.0},
+            {"id": "Gate", "x": 10.4, "z": -10.0, "width": 8.0, "depth": 4.0, "height": 6.5, "yawDeg": 0.0},
+        ],
+        "walls": [
+            {"id": "WallL", "ax": -10.0, "az": -10.4, "bx": 5.5, "bz": -10.2},
+            {"id": "WallR", "ax": 14.8, "az": -9.7, "bx": 30.0, "bz": -9.9},
+            {"id": "WallW", "ax": -10.4, "az": -9.2, "bx": -10.2, "bz": 20.0},
+        ],
+        "stairs": [
+            {"id": "StairMain", "x": 9.5, "z": 1.1, "width": 6.0, "length": 2.4, "rise": 0.8, "yawDeg": 0.0},
+        ],
+    }
+    rules = {
+        "maxDriftMeters": 2.0,
+        "primaryAxes": [{"id": "Main", "axis": "x", "value": 10.0}],
+        "constraints": [
+            {"type": "AXIS_ALIGN", "axisId": "Main", "targets": ["MainPlaza", "Pool", "HeroHall", "Gate"]},
+            {"type": "MIRROR_PAIR", "axisId": "Main", "leftId": "WingL", "rightId": "WingR", "syncSize": True},
+            {"type": "FLUSH_STAIR", "stairId": "StairMain", "anchorId": "MainPlaza", "anchorEdge": "minZ"},
+            {"type": "WALL_OPENING_SYMMETRY", "lineAxis": "z", "gateId": "Gate", "leftWallId": "WallL", "rightWallId": "WallR"},
+            {"type": "WALL_CLOSE_CORNER", "wallA": "WallL", "endA": "a", "wallB": "WallW", "endB": "a"},
+        ],
+        "hierarchyTiers": [
+            {"label": "Hero", "ids": ["HeroHall"]},
+            {"label": "Wings", "ids": ["WingL", "WingR"]},
+        ],
+    }
+    analysis = analyze_catalog(raw)
+    assert analysis["summary"]["mirrorPairsFound"] >= 1, f"Expected mirror candidate: {analysis}"
+
+    solved, meta = solve_constraints(raw, rules)
+    assert meta["constraintsApplied"] == 5
+    assert len(meta["driftViolations"]) == 0, f"Unexpected drift: {meta['driftViolations']}"
+    sidx = build_index(solved)
+    assert sidx["HeroHall"][1]["x"] == 10.0
+    assert abs((sidx["WingL"][1]["x"] + sidx["WingR"][1]["x"]) * 0.5 - 10.0) < 1e-4
+    assert sidx["WingL"][1]["z"] == sidx["WingR"][1]["z"]
+    assert sidx["WallL"][1]["ax"] == sidx["WallW"][1]["ax"]
+    assert sidx["WallL"][1]["az"] == sidx["WallW"][1]["az"]
+
+    audit = audit_catalog(solved, rules)
+    assert audit["passed"], f"Expected audit PASS: {audit}"
+
+    with tempfile.TemporaryDirectory(prefix="u3d-spatial-test-") as tmp:
+        out_png = Path(tmp) / "audit.png"
+        render_audit_png(solved, audit, rules, out_png, size=512)
+        if Image is not None:
+            assert out_png.is_file() and out_png.stat().st_size > 200
+    print("PASS spatial_layout_solver self-test")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--catalog", type=Path, help="Input placement-catalog.json")
+    parser.add_argument("--constraints", type=Path, default=None, help="Input spatial-constraints.json")
+    parser.add_argument("--calib", type=Path, default=None, help="Optional camera-calibration.json for isometric occlusion check")
+    parser.add_argument("--analyze", action="store_true", help="Auto-detect candidate symmetry axes and mirror pairs")
+    parser.add_argument("--out-catalog", type=Path, default=None, help="Output regularized placement-catalog.json")
+    parser.add_argument("--out-report", type=Path, default=None, help="Output JSON report (analysis + solve + audit)")
+    parser.add_argument("--out-audit-png", type=Path, default=None, help="Output diagnostic architectural blueprint PNG")
+    parser.add_argument("--self-test", action="store_true")
+    args = parser.parse_args()
+
+    if args.self_test:
+        self_test()
+        return
+
+    if not args.catalog or not args.catalog.is_file():
+        parser.error("Provide a valid --catalog path or --self-test")
+
+    raw = json.loads(args.catalog.read_text(encoding="utf-8"))
+    constraints = json.loads(args.constraints.read_text(encoding="utf-8")) if args.constraints and args.constraints.is_file() else None
+    calib = json.loads(args.calib.read_text(encoding="utf-8")) if args.calib and args.calib.is_file() else None
+
+    report: Dict[str, Any] = {"sourceCatalog": args.catalog.as_posix()}
+    if args.analyze or constraints is None:
+        report["analysis"] = analyze_catalog(raw)
+
+    active = raw
+    if constraints is not None:
+        active, solve_meta = solve_constraints(raw, constraints)
+        report["solve"] = solve_meta
+        if args.out_catalog:
+            args.out_catalog.parent.mkdir(parents=True, exist_ok=True)
+            args.out_catalog.write_text(json.dumps(active, indent=2), encoding="utf-8")
+
+    audit = audit_catalog(active, constraints, calib)
+    if constraints is not None and report["solve"]["driftViolations"]:
+        audit["errors"].extend(report["solve"]["driftViolations"])
+        audit["errorCount"] = len(audit["errors"])
+        audit["passed"] = False
+
+    if args.out_audit_png:
+        render_audit_png(active, audit, constraints, args.out_audit_png)
+
+    clean_audit = {k: v for k, v in audit.items() if not k.startswith("_")}
+    report["audit"] = clean_audit
+
+    if args.out_report:
+        args.out_report.parent.mkdir(parents=True, exist_ok=True)
+        args.out_report.write_text(json.dumps(report, indent=2), encoding="utf-8")
+
+    print(json.dumps(report, indent=2))
+
+
+if __name__ == "__main__":
+    main()

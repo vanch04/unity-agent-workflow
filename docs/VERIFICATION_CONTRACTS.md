@@ -1,12 +1,12 @@
 # Verification Contracts & Quantitative Invariants (Unity 6)
 
-Tài liệu này chuyển thể trực tiếp bộ tiêu chuẩn kiểm chứng định lượng của `jx3d` (`verify.mjs`, `verify-wildlife.mjs`, `verify-village-npcs.mjs`, `verify-npc-animation.mjs`, `check-npc.mjs`) sang **Unity 6 + `unity-cli` + `com.unity.pipeline`**.
+Tài liệu này quy chuẩn hóa bộ tiêu chuẩn kiểm chứng định lượng cho **Unity 6 + `unity-cli` + `com.unity.pipeline`** dùng chung cho mọi dự án.
 
 ---
 
-## 1. Hợp đồng `RuntimeMetrics` JSON (thay cho `window.metrics`)
+## 1. Hợp đồng `RuntimeMetrics` JSON
 
-Mọi kịch bản kiểm tra Play Mode đọc trạng thái qua `AgentScripts/Checks/SampleSceneProbe.cs` (hoặc runtime service tương đương chỉ đọc trạng thái, không để lại log rác trong `Assets/`). Schema JSON tối thiểu:
+Mọi kịch bản kiểm tra Play Mode đọc trạng thái qua `<kit>/scripts/unity/Checks/SampleSceneProbe.cs` (hoặc runtime service tương đương chỉ đọc trạng thái, không để lại log rác trong `Assets/`). Schema JSON tối thiểu:
 
 ```json
 {
@@ -50,7 +50,7 @@ Thay vì phụ thuộc tham số URL (`?still`, `?low`, `?rain`, `?view=training
 | `?rain` / `?storm` / `?snow` / `?time=dawn` | `WeatherController.ApplyPreset(mode, daylight, intensity, coverage)` | Chuyển nhanh thời tiết & ánh sáng không cần bấm UI thủ công |
 | `?view=training` / `?view=map` | `CameraController.JumpToPreset("Training")` | Nhảy chính xác tới mốc camera (bỏ qua lerp để chụp ổn định) |
 | `?npc=23&still` / `?npc=6&work` | `CameraController.FocusNpc(23, followWork: true)` | Soi từng NPC tại điểm neo hoặc khi đang diễn hoạt |
-| `?npc-check` (`sampleNpcMotion`) | `AgentScripts/Checks/` gọi `WorldClock.Seek(t)` trong vòng lặp | Lấy mẫu chuyển động định lượng mà không phải đợi thời gian thực |
+| `?npc-check` (`sampleNpcMotion`) | `<kit>/scripts/unity/Checks/` gọi `WorldClock.Seek(t)` trong vòng lặp | Lấy mẫu chuyển động định lượng mà không phải đợi thời gian thực |
 
 ---
 
@@ -58,7 +58,7 @@ Thay vì phụ thuộc tham số URL (`?still`, `?low`, `?rain`, `?view=training
 
 Chia nhỏ theo 4 nhóm — mỗi nhóm chạy đúng tầng kiểm thử phù hợp:
 
-### A. Bất biến thị giác có trạng thái (`scripts/compare_captures.py`)
+### A. Bất biến thị giác có trạng thái (`<kit>/scripts/python/compare_captures.py`)
 
 | Loại kiểm chứng | Cờ lệnh `compare_captures.py` | Ngưỡng tham khảo (rút từ `jx3d`) | Ý nghĩa |
 | --- | --- | --- | --- |
@@ -76,7 +76,7 @@ Chia nhỏ theo 4 nhóm — mỗi nhóm chạy đúng tầng kiểm thử phù h
 | **Đàn thú hoang (`Wildlife`)** | Mô phỏng `>= 300s` trên `>= 3` seed độc lập | Đủ số lượng từng loài; mọi con đều di chuyển (`travel > 0`); không lọt vào vùng cấm/làng/sân tập; cách bờ nước `> 6 m`; cách đường `> 1 m`; khoảng cách cặp thú `> 2.12 m` |
 | **Deterministic Replay** | Chạy `Seek(0)` → `Seek(300)` hai lần cùng seed | Vị trí & góc quay khớp **bit-for-bit** |
 
-### C. Bất biến cơ học & tiếp xúc (PlayMode Tests / `AgentScripts/Checks/`)
+### C. Bất biến cơ học & tiếp xúc (PlayMode Tests / `<kit>/scripts/unity/Checks/`)
 
 | Hệ thống | Kịch bản kiểm chứng | Ngưỡng bắt buộc |
 | --- | --- | --- |
@@ -94,6 +94,6 @@ Chia nhỏ theo 4 nhóm — mỗi nhóm chạy đúng tầng kiểm thử phù h
 
 ## 4. Hợp đồng duyệt trực quan (Visual Evidence Packaging)
 
-1. **Multi-Asset / Multi-Angle Contact Sheet:** Dùng `python scripts/build_contact_sheet.py` gom các ảnh chụp trong `artifacts/qa-runs/<run>/` thành 1 ảnh lưới có nhãn ID/tên/chiều cao (và 1 ảnh `scale-lineup.png` nếu là bộ nhân vật/công trình) trước khi review.
-2. **Before/After Slider:** Mở [artifacts/compare.html](../artifacts/compare.html) (hoặc mở kèm tham số `?ref=...&cur=...`) để đối chiếu 3 chế độ (`Kéo so sánh`, `Chồng ảnh`, `Sai khác`) ở từng vùng zoom.
+1. **Multi-Asset / Multi-Angle Contact Sheet:** Dùng `python -B <kit>/scripts/python/build_contact_sheet.py` gom các ảnh chụp trong `artifacts/qa-runs/<run>/` thành 1 ảnh lưới có nhãn ID/tên/chiều cao (và 1 ảnh `scale-lineup.png` nếu là bộ nhân vật/công trình) trước khi review.
+2. **Before/After Slider:** Mở [compare.html](templates/compare.html) (hoặc bản copy `<project>/artifacts/compare.html` kèm tham số `?ref=...&cur=...`) để đối chiếu 3 chế độ (`Kéo so sánh`, `Chồng ảnh`, `Sai khác`) ở từng vùng zoom.
 3. **Không bao giờ ghi đè `artifacts/qa-baseline/`** trong các lần chạy thường xuyên; chỉ cập nhật baseline khi có quyết định rõ ràng kèm Unity version, Graphics API, GPU và revision commit.

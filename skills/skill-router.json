@@ -1,0 +1,305 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "version": "3.0",
+  "description": "Portable three-tier Unity 6 knowledge & skill router (15 flat-discovered skills <= 6KB split logically into 6 Tier-1 core orchestrators + 9 Tier-2 specialized skills + Tier-3 cross-project lessons & architectural styles <= 12KB). Load ONLY the skill(s), 1 domain lesson file, and 1 matching architectural style file for the active step.",
+  "maxCoreSkillBytes": 6000,
+  "maxSpecializedSkillBytes": 6000,
+  "maxLessonFileBytes": 12000,
+  "lessonsIndex": "lessons/README.md",
+  "architecturalStyles": {
+    "east_asian_classical": {
+      "label": "East Asian Classical (Chinese / Vietnamese / Wuxia / Imperial)",
+      "path": "lessons/styles/east-asian-classical.md",
+      "keywords": ["chinese", "vietnamese", "wuxia", "jx1", "jx3d", "palace", "sect", "paifang", "siheyuan", "pagoda", "temple"]
+    },
+    "european_medieval": {
+      "label": "European Medieval & Fantasy (Tudor / Gothic / Keeps)",
+      "path": "lessons/styles/european-medieval-fantasy.md",
+      "keywords": ["medieval", "tudor", "gothic", "castle", "keep", "tavern", "fantasy", "european"]
+    },
+    "modern_urban_scifi": {
+      "label": "Modern Urban, Industrial & Stylized Sci-Fi",
+      "path": "lessons/styles/modern-urban-scifi.md",
+      "keywords": ["modern", "urban", "city", "industrial", "cyberpunk", "scifi", "sci-fi", "warehouse", "futuristic"]
+    }
+  },
+  "archetypes": {
+    "type_a_urp_scratch": {
+      "label": "Type A — Greenfield URP Mobile (Scratch Asset Factory)",
+      "renderingSkill": "u3d-urp-rendering",
+      "stage2Skill": "u3d-asset-generation",
+      "recommendedProjectExclude": ["u3d-birp-rendering"]
+    },
+    "type_b_library_birp": {
+      "label": "Type B — Existing Library-First (BIRP)",
+      "renderingSkill": "u3d-birp-rendering",
+      "stage2Skill": "u3d-asset-library-ops",
+      "recommendedProjectExclude": ["u3d-urp-rendering"]
+    },
+    "type_b_library_urp": {
+      "label": "Type B — Existing Library-First (URP)",
+      "renderingSkill": "u3d-urp-rendering",
+      "stage2Skill": "u3d-asset-library-ops",
+      "recommendedProjectExclude": ["u3d-birp-rendering"]
+    }
+  },
+  "stages": {
+    "phase_0_plan": {
+      "checkpoint": "HC-0",
+      "core": ["u3d-scene-director"],
+      "specialized": []
+    },
+    "stage_1_layout": {
+      "checkpoint": "HC-1",
+      "core": ["u3d-level-layout"],
+      "specialized": ["u3d-camera-terrain-calib", "u3d-spatial-architecture"]
+    },
+    "stage_2_asset_scratch": {
+      "checkpoint": "HC-2",
+      "core": ["u3d-asset-generation"],
+      "specialized": ["u3d-ref-pbr-extraction", "u3d-mesh-architecture", "u3d-study-verification"]
+    },
+    "stage_2_asset_library": {
+      "checkpoint": "HC-2",
+      "core": ["u3d-asset-library-ops"],
+      "specialized": ["u3d-mesh-architecture"]
+    },
+    "stage_3_world": {
+      "checkpoint": "HC-3",
+      "core": ["u3d-world-expansion"],
+      "specialized": ["u3d-urp-rendering", "u3d-birp-rendering", "u3d-environment-life", "u3d-interaction"]
+    },
+    "stage_4_qa": {
+      "checkpoint": null,
+      "core": ["u3d-qa-release"],
+      "specialized": []
+    }
+  },
+  "skills": {
+    "u3d-scene-director": {
+      "tier": "core",
+      "path": "u3d-scene-director/SKILL.md",
+      "stage": "phase_0_plan",
+      "checkpoint": "HC-0",
+      "when": ["broad multi-system request", "new map/scene kickoff", "archetype detection", "cross-session handoff"],
+      "delegates": {
+        "stage_1_layout": "u3d-level-layout",
+        "stage_2_scratch": "u3d-asset-generation",
+        "stage_2_library": "u3d-asset-library-ops",
+        "stage_3_world": "u3d-world-expansion",
+        "stage_4_qa": "u3d-qa-release"
+      },
+      "scripts": [
+        "scripts/python/export_context_worktree.py",
+        "scripts/unity/Checks/ExportAiAssetReport.cs"
+      ],
+      "lessons": [
+        "lessons/layout-and-unity-cli-lessons.md"
+      ]
+    },
+    "u3d-level-layout": {
+      "tier": "core",
+      "path": "u3d-level-layout/SKILL.md",
+      "stage": "stage_1_layout",
+      "checkpoint": "HC-1",
+      "when": ["convert scene ref or minimap to Unity layout", "graybox overlay gate", "Mode A or Mode B level blockout"],
+      "delegates": {
+        "gates_1_2_3_4_calib_terrain": "u3d-camera-terrain-calib",
+        "gate_2_5_spatial_solve": "u3d-spatial-architecture"
+      },
+      "scripts": [
+        "scripts/python/overlay_compare.py"
+      ],
+      "lessons": [
+        "lessons/layout-and-unity-cli-lessons.md"
+      ]
+    },
+    "u3d-asset-generation": {
+      "tier": "core",
+      "path": "u3d-asset-generation/SKILL.md",
+      "stage": "stage_2_asset_scratch",
+      "checkpoint": "HC-2",
+      "when": ["create scratch 3D hero/secondary/prop/foliage asset from ref", "upgrade placeholder building to Hero Mobile quality"],
+      "delegates": {
+        "steps_1_to_4_ref_pbr": "u3d-ref-pbr-extraction",
+        "steps_5_to_7_mesh_lod": "u3d-mesh-architecture",
+        "step_8_study_verify": "u3d-study-verification"
+      },
+      "scripts": [
+        "scripts/unity/Checks/ExportAiAssetReport.cs"
+      ],
+      "lessons": [
+        "lessons/proportion-and-ref-lessons.md",
+        "lessons/mesh-and-roof-lessons.md"
+      ]
+    },
+    "u3d-asset-library-ops": {
+      "tier": "core",
+      "path": "u3d-asset-library-ops/SKILL.md",
+      "stage": "stage_2_asset_library",
+      "checkpoint": "HC-2",
+      "when": ["index existing FBX/Prefab library", "copy-before-optimize into Assets/_AI_Generated/Optimized", "emit unified AI Asset Report"],
+      "delegates": {
+        "missing_gap_asset": "u3d-asset-generation",
+        "fbx_collider_lod_rules": "u3d-mesh-architecture"
+      },
+      "scripts": [
+        "scripts/unity/Checks/IndexAssetLibrary.cs",
+        "scripts/unity/Checks/ExportAiAssetReport.cs"
+      ],
+      "lessons": [
+        "lessons/mesh-and-roof-lessons.md",
+        "lessons/layout-and-unity-cli-lessons.md"
+      ]
+    },
+    "u3d-world-expansion": {
+      "tier": "core",
+      "path": "u3d-world-expansion/SKILL.md",
+      "stage": "stage_3_world",
+      "checkpoint": "HC-3",
+      "when": ["add adjacent region", "Additive Scenes", "Addressables", "region lifecycle", "terrain seam stitching"],
+      "delegates": {
+        "buildings_and_imports": "u3d-mesh-architecture",
+        "foliage_and_npcs": "u3d-environment-life",
+        "qa_verification": "u3d-qa-release"
+      },
+      "scripts": [
+        "scripts/unity/Templates/SampleTerrainBuilder.cs"
+      ]
+    },
+    "u3d-qa-release": {
+      "tier": "core",
+      "path": "u3d-qa-release/SKILL.md",
+      "stage": "stage_4_qa",
+      "checkpoint": null,
+      "when": ["three-tier QA", "AuditMobileBudget", "Play Mode capture verification", "Web/Mobile build", "Git release"],
+      "delegates": {},
+      "scripts": [
+        "scripts/python/validate_pack.py",
+        "scripts/python/compare_captures.py",
+        "scripts/python/build_contact_sheet.py",
+        "scripts/python/export_context_worktree.py",
+        "scripts/unity/Checks/AuditMobileBudget.cs",
+        "scripts/unity/Checks/ExportAiAssetReport.cs",
+        "scripts/unity/Checks/SampleSceneProbe.cs"
+      ],
+      "lessons": [
+        "lessons/layout-and-unity-cli-lessons.md"
+      ]
+    },
+    "u3d-camera-terrain-calib": {
+      "tier": "specialized",
+      "parent": "u3d-level-layout",
+      "path": "u3d-camera-terrain-calib/SKILL.md",
+      "stage": "stage_1_layout",
+      "when": ["clarify blurry overview ref", "rectify_ground_plane", "pure-image terrain mask", "Y=0 ground anchors", "4-layer Unity Terrain sculpt/paint", "overlay_compare"],
+      "scripts": [
+        "scripts/python/crop_ref.py",
+        "scripts/python/rectify_ground_plane.py",
+        "scripts/python/rectified_to_terrain_mask.py",
+        "scripts/python/overlay_compare.py",
+        "scripts/unity/Templates/SampleTerrainBuilder.cs"
+      ],
+      "lessons": [
+        "lessons/layout-and-unity-cli-lessons.md"
+      ]
+    },
+    "u3d-spatial-architecture": {
+      "tier": "specialized",
+      "parent": "u3d-level-layout",
+      "path": "u3d-spatial-architecture/SKILL.md",
+      "stage": "stage_1_layout",
+      "when": ["Gate 2.5 spatial constraint solving", "axial symmetry", "bilateral mirroring", "equal flanking margins", "1.70 m circulation clearances", "flush stairs/bridges/walls"],
+      "scripts": [
+        "scripts/python/spatial_layout_solver.py"
+      ],
+      "lessons": [
+        "lessons/layout-and-unity-cli-lessons.md"
+      ]
+    },
+    "u3d-ref-pbr-extraction": {
+      "tier": "specialized",
+      "parent": "u3d-asset-generation",
+      "path": "u3d-ref-pbr-extraction/SKILL.md",
+      "stage": "stage_2_asset_scratch",
+      "when": ["3-view or 5-view turnaround (Front/Rear/Side + 90-deg Top-Down Roof Plan)", "pixel-ruler 0.5m proportion lock", "crop-locked sub-part ref", "roof topology table", "image_to_pbr weathered relief maps and 2.5D contours"],
+      "scripts": [
+        "scripts/python/crop_ref.py",
+        "scripts/python/image_to_pbr.py"
+      ],
+      "lessons": [
+        "lessons/proportion-and-ref-lessons.md",
+        "lessons/pbr-and-weathering-lessons.md"
+      ]
+    },
+    "u3d-mesh-architecture": {
+      "tier": "specialized",
+      "parent": "u3d-asset-generation",
+      "path": "u3d-mesh-architecture/SKILL.md",
+      "stage": "stage_2_asset_scratch",
+      "when": ["author out-of-Assets C# mesh builder", "compound multi-roof interlocks", "world-parallel roof tile UVs", "2.5D trim-rim bevel UVs and concave-safe simplify", "curve-following Pt(u,t) soffit/rafters", "LOD Tier A-D", "primitive colliders", "CoordBridge", "external FBX/glTF import"],
+      "scripts": [
+        "scripts/unity/Templates/SampleStudyBuilder.cs",
+        "scripts/unity/Checks/AuditMobileBudget.cs"
+      ],
+      "lessons": [
+        "lessons/mesh-and-roof-lessons.md"
+      ]
+    },
+    "u3d-study-verification": {
+      "tier": "specialized",
+      "parent": "u3d-asset-generation",
+      "path": "u3d-study-verification/SKILL.md",
+      "stage": "stage_2_asset_scratch",
+      "when": ["isolated Study Scene review before HC-2", "distortion-free 16:9 RenderTexture capture", "plinth-anchored 50/50 Front/Side/Rear sub-band overlay", "Front/Side/Rear/Top-Down lineup", "zoomed 4-junction mesh audit", "6-axis visual comparison"],
+      "scripts": [
+        "scripts/python/build_contact_sheet.py",
+        "scripts/unity/Checks/AuditMobileBudget.cs"
+      ],
+      "lessons": [
+        "lessons/proportion-and-ref-lessons.md",
+        "lessons/mesh-and-roof-lessons.md"
+      ]
+    },
+    "u3d-urp-rendering": {
+      "tier": "specialized",
+      "parent": "u3d-scene-director",
+      "path": "u3d-urp-rendering/SKILL.md",
+      "stage": "stage_3_world",
+      "pipeline": "URP",
+      "when": ["URP 6 Render Graph pass", "Shader Graph / URP Lit materials", "Rendering Layer Masks", "URP Volumes", "ASTC textures and GPU/CPU profiling"],
+      "scripts": [],
+      "lessons": [
+        "lessons/pbr-and-weathering-lessons.md"
+      ]
+    },
+    "u3d-birp-rendering": {
+      "tier": "specialized",
+      "parent": "u3d-scene-director",
+      "path": "u3d-birp-rendering/SKILL.md",
+      "stage": "stage_3_world",
+      "pipeline": "BIRP",
+      "when": ["Built-in Render Pipeline Standard/Cutout materials", "BIRP GPU Instancing", "BIRP Terrain shaders", "Post-Processing Stack v2", "non-destructive BIRP-to-URP cloned migration"],
+      "scripts": [],
+      "lessons": [
+        "lessons/pbr-and-weathering-lessons.md"
+      ]
+    },
+    "u3d-environment-life": {
+      "tier": "specialized",
+      "parent": "u3d-world-expansion",
+      "path": "u3d-environment-life/SKILL.md",
+      "stage": "stage_3_world",
+      "when": ["trees and planting", "wind and weather dynamics", "Jobs/Burst wildlife", "NPC footing/IK and WorldClock schedules"],
+      "scripts": []
+    },
+    "u3d-interaction": {
+      "tier": "specialized",
+      "parent": "u3d-scene-director",
+      "path": "u3d-interaction/SKILL.md",
+      "stage": "stage_3_world",
+      "when": ["reference camera and inspection viewer", "Cinemachine", "UI Toolkit HUD", "Input System", "explicitly requested gameplay loops"],
+      "scripts": []
+    }
+  }
+}

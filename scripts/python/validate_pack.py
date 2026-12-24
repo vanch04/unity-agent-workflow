@@ -1,0 +1,324 @@
+#!/usr/bin/env python3
+"""Validate the portable Unity 6 skill/plugin pack (plugin.json, rules/, skills/, lessons/, scripts/, docs/, and Markdown links)."""
+import argparse
+import json
+import re
+import tempfile
+from pathlib import Path
+from urllib.parse import unquote
+
+NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+LINK = re.compile(r"(?<!!)\[[^\]\n]+\]\(([^)\n]+)\)")
+FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
+ALLOWED_PLUGIN_FIELDS = {
+    "name", "displayName", "version", "description", "logo",
+    "suggestedPrompts", "author", "homepage", "repository", "disabled",
+}
+
+
+def discover_skills(pack: Path):
+    """Discover skills in either flat 1-level layout (Plugin-native) or legacy core/ + specialized/ layout."""
+    found = []
+    tiers = [pack / "core", pack / "specialized"]
+    if any(t.is_dir() for t in tiers):
+        for tier_dir in tiers:
+            if not tier_dir.is_dir():
+                continue
+            for folder in sorted(p for p in tier_dir.iterdir() if p.is_dir() and (p / "SKILL.md").is_file()):
+                found.append((tier_dir.name, folder))
+    else:
+        for folder in sorted(p for p in pack.iterdir() if p.is_dir() and (p / "SKILL.md").is_file()):
+            found.append(("flat", folder))
+    return found
+
+
+def check_markdown_links(files, errors):
+    for path in files:
+        fence = None
+        for line in path.read_text(encoding="utf-8").splitlines():
+            marker = FENCE.match(line)
+            if marker:
+                kind = marker[1][0]
+                fence = kind if fence is None else None if fence == kind else fence
+                continue
+            if fence:
+                continue
+            for match in LINK.finditer(line):
+                raw = match[1].strip().strip("<>")
+                if re.match(r"^[a-z][a-z0-9+.-]*:", raw, re.I) or raw.startswith("#"):
+                    continue
+                target = unquote(raw.split("#", 1)[0])
+                if not target or not (path.parent / target).exists():
+                    errors.append(f"Broken link in {path}: {raw}")
+
+
+def check_pack(pack: Path, kit_root: Path = None):
+    errors = []
+    discovered = discover_skills(pack)
+    if not discovered:
+        return ["No skills found"], 0
+
+    # 1. Forbid leftover Codex YAML metadata inside the skill pack.
+    for leftover in sorted(pack.rglob("*.yaml")):
+        errors.append(f"Unused YAML file should be removed: {leftover}")
+    for leftover in sorted(pack.rglob("*.yml")):
+        errors.append(f"Unused YAML file should be removed: {leftover}")
+
+    # 2. Validate native Antigravity plugin.json & rules/AGENTS.md if present at kit_root.
+    if kit_root is not None:
+        plugin_json = kit_root / "plugin.json"
+        if plugin_json.is_file():
+            try:
+                pmeta = json.loads(plugin_json.read_text(encoding="utf-8"))
+                unknown = sorted(set(pmeta.keys()) - ALLOWED_PLUGIN_FIELDS)
+                if unknown:
+                    errors.append(f"Unknown top-level field(s) in {plugin_json}: {unknown}")
+                pname = pmeta.get("name", "")
+                if not isinstance(pname, str) or not NAME.fullmatch(pname):
+                    errors.append(f"Invalid plugin.json name: {pname!r}")
+                if not (kit_root / "rules/AGENTS.md").is_file():
+                    errors.append(f"Missing rules/AGENTS.md for plugin at {kit_root}")
+            except (ValueError, TypeError) as exc:
+                errors.append(f"Invalid JSON in {plugin_json}: {exc}")
+
+    # 3. Load skill-router.json for 3-tier validation & size-budget enforcement.
+    router_path = pack / "skill-router.json"
+    router = None
+    max_core_bytes = 6000
+    max_spec_bytes = 6000
+    max_lesson_bytes = 12000
+    if router_path.is_file():
+        try:
+            router = json.loads(router_path.read_text(encoding="utf-8"))
+            max_core_bytes = int(router.get("maxCoreSkillBytes", 6000))
+            max_spec_bytes = int(router.get("maxSpecializedSkillBytes", 6000))
+            max_lesson_bytes = int(router.get("maxLessonFileBytes", 12000))
+        except (ValueError, TypeError) as exc:
+            errors.append(f"Invalid JSON in {router_path}: {exc}")
+
+    r_skills_meta = router.get("skills", {}) if router is not None else {}
+
+    disk_skills = {}
+    for layout_tier, folder in discovered:
+        path = folder / "SKILL.md"
+        text = path.read_text(encoding="utf-8")
+        size_bytes = len(text.encode("utf-8"))
+        logical_tier = (
+            r_skills_meta.get(folder.name, {}).get("tier", layout_tier)
+            if layout_tier == "flat"
+            else layout_tier
+        )
+        budget = max_core_bytes if logical_tier == "core" else max_spec_bytes
+        if size_bytes > budget:
+            errors.append(f"Skill bloat at {path}: {size_bytes} bytes exceeds {budget}-byte budget")
+
+        header = re.match(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|$)", text, re.S)
+        if not header:
+            errors.append(f"Invalid frontmatter at {path}")
+            continue
+        fields = {}
+        for line in header[1].splitlines():
+            match = re.fullmatch(r"([a-z-]+):\s*(.+)", line)
+            if not match:
+                errors.append(f"Unsupported frontmatter line at {path}")
+                continue
+            key, value = match.groups()
+            if key in fields:
+                errors.append(f"Duplicate field {key} at {path}")
+            if value.startswith('"'):
+                try:
+                    value = json.loads(value)
+                except ValueError:
+                    errors.append(f"Invalid quoted value at {path}")
+            fields[key] = value
+        name, desc = fields.get("name", ""), fields.get("description", "")
+        if not NAME.fullmatch(name) or len(name) > 64 or name != folder.name:
+            errors.append(f"Invalid or mismatched skill name at {path}")
+        if not isinstance(desc, str) or not desc.strip() or len(desc) > 1024:
+            errors.append(f"Invalid description at {path}")
+        if name in disk_skills:
+            errors.append(f"Duplicate skill name '{name}' across tiers")
+        disk_skills[name] = (layout_tier, path.relative_to(pack).as_posix())
+
+    # 4. Validate skill-router.json matches disk 1:1 (paths, logical tiers, delegates, scripts, lessons, styles).
+    if router is not None:
+        r_skills = router.get("skills", {})
+        if set(r_skills.keys()) != set(disk_skills.keys()):
+            missing_in_router = sorted(set(disk_skills.keys()) - set(r_skills.keys()))
+            extra_in_router = sorted(set(r_skills.keys()) - set(disk_skills.keys()))
+            if missing_in_router:
+                errors.append(f"Skills missing from skill-router.json: {missing_in_router}")
+            if extra_in_router:
+                errors.append(f"Unknown skills in skill-router.json: {extra_in_router}")
+        for name, entry in r_skills.items():
+            if name not in disk_skills:
+                continue
+            layout_tier, rel_path = disk_skills[name]
+            rtier = entry.get("tier")
+            if rtier not in ("core", "specialized"):
+                errors.append(f"Invalid router tier for {name}: {rtier!r} (expected 'core' or 'specialized')")
+            if layout_tier != "flat" and rtier != layout_tier:
+                errors.append(f"Router tier mismatch for {name}: router={rtier} disk={layout_tier}")
+            if entry.get("path") != rel_path:
+                errors.append(f"Router path mismatch for {name}: router={entry.get('path')} disk={rel_path}")
+            parent = entry.get("parent")
+            if parent and parent not in disk_skills:
+                errors.append(f"Unknown parent '{parent}' for {name} in skill-router.json")
+            for role, target in entry.get("delegates", {}).items():
+                if target not in disk_skills:
+                    errors.append(f"Unknown delegate '{target}' ({role}) for {name} in skill-router.json")
+            if kit_root is not None:
+                for sc in entry.get("scripts", []):
+                    if not (kit_root / sc).exists():
+                        errors.append(f"Missing script '{sc}' referenced by {name} in skill-router.json")
+                for ls in entry.get("lessons", []):
+                    lp = kit_root / ls
+                    if not lp.is_file():
+                        errors.append(f"Missing Tier-3 lesson '{ls}' referenced by {name} in skill-router.json")
+                    elif len(lp.read_bytes()) > max_lesson_bytes:
+                        errors.append(f"Tier-3 lesson bloat at {lp}: {len(lp.read_bytes())} bytes exceeds {max_lesson_bytes}-byte budget")
+
+        if kit_root is not None:
+            lessons_index = router.get("lessonsIndex")
+            if lessons_index and not (kit_root / lessons_index).is_file():
+                errors.append(f"Missing lessonsIndex '{lessons_index}' in skill-router.json")
+            for st_key, st_cfg in router.get("architecturalStyles", {}).items():
+                sp = kit_root / st_cfg.get("path", "")
+                if not sp.is_file():
+                    errors.append(f"Missing architectural style '{st_key}' path '{st_cfg.get('path')}' in skill-router.json")
+                elif len(sp.read_bytes()) > max_lesson_bytes:
+                    errors.append(f"Architectural style bloat at {sp}: {len(sp.read_bytes())} bytes exceeds {max_lesson_bytes}-byte budget")
+
+        for stage_name, stage_cfg in router.get("stages", {}).items():
+            for grp in ("core", "specialized"):
+                for sname in stage_cfg.get(grp, []):
+                    if sname not in disk_skills:
+                        errors.append(f"Unknown skill '{sname}' in stage '{stage_name}' of skill-router.json")
+
+    # 5. Validate .agents/skills.json discovery entries point to real 1-level skill directories.
+    if kit_root is not None:
+        skills_json = kit_root / ".agents/skills.json"
+        if skills_json.is_file():
+            try:
+                cfg = json.loads(skills_json.read_text(encoding="utf-8"))
+                entry_dirs = [kit_root / e["path"] for e in cfg.get("entries", []) if "path" in e]
+                for d in entry_dirs:
+                    if not d.is_dir():
+                        errors.append(f".agents/skills.json entry directory does not exist: {d}")
+                discovered_by_cfg = set()
+                for d in entry_dirs:
+                    if d.is_dir():
+                        for p in d.iterdir():
+                            if p.is_dir() and (p / "SKILL.md").is_file():
+                                discovered_by_cfg.add(p.name)
+                if discovered_by_cfg != set(disk_skills.keys()):
+                    errors.append(
+                        f".agents/skills.json discovery mismatch: cfg={sorted(discovered_by_cfg)} disk={sorted(disk_skills.keys())}"
+                    )
+            except (ValueError, TypeError) as exc:
+                errors.append(f"Invalid JSON in {skills_json}: {exc}")
+
+    # 6. Check ALL local Markdown links across the entire portable kit.
+    md_files = list(pack.rglob("*.md"))
+    if kit_root is not None:
+        for extra in ("AGENTS.md", "README.md"):
+            p = kit_root / extra
+            if p.is_file():
+                md_files.append(p)
+        for sub in ("rules", "lessons", "docs", "scripts"):
+            sd = kit_root / sub
+            if sd.is_dir():
+                md_files.extend(sd.rglob("*.md"))
+    check_markdown_links(sorted(set(md_files)), errors)
+
+    return errors, len(disk_skills)
+
+
+def self_test():
+    with tempfile.TemporaryDirectory(prefix="u3d-skill-check-") as directory:
+        kit = Path(directory)
+        pack = kit / "skills"
+        core_skill = pack / "u3d-boss"
+        spec_skill = pack / "u3d-leaf"
+        core_skill.mkdir(parents=True)
+        spec_skill.mkdir(parents=True)
+        (kit / ".agents").mkdir(parents=True)
+        (kit / "rules").mkdir(parents=True)
+        (kit / "lessons/styles").mkdir(parents=True)
+        (kit / "plugin.json").write_text(json.dumps({"name": "u3d-fixture", "version": "3.0.0"}), encoding="utf-8")
+        (kit / "rules/AGENTS.md").write_text("# Rules\n", encoding="utf-8")
+        (kit / ".agents/skills.json").write_text(json.dumps({"entries": [{"path": "skills"}]}), encoding="utf-8")
+        (kit / "lessons/README.md").write_text("# Lessons\n", encoding="utf-8")
+        (kit / "lessons/mesh.md").write_text("# Mesh\n", encoding="utf-8")
+        (kit / "lessons/styles/east.md").write_text("# East\n", encoding="utf-8")
+        (core_skill / "SKILL.md").write_text(
+            '---\nname: u3d-boss\ndescription: "Core orchestrator fixture."\n---\n[leaf](../u3d-leaf/SKILL.md)\n',
+            encoding="utf-8",
+        )
+        (spec_skill / "SKILL.md").write_text(
+            '---\nname: u3d-leaf\ndescription: "Specialized leaf fixture."\n---\n[fixture](fixture.md)\n',
+            encoding="utf-8",
+        )
+        (spec_skill / "fixture.md").write_text("Fixture", encoding="utf-8")
+        router = {
+            "version": "3.0",
+            "maxCoreSkillBytes": 6000,
+            "maxSpecializedSkillBytes": 6000,
+            "maxLessonFileBytes": 12000,
+            "lessonsIndex": "lessons/README.md",
+            "architecturalStyles": {"east": {"path": "lessons/styles/east.md"}},
+            "stages": {"s1": {"core": ["u3d-boss"], "specialized": ["u3d-leaf"]}},
+            "skills": {
+                "u3d-boss": {"tier": "core", "path": "u3d-boss/SKILL.md", "delegates": {"step": "u3d-leaf"}},
+                "u3d-leaf": {"tier": "specialized", "parent": "u3d-boss", "path": "u3d-leaf/SKILL.md", "lessons": ["lessons/mesh.md"]},
+            },
+        }
+        (pack / "skill-router.json").write_text(json.dumps(router), encoding="utf-8")
+
+        errs, cnt = check_pack(pack, kit)
+        assert not errs and cnt == 2, f"Valid fixture rejected: {errs}"
+
+        # Detect leftover YAML
+        (core_skill / "legacy.yaml").write_text("x: 1\n", encoding="utf-8")
+        assert any("Unused YAML" in e for e in check_pack(pack, kit)[0]), "Unused YAML undetected"
+        (core_skill / "legacy.yaml").unlink()
+
+        # Detect unknown plugin.json key
+        (kit / "plugin.json").write_text(json.dumps({"name": "u3d-fixture", "bogus": 1}), encoding="utf-8")
+        assert any("Unknown top-level field" in e for e in check_pack(pack, kit)[0]), "Unknown plugin key undetected"
+        (kit / "plugin.json").write_text(json.dumps({"name": "u3d-fixture", "version": "3.0.0"}), encoding="utf-8")
+
+        # Detect broken link
+        (spec_skill / "fixture.md").unlink()
+        assert any("Broken link" in e for e in check_pack(pack, kit)[0]), "Broken link undetected"
+        (spec_skill / "fixture.md").write_text("Fixture", encoding="utf-8")
+
+        # Detect skill bloat
+        (spec_skill / "SKILL.md").write_text(
+            '---\nname: u3d-leaf\ndescription: "Too large."\n---\n' + ("x" * 6500),
+            encoding="utf-8",
+        )
+        assert any("Skill bloat" in e for e in check_pack(pack, kit)[0]), "Skill bloat undetected"
+
+    print("PASS validator self-test")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pack", type=Path, default=Path(__file__).resolve().parents[2] / "skills")
+    parser.add_argument("--self-test", action="store_true")
+    args = parser.parse_args()
+    if args.self_test:
+        self_test()
+    pack = args.pack.resolve()
+    kit = pack.parent if (pack.parent / ".agents/skills.json").is_file() or (pack.parent / "plugin.json").is_file() else None
+    errors, count = check_pack(pack, kit)
+    if errors:
+        for error in errors:
+            print(error)
+        raise SystemExit(1)
+    print(f"PASS {count} skills, plugin.json, rules/AGENTS.md, skill-router.json, .agents/skills.json, lessons/styles, zero YAML, and all Markdown links")
+
+
+if __name__ == "__main__":
+    main()

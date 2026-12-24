@@ -1,0 +1,65 @@
+# The 10 Spatial Architecture Laws & `spatial_layout_solver.py` Contract
+
+## 1. Archetype Spatial Templates (Quick Design Reference)
+
+Use these structural patterns when interpreting blurry references or formalizing `spatial-constraints.json`:
+
+| Environment Archetype | Primary Axis & Symmetry | Circulation & Thresholds | Typical Setbacks & Ratios |
+| --- | --- | --- | --- |
+| **Classical Sect / Temple Compound** (e.g., Thúy Yên Môn, Thiếu Lâm, Võ Đang) | Strong central ceremonial axis (`Gate -> Forecourt -> CrossPlaza -> Grand Hall`); bilateral `MIRROR_PAIR` for flanking Wing Halls, Pavilions, Lotus Ponds, Stone Avenues | Multi-tier stepped terraces; grand axial stone stairs aligned to center axis; flanking side stairs symmetric left/right | Grand Hall `H = 8–11 m`, Wings `5.5–7 m`, Pavilions `4.5–5.5 m`; Plaza walkways `>= 4.0 m`; Entry buffer `>= 3.0 m` |
+| **Walled Courtyard Village / Town** (e.g., Ba Lăng Huyện, Autumn Courtyard) | Dominant Manhattan `0°/90°` street & courtyard grid; local symmetry per compound (`GateHall + Twin Watchtowers + Courtyard Wings`), organic street rhythm outside | Main avenue `5–8 m` wide, side alleys `2.5–3.5 m`, perimeter wall openings strictly centered on outgoing dirt roads | Low garden walls `1.3–1.8 m` (never block isometric sightlines); compound walls `2.8–3.4 m`; residential setbacks `>= 1.8 m` |
+| **Canal Harbor / Waterfront Pier** | Quay walls strictly orthogonal (`0°/90°`) with closed 90° corners; timber/stone bridges spanning perpendicularly across slip mouths | Bank-to-bank bridge overlap `>= 0.8 m` each side; quay cap `2.0–2.8 m` above water; boats moored parallel to pier lip | Quay wall thickness `1.5–2.2 m`; pier apron clearance `>= 3.0 m` behind dock edge |
+| **Natural Mountain / Peach Grove / Waterfall** | **No bilateral symmetry** — S-curve winding dirt trails & streams; stepped cliff ridges contour naturally around terraced clearings | Stone stairs carve narrow `3.5–5.0 m` passes through rock ridges; arched footbridges cross stream narrows | Trees/rocks grouped in odd clusters (`3 / 5`, `Big–Medium–Small`); `>= 2.0 m` trail clearance; seam-blending shrubs/rocks at wall bases |
+
+## 2. Human-Scale Ergonomic Table (`1.70 m` Character Anchor)
+
+| Architectural Element | Minimum Walkable / Readable | Recommended Hero Scale |
+| --- | --- | --- |
+| Pedestrian doorway / gate opening | `2.0 m` wide × `2.6 m` high | `3.2–4.8 m` wide × `3.6–5.0 m` high |
+| Secondary alley / side stone branch | `1.8 m` wide | `3.0–4.5 m` wide |
+| Main plaza walkway / sect avenue | `4.0 m` wide | `6.0–10.0 m` wide |
+| Entry buffer in front of `-Z` facade | `2.0 m` clear depth | `3.0–5.0 m` clear depth |
+| Staircase rise/run slope | `rise / run <= 0.65` (`<= 33°`) | `0.35–0.50` (`19°–27°`, crisp treads) |
+| Foreground isometric wall height | `<= 1.8 m` (village) / `<= 2.6 m` (sect) | Never occlude doorway behind at `30°–36°` pitch |
+
+## 3. `spatial-constraints.json` Schema (`spatial_layout_solver.py`)
+
+```json
+{
+  "maxDriftMeters": 2.2,
+  "canonicalFrontAxis": "-Z",
+  "primaryAxes": [
+    { "id": "MainSectAxis", "axis": "x", "value": 8.7 },
+    { "id": "LowerEntryAxis", "axis": "x", "value": 12.6 }
+  ],
+  "constraints": [
+    { "type": "AXIS_ALIGN", "axis": "x", "value": 8.7, "targets": ["CrossPlaza", "CentralPool", "Causeway_NE", "Causeway_SW", "GrandHall_NE", "Stair_Cross_SW"] },
+    { "type": "MIRROR_PAIR", "axis": "x", "axisValue": 8.7, "leftId": "WingHall_NW", "rightId": "WingHall_SE", "syncSize": true, "syncCrossCoord": true },
+    { "type": "EQUAL_MARGIN_FLANK", "axis": "x", "centerId": "CrossPlaza", "leftId": "CrossBranch_W", "rightId": "CrossBranch_S", "gap": 3.5 },
+    { "type": "COLINEAR_EDGE", "anchorId": "CrossPlaza", "anchorEdge": "maxZ", "targetId": "Causeway_NE", "targetEdge": "minZ", "gap": 0.0 },
+    { "type": "FLUSH_STAIR", "stairId": "Stair_Cross_SW", "anchorId": "CrossPlaza", "anchorEdge": "minZ", "alignAxis": "x", "maxWidthFromId": "Causeway_SW" },
+    { "type": "WALL_OPENING_SYMMETRY", "axis": "z", "gateId": "SectGate_SW", "leftWallId": "SectWall_SW_L", "rightWallId": "SectWall_SW_R", "jambOverlap": 0.3 },
+    { "type": "WALL_CLOSE_CORNER", "wallA": "SectWall_SW_L", "endA": "a", "wallB": "SectWall_NW", "endB": "a" },
+    { "type": "BRIDGE_SPAN", "bridgeId": "CanalBridge", "wallA": "CanalWall_SlipN", "wallB": "CanalWall_SlipS", "overlap": 1.0 }
+  ],
+  "hierarchyTiers": [
+    { "label": "Hero", "ids": ["GrandHall_NE"] },
+    { "label": "Secondary", "ids": ["WingHall_NW", "WingHall_SE", "NorthHall_NW", "UpperHall_N"] },
+    { "label": "Tertiary", "ids": ["Pavilion_W", "Pavilion_S", "LowerHall_SW"] }
+  ],
+  "allowedWallGaps": [
+    { "wallA": "SectWall_SW_L", "wallB": "SectWall_SW_R", "reason": "SectGate_SW entrance opening" }
+  ]
+}
+```
+
+## 4. Automated Audit Checks (`--audit`)
+
+Every run of `spatial_layout_solver.py` checks and reports:
+1. **`DRIFT_EXCEEDED`:** Any solved object moved farther than `maxDriftMeters` from its measured reference anchor (protects against rule hallucination).
+2. **`OVERLAP_BUILDING`:** Two same-tier buildings overlap in XZ by `> 0.25 m`.
+3. **`OVERLAP_BUILDING_POND`:** Any building overlaps a pond footprint by `> 0.20 m`.
+4. **`ENTRY_BLOCKED`:** Any building's `2.2 m` front doorway clearance zone (along its canonical front axis) collides with a wall, pond, or another building.
+5. **`WALL_DANGLING_GAP`:** Two wall endpoints sit `0.15–2.2 m` apart without being listed in `allowedWallGaps` or bridged by a gate.
+6. **`HIERARCHY_VIOLATION`:** A lower-tier building exceeds a higher-tier hero building's height.
+7. **`ISOMETRIC_OCCLUSION` (Warning):** When `--calib` is supplied, flags any taller foreground building whose screen silhouette covers a rear building's entry doorway.

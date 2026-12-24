@@ -1,4 +1,0 @@
-interface:
-  display_name: "Unity Asset Generation"
-  short_description: "Generate clean mobile-ready 3D assets from visual refs"
-  default_prompt: "Use $u3d-asset-generation to isolate refs, generate part-by-part meshes, LODs, and PBR textures, and verify against ref."

@@ -1,130 +1,103 @@
-# Development, QA, and Release Workflow (Unity 6)
+# Development, Decomposition, QA, and Release Workflow (Unity 6)
 
-## 1. Environment bootstrap (new machine or new project)
+> Runbook vận hành chuẩn cho mọi dự án Unity 6 dùng bộ Portable Kit `<kit>/` (`unity-agent-workflow`). Mọi lệnh gọi script dùng đường dẫn `<kit>/scripts/...` và trỏ vào dự án Unity đích bằng `--project-path <project>`.
 
-1. Install **Unity CLI** (`unity --version`; check updates with `unity self-update --check --format json`) and **Unity 6** (URP 3D template; avoid `6000.5.0`–`6000.5.2`).
+## 1. Environment Bootstrap (New Machine or Target Project)
+
+1. Install **Unity CLI** (`unity --version`) and **Unity 6** (avoid `6000.5.0`–`6000.5.2`).
 2. Confirm sign-in, license, and Editor Terms with explicit user approval (`unity auth status --format json`, `unity license status --format json`).
-3. Install `com.unity.pipeline` into the project before opening the Editor:
+3. Install `com.unity.pipeline` into `<project>` before opening the Editor:
    ```bash
-   unity pipeline install --project-path <project>
-   unity open <project>
-   unity status --until-ready --project-path <project> --format json
+   unity pipeline install --project-path "<project>"
+   unity open "<project>"
+   unity status --until-ready --project-path "<project>" --format json
    ```
-4. Read `AGENTS.md`, `docs/WORKSPACE_WORKTREE.md`, `docs/PROJECT_STRUCTURE_RULES.md`, `projects/<name>/docs/PROJECT_CONTEXT.md`, `projects/<name>/docs/PROJECT_WORKTREE.md`, `docs/DECOMPOSITION_PLAYBOOK.md`, and `projects/<name>/artifacts/game-progress.md`. Check `git status` and create a feature branch before editing.
-5. Validate the local skill pack and QA scripts whenever `agent/skills/` or `agent/scripts/` changes:
+4. Read `<kit>/rules/AGENTS.md`, `<kit>/docs/PROJECT_STRUCTURE_RULES.md`, `<project>/docs/PROJECT_CONTEXT.md`, `<project>/docs/PROJECT_WORKTREE.md` (generate via `<kit>/scripts/python/export_context_worktree.py --project "<project>"`), and `<project>/artifacts/game-progress.md`. Check `git status` and create a feature branch before editing.
+5. Whenever modifying `<kit>/`, validate the portable pack:
    ```bash
-   python -B agent/scripts/python/validate_pack.py --self-test
-   python -B agent/scripts/python/export_context_worktree.py --self-test
-   python -B agent/scripts/python/rectify_ground_plane.py --self-test
-   python -B agent/scripts/python/overlay_compare.py --self-test
-   python -B agent/scripts/python/compare_captures.py --self-test
-   python -B agent/scripts/python/build_contact_sheet.py --self-test
+   python -B "<kit>/scripts/python/validate_pack.py" --self-test
    ```
 
-## 2. Fast local iteration loop (Decompose Before Editing)
+## 2. Decomposition & Interactive Step-by-Step Loop (`HC-0` → `HC-3`)
 
-Before touching code or scenes, identify which single slice you are delivering (see [DECOMPOSITION_PLAYBOOK.md](DECOMPOSITION_PLAYBOOK.md)) and separate Data Catalogs, Builders, Placement, and Probes. Always pass `--project-path <project>` and `--caller plugin --skill <skill-name>` on every `unity command` call.
+Never build an entire map, region, or multi-asset set in one uninterrupted prompt. Persist progress in `<project>/docs/studies/<map>-production-plan.md` ([production-plan.template.md](templates/production-plan.template.md)) and **STOP at all 4 Human Checkpoints**:
 
-### A. Procedural / bulk scene construction (NO domain reload)
-Put project-specific builders outside `Assets/` under `projects/<name>/AgentBuilders/` (templates live at `agent/scripts/unity/Templates/`). Iterate in ~1–2 seconds without recompiling the whole Unity project:
+| Stage | Smallest Verifiable Slice | Hard Exit Gate |
+| --- | --- | --- |
+| **Phase 0 (`HC-0`)** | Analyze refs, detect Type A/B & URP/BIRP, list unique asset kit & decision branches | Write `<map>-production-plan.md` + `STYLE_ANCHOR` → **⏸ STOP for user confirmation** |
+| **Stage 1 (`HC-1`)** | Ref Clarification (Template 1) → Math Calib (`rectify_ground_plane.py`) & pure-image mask (`rectified_to_terrain_mask.py`) → `Y=0` anchors → Spatial Solve (`spatial_layout_solver.py` Gate 2.5) → 4-Layer Terrain + Graybox | `0` Spatial Audit errors + Macro & Micro 2× `overlay_compare.py` locked → **⏸ STOP for layout approval** |
+| **Stage 2 (`HC-2`, max `1–2` assets/batch)** | **NO SILENT DOWNGRADE:** Full 8-step `u3d-asset-generation` (5-View `2A+2B` Turnaround → Crop Blueprint → `image_to_pbr.py --weathering` & 2.5D Contours → Part Mesh `50–85%` budget → Tier A–D LODs → Nested Prefab → `16:9` Study Scene + Plinth-Anchored 50/50 Overlay + 4-Junction Zoom Audit) OR Type B Copy-Before-Optimize (`u3d-asset-library-ops`) | `AuditMobileBudget` PASS + `ExportAiAssetReport` PASS + `0` junction/rim/proportion defects → **⏸ STOP per batch** |
+| **Stage 3 (`HC-3`)** | Mount ONLY approved Prefabs into Region Scene (`0` post-gate `(x, z)`/`yawDeg` drift), tune lighting/Volume/water/foliage | Macro + Micro + Ref-matched Closeups verified → **⏸ STOP before final QA** |
+| **Stage 4 (QA)** | `AuditMobileBudget` + Play Mode loop (`SampleSceneProbe` + `compare_captures.py`) + `ExportAiAssetReport` + `PROJECT_WORKTREE.md` refresh | `0` console errors, `allOriginalsIntact: true`, Editor clean |
+
+### Four-Layer Architectural Separation (Data ≠ Builder ≠ Region ≠ Probe)
+
+| Layer | Location | Owns Strictly | Must NEVER Contain |
+| --- | --- | --- | --- |
+| **1. Data Catalog** | `Assets/Data/` *(or `Assets/_AI_Generated/Data/` in Type B)* | Calibration, anchors, placement catalog, spatial constraints, 2.5D contours, presets | Mesh generation or rendering logic |
+| **2. Editor Builder** | `<project>/AgentBuilders/*.cs` *(outside `Assets/`)* | GUID-safe Mesh `.asset` baking (`existing.Clear() + UploadMeshData(false)`), PBR materials, Colliders, `LODGroup`, Nested Prefabs | World placement transforms, gameplay logic, Study slabs baked into Prefabs |
+| **3. Placement & Region** | `Assets/Scenes/Regions/*.unity` + `IRegionController` | World transforms, 4-layer Terrain, lighting/Volumes, NavMesh, Occlusion Culling | Runtime static geometry construction |
+| **4. Verification Probe** | `<kit>/scripts/unity/Checks/*.cs`, `Assets/Tests/{EditMode,PlayMode}/` | `AuditMobileBudget`, `ExportAiAssetReport`, `SampleSceneProbe`, NUnit invariants | Temporary debug logs left in runtime scripts |
+
+### A. Procedural / Bulk Construction (0 Domain Reload)
 ```bash
-unity command script run --project-path projects/<name> --caller plugin --skill u3d-reference-architecture -- \
+unity command script run --project-path "<project>" --caller plugin --skill u3d-mesh-architecture -- \
   --file AgentBuilders/BuildAsset.cs --dry-run
-unity command script run --project-path projects/<name> --caller plugin --skill u3d-reference-architecture -- \
-  --file AgentBuilders/BuildAsset.cs --entry BuildAsset.Build
+unity command script run --project-path "<project>" --caller plugin --skill u3d-mesh-architecture -- \
+  --file AgentBuilders/BuildAsset.cs --entry BuildAsset.Run
 ```
-Builders update Mesh `.asset` files in-place inside `Assets/_AI_Generated/` (preserving GUIDs), bind URP Lit / Shader Graph materials, write Prefabs into `Assets/_AI_Generated/Prefabs/`, then save the active scene (`unity command scene save --project-path projects/<name> --caller plugin --skill u3d-reference-architecture`).
 
-### B. Runtime C# / Shader changes (inside `Assets/`)
-1. Record the console cursor first:
-   ```bash
-   unity command console status --project-path <project> --caller plugin --skill u3d-scene-director --format json
-   ```
-2. Edit C# scripts or shaders, then recompile:
-   ```bash
-   unity command script recompile --project-path <project> --caller plugin --skill u3d-scene-director
-   unity command script recompile_status --project-path <project> --caller plugin --skill u3d-scene-director
-   ```
-3. For rapid live gameplay tweaking without leaving Play Mode, mark target methods `[MethodReload]` before entering Play Mode and patch with `unity command script.methodreload reload --project-path <project> --caller plugin --skill u3d-interaction --filename <file>`, or inspect/tune via `unity command script eval`.
-4. Never edit `Packages/manifest.json` or `ProjectSettings/ProjectSettings.asset` by hand.
+### B. Runtime C# / Shader Changes (Inside `Assets/`)
+1. Record console cursor first: `unity command console status --project-path "<project>" --caller plugin --skill u3d-scene-director --format json`
+2. Edit files, then run `script recompile` and poll `script recompile_status` until completed.
+3. For rapid Play Mode iteration, tag methods `[MethodReload]` before Play Mode and patch with `script.methodreload reload`.
+4. Never hand-edit `Packages/manifest.json` or `ProjectSettings/ProjectSettings.asset`.
 
-## 3. Multi-tier validation before handoff
+### C. One-Variable Isolation (Debugging Render & Performance)
+Change **only one variable** per capture on a fixed camera preset, `WorldClock`, Quality Tier, and resolution:
+1. Clear compile/console/shader errors first (`console status`).
+2. Isolate Render Passes/Volumes (`ScriptableRendererFeature` / post-processing toggle).
+3. Isolate fill-rate/overdraw (temporarily test 50% render scale — sharp GPU drop points to alpha overdraw).
+4. Isolate culling (capture away-facing angles to verify Frustum/Occlusion Culling & `LODGroup`).
+5. Isolate CPU allocations (`GC.Alloc ≈ 0 B/frame` in simulation loops).
 
-See [VERIFICATION_CONTRACTS.md](VERIFICATION_CONTRACTS.md) for the exact `RuntimeMetrics` JSON schema, `ScenarioRunner` mappings, and quantitative tolerances.
+## 3. Multi-Tier Validation Before Handoff
 
-### Tier 1 — Compile, console, and pure-logic / runtime tests (always run)
+See [VERIFICATION_CONTRACTS.md](VERIFICATION_CONTRACTS.md) for `RuntimeMetrics`, `ScenarioRunner`, and quantitative tolerances.
+
+### Tier 1 — Compile, Console, Budget Audit & Unit Tests (Always)
 ```bash
-unity command console get --project-path <project> --caller plugin --skill u3d-qa-release -- --since <cursor> --level error
-unity command test run --project-path <project> --caller plugin --skill u3d-qa-release --mode editor --filter Jx3d.EditMode
-unity command test run --project-path <project> --caller plugin --skill u3d-qa-release --mode playmode --async-tests true --filter Jx3d.PlayMode
-unity command test status --project-path <project> --caller plugin --skill u3d-qa-release --detail failures
+unity command console get --project-path "<project>" --caller plugin --skill u3d-qa-release -- --since <cursor> --level error
+unity command script run --project-path "<project>" --caller plugin --skill u3d-qa-release -- \
+  --file "<kit>/scripts/unity/Checks/AuditMobileBudget.cs" --entry AuditMobileBudget.RunJson
+unity command script run --project-path "<project>" --caller plugin --skill u3d-asset-library-ops -- \
+  --file "<kit>/scripts/unity/Checks/ExportAiAssetReport.cs" --entry ExportAiAssetReport.RunJson
+unity command test run --project-path "<project>" --caller plugin --skill u3d-qa-release --mode editor
+unity command test run --project-path "<project>" --caller plugin --skill u3d-qa-release --mode playmode --async-tests true
 ```
-Confirm zero console errors (`groundTruth.consoleErrors == 0`, `compilationFailed == false`) and all relevant tests green (EditMode covers pure-C# `CoordBridge` and deterministic 300s × 3-seed simulation replay; PlayMode covers physics/IK/camera invariants).
 
-### Tier 2 — Play-mode verification & visual evidence (for scene, shader, camera, UI, or animation changes)
-1. Check `unity command editor status --project-path <project> --caller plugin --skill u3d-qa-release --format json`. If the user is already in Play Mode, do not hijack their session.
-2. Enable background ticking so an unfocused Editor does not stall at frame 1:
+### Tier 2 — Play-Mode Verification & Visual Evidence
+1. Check `unity command editor status --project-path "<project>" --format json` (never hijack an active Play session).
+2. Enable background ticking: `editor set_auto_tick` and `editor.playmode set_run_in_background`.
+3. Enter Play Mode (`editor.playmode start`), wait until ready (`unity status --until-ready`), and prove frames advance (`job wait` on `UnityEngine.Time.frameCount`).
+4. Capture into gitignored `artifacts/qa-runs/<run>/` (`--source camera` when desktop may be locked; `--source screen` for Overlay UI), run `<kit>/scripts/unity/Checks/SampleSceneProbe.cs` (`SampleSceneProbe.SnapshotJson`), and check `console get -- --since <cursor> --level error`.
+5. Stop Play Mode and revert both `set_run_in_background --enabled false` and `set_auto_tick --enabled false`.
+6. Verify reversible & stateful delta assertions + contact sheets:
    ```bash
-   unity command editor set_auto_tick --project-path <project> --caller plugin --skill u3d-qa-release
-   unity command editor.playmode set_run_in_background --project-path <project> --caller plugin --skill u3d-qa-release
+   python -B "<kit>/scripts/python/compare_captures.py" "<project>/artifacts/qa-runs/<run>/hero.png" "<project>/artifacts/qa-baseline/hero.png" \
+     --max-mean-delta 2.0 --diff-out "<project>/artifacts/qa-runs/<run>/hero-diff.png"
+   python -B "<kit>/scripts/python/build_contact_sheet.py" "<project>/artifacts/qa-runs/<run>/front.png" "<project>/artifacts/qa-runs/<run>/side.png" \
+     --out "<project>/artifacts/qa-runs/<run>/sheet.png" --cols 2 --tile 640x360
    ```
-3. Enter Play Mode and wait until Pipeline reconnects:
-   ```bash
-   unity command editor.playmode start --project-path <project> --caller plugin --skill u3d-qa-release
-   unity status --until-ready --project-path <project> --format json
-   ```
-4. Prove frames are genuinely advancing before capturing:
-   ```bash
-   unity command job wait --project-path <project> --caller plugin --skill u3d-qa-release -- \
-     --condition '{"member":"UnityEngine.Time.frameCount","op":"changed"}' --timeout 10
-   ```
-5. Capture into a fresh gitignored run directory (`--source camera` when Windows desktop may be locked; `--source screen` when capturing Overlay UI on an unlocked desktop):
-   ```bash
-   unity command capture game_view --project-path <project> --caller plugin --skill u3d-qa-release -- \
-     --source screen --output-path artifacts/qa-runs/<run>/hero.png
-   ```
-6. Read runtime metrics and grounding audits via shared out-of-Assets probes (`agent/scripts/unity/Checks/` — never copy into sub-projects!), and verify zero new runtime errors:
-   ```bash
-   unity command script run --project-path projects/<name> --caller plugin --skill u3d-qa-release -- \
-     --file "..\..\agent\scripts\unity\Checks\SampleSceneProbe.cs" --entry SampleSceneProbe.SnapshotJson
-   unity command console get --project-path projects/<name> --caller plugin --skill u3d-qa-release -- --since <cursor> --level error
-   ```
-7. Exit Play Mode and revert temporary flags:
-   ```bash
-   unity command editor.playmode stop --project-path <project> --caller plugin --skill u3d-qa-release
-   unity command editor.playmode set_run_in_background --project-path <project> --caller plugin --skill u3d-qa-release -- --enabled false
-   unity command editor set_auto_tick --project-path <project> --caller plugin --skill u3d-qa-release -- --enabled false
-   ```
-8. Run stateful visual assertions, assemble contact sheets (for multi-angle studies or NPC collections), and inspect visually using shared `agent/scripts/python/`:
-   ```bash
-   # Reversible / baseline check
-   python -B agent/scripts/python/compare_captures.py projects/<name>/artifacts/qa-runs/<run>/hero.png projects/<name>/artifacts/qa-baseline/hero.png \
-     --max-mean-delta 2.0 --diff-out projects/<name>/artifacts/qa-runs/<run>/hero-diff.png
 
-   # Stateful toggle check (example: prove Rain meaningfully changed the frame)
-   python -B agent/scripts/python/compare_captures.py projects/<name>/artifacts/qa-runs/<run>/rain.png projects/<name>/artifacts/qa-runs/<run>/hero.png \
-     --min-changed 40.0
+### Tier 3 — Platform Build & Web Optimization (Milestones / Releases)
+- Build target player and audit **Build Report**.
+- For WebGL/WebGPU: apply `optimize-web` (Brotli/Gzip matching `Content-Encoding`, Managed Stripping High, KTX2/Basis Universal, Addressables), serve over HTTP/HTTPS, verify in Chrome + Safari.
+- For playable games: complete the `craft-game-floors` 6-axis Visual Scorecard (all axes `>= 3/5`).
 
-   # Multi-angle or multi-NPC contact sheet
-   python -B agent/scripts/python/build_contact_sheet.py projects/<name>/artifacts/qa-runs/<run>/front.png projects/<name>/artifacts/qa-runs/<run>/quarter.png \
-     projects/<name>/artifacts/qa-runs/<run>/side.png projects/<name>/artifacts/qa-runs/<run>/rear.png \
-     --out projects/<name>/artifacts/qa-runs/<run>/sheet.png --cols 2 --tile 480x360
-   ```
-9. Inspect the rendered PNG, contact sheet, and [templates/compare.html](templates/compare.html) visually against the 6-axis comparison criteria (massing, roofs, facade rhythm, materials, grounding, function).
+## 4. Handoff & Git Discipline
 
-### Tier 3 — Player build & Web optimization (for milestones and releases)
-- Run the target platform build and inspect **Build Report** for top asset and code contributors.
-- **For WebGL / WebGPU releases:** apply `optimize-web` settings (Brotli/Gzip matching host `Content-Encoding`, Strip Engine Code, Managed Stripping High, Wasm memory tuning, KTX2/Basis Universal textures, Addressables remote groups). Serve over local HTTP/HTTPS (never `file://`), verify Network headers and console in both **Chrome and Safari**.
-- **For Playable Game milestones:** complete the `craft-game-floors` 6-axis Visual Scorecard (all axes >= 3/5) and verify the built player artifact exists.
-
-## 4. Context/Worktree Export, Handoff, and Git discipline
-
-1. Audit for unused assets and update `projects/<name>/docs/PROJECT_CONTEXT.md` if any contract, active scene, builder, layer, quality tier, or hosting setup changed.
-2. **Mandatory Context & Worktree Export:** Re-run the deterministic exporter after structural/scene/skill changes and before closing any substantial session so the next AI session inherits exact paths and Git worktree state:
-   ```bash
-   python -B agent/scripts/python/export_context_worktree.py --all-projects
-   ```
-   This refreshes `docs/WORKSPACE_WORKTREE.md` (root hub + Git worktrees + skills + scripts + projects index) and `projects/<name>/docs/PROJECT_WORKTREE.md` (Unity version, packages, scenes, catalogs, clean `Assets/` + `Assets/_AI_Generated/` tree).
-3. Update `projects/<name>/artifacts/game-progress.md` with scope, decisions, changed files, test/capture evidence paths, side effects, and next steps.
-4. Verify `git status`: every new/moved asset has its matching `.meta` file; `Library/`, `Temp/`, `obj/`, `Build/`, and `artifacts/qa-runs/` are excluded.
-5. Keep build verification, Git push, and live deployment as separate explicit statements. Never push or publish without user authorization.
+1. Refresh `<project>/docs/PROJECT_WORKTREE.md` via `python -B "<kit>/scripts/python/export_context_worktree.py" --project "<project>"`.
+2. Update `<project>/docs/PROJECT_CONTEXT.md` (if contracts changed) and `<project>/artifacts/game-progress.md`.
+3. Verify `git status`: every added/moved Unity asset includes its `.meta`; `Library/`, `Temp/`, `obj/`, `Build/`, and `artifacts/qa-runs/` are excluded.
+4. Keep build verification, Git push, and live deployment as separate explicit statements; ask user approval before pushing or publishing.

@@ -63,7 +63,7 @@ $$\text{Tris}_{\text{LOD0}} = \text{Clamp}\!\left(\text{Base}_{\text{tier}} + K_
 >   - **Đơn giản (`< 150 tris`):** `LOD0` → Culled (`1 tầng`, không cần vẽ thêm LOD1).
 >   - **Trung bình (`150 – 1,200 tris`):** `LOD0` → `LOD1` (~45%) → Culled (`2 tầng`).
 >   - **Phức tạp / Hero / Cây tán dày (`> 1,200 tris`):** Đủ `3 tầng` `LOD0` → `LOD1` (~45%) → `LOD2` (~18–25% hoặc cross-card tắt đổ bóng) → Culled.
-> - Tham khảo quy trình khép kín tạo asset & bộ prompt đồng bộ style tại [AI_REF_PROMPT_TEMPLATES.md](AI_REF_PROMPT_TEMPLATES.md) và skill chuyên trách [u3d-asset-generation](../.skill/u3d-asset-generation/SKILL.md).
+> - Tham khảo quy trình khép kín tạo asset & bộ prompt đồng bộ style tại [AI_REF_PROMPT_TEMPLATES.md](AI_REF_PROMPT_TEMPLATES.md) và skill chuyên trách [u3d-asset-generation](../skills/u3d-asset-generation/SKILL.md).
 
 ---
 
@@ -105,26 +105,24 @@ Mọi công đoạn từ phân tích ảnh Ref, sinh Asset, sculpt Terrain đế
   - Normal (`_N`): **Texture Type = Normal map** (Linear), Mipmaps ON, **ASTC 5×5** (hoặc `4×4` cho Hero).
   - URP MaskMap (`_M` — `R=Metallic, G=AO, B=0, A=Smoothness`): **sRGB OFF (Linear)**, **ASTC 6×6**, `Read/Write = OFF`.
 
-### 4.3. Quy ước Đặt tên & Cấu trúc Prefab
+### 4.3. Quy ước Đặt tên & Cấu trúc Prefab (`Assets/_AI_Generated/` + `Assets/`)
 ```text
-Assets/_Project/
-├── Data/                          # Catalogs: ScaleSheet, AssetManifest, PlacementCatalog, WeatherPresets
-├── Textures/
-│   ├── TrimSheets/                # T_Trim_VillageArch_D/N/M
-│   ├── Terrain/                   # T_Terrain_Grass/Dirt/Gravel/Mud_D/N/M
-│   └── Atlases/                   # T_Atlas_Props_*, T_Atlas_Botany_*
-├── Materials/                     # Dùng chung toàn vùng (MAT_Arch_Trim, MAT_Foliage_Atlas, ...)
-├── Meshes/
-│   └── <AssetGroup>/              # MSH_<Part>_LOD0.asset, MSH_<Part>_LOD1.asset (GUID-stable)
-├── Prefabs/
-│   ├── Modules/                   # Part rời: PF_Mod_Wall_3m, PF_Mod_RoofBay_3m, PF_Mod_Column
-│   ├── Buildings/                 # Lắp ghép từ Modules: PF_Bld_MainHall, PF_Bld_MarketL
-│   ├── Props/                     # PF_Prop_CeramicJar, PF_Prop_WoodTable
-│   └── Foliage/                   # PF_Tree_AutumnOak, PF_Rock_BoulderA
-├── Terrain/                       # TerrainData (.asset) + 4 TerrainLayers (.terrainlayer)
-└── Scenes/
-    ├── Studies/                   # Study_<Asset>.unity (duyệt riêng từng Part/Assembly)
-    └── Regions/                   # Region_<Area>.unity (Additive Scene chứa Terrain + Placement)
+Assets/
+├── Data/{Layout,Contours}/        # Catalogs: ScaleSheet, AssetManifest, PlacementCatalog, 2.5D Contours
+├── Scenes/{Studies,Regions}/      # Study_<Asset>.unity & Region_<Area>.unity
+└── _AI_Generated/                 # ★ Khu cô lập tài sản AI (xem PROJECT_STRUCTURE_RULES.md cho cả Type A & Type B)
+    ├── Textures/
+    │   ├── TrimSheets/            # T_Trim_<Asset>_D/N/M
+    │   ├── Terrain/               # T_Terrain_Grass/Dirt/Gravel/Mud_D/N/M
+    │   └── Atlases/               # T_Atlas_Props_*, T_Atlas_Botany_*
+    ├── Materials/                 # Dùng chung toàn vùng (MAT_Arch_Trim, MAT_Foliage_Atlas, ...)
+    ├── Meshes/<AssetGroup>/       # MSH_<Part>_LOD0.asset, MSH_<Part>_LOD1.asset (GUID-stable)
+    ├── Prefabs/
+    │   ├── Modules/               # Part rời: PF_Mod_Wall_3m, PF_Mod_RoofBay_3m, PF_Mod_Column
+    │   ├── Buildings/             # Lắp ghép từ Modules: PF_Bld_MainHall, PF_Bld_MarketL
+    │   ├── Props/                 # PF_Prop_CeramicJar, PF_Prop_WoodTable
+    │   └── Foliage/               # PF_Tree_AutumnOak, PF_Rock_BoulderA
+    └── Terrain/                   # TerrainData (.asset) + <= 4 TerrainLayers (.terrainlayer)
 ```
 
 ### 4.4. Collider & Physics chuẩn Mobile

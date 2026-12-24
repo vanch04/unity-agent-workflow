@@ -48,32 +48,58 @@ Negative constraints: No layout changes, no extra objects, no modern electrical 
 
 ## 2. Template 2 — Tách Asset Độc Lập Đa Góc Nhìn & Khóa Tỷ Lệ (Standalone Asset Multi-View Turnaround)
 
-**Dùng khi:** Tách một công trình, tượng đài, đạo cụ lớn hoặc cây cối từ cảnh tổng ra thành bảng thiết kế kỹ thuật (tương tự `paifang-turnaround.jpg`) để khóa tỷ lệ và chi tiết trước khi dựng 3D.
+**Quy tắc Phủ kín Điểm mù (3-View vs. 5-View Full Coverage — BẮT BUỘC):**
+- **Asset đơn giản / 2 mặt trước–sau đối xứng nông** (vd: Cổng đá Paifang, đèn lồng, bàn ghế, chum vại): Dùng **1 tờ 3 góc nhìn (Template 2A rút gọn: `Front + 1.70 m` | `Side` | `3/4 Iso`)**.
+- **Công trình phức hợp / nhiều khối mái giao nhau / có giếng trời hoặc mặt sau khác mặt trước** (vd: Chính Điện đa mái cánh + Bảo Hạ + Hậu Điện, Nhà chữ L): **TUYỆT ĐỐI KHÔNG chỉ sinh 3 góc thiên về mặt trước** (vì thiếu góc nhìn sau & mặt bằng mái từ trên xuống sẽ buộc AI đoán mò vùng khuất, dẫn đến thiếu dãy mái sau, hở gác mái và giao mái sai!). Bắt buộc dùng **bộ 2 tờ đồng bộ (Template 2A + Template 2B)** phủ kín `360° + 90° Top-Down Roof Plan`:
+  - **Template 2A (Elevations Sheet):** `Front Orthographic (+1.70 m)` | `Rear Orthographic` | `Side Orthographic` (cùng 1 đường đáy `Y=0` và chiều cao tuyệt đối!).
+  - **Template 2B (Roof Plan & Iso Sheet — neo trực tiếp vào Template 2A):** **`90° Top-Down Orthographic Roof Plan`** (nhìn thẳng góc từ đỉnh xuống thấy rõ 100% số dãy mái, trục nóc, khe giao chữ T/chữ L, mái Bảo Hạ, giếng trời!) | `Front 3/4 Iso` | `Rear 3/4 Iso`.
 
+### 2A. Master Elevation Turnaround Sheet (Front + Side + Rear/3-4)
 ```text
 [STYLE_ANCHOR]
 
-Task: Clean 3D game-asset architectural turnaround reference sheet for a single isolated asset: <ASSET_NAME> extracted from the supplied scene reference.
+Task: Clean 3D game-asset architectural orthographic elevation turnaround sheet for a single isolated asset: <ASSET_NAME> extracted from the supplied scene reference.
 
-Layout (3-panel or 4-panel clean sheet on solid flat neutral mid-grey #808080 background):
-- Left panel: Orthographic Front Elevation (straight-on, zero perspective distortion).
-- Middle panel: Orthographic Side Profile (90-degree side view, exact same vertical scale and ground baseline as Front Elevation).
-- Right panel: Clean 3/4 Isometric Perspective View showing full depth, roof intersection, and structural overhangs.
-- (Optional 4th panel if rear differs from front): Orthographic Rear Elevation aligned to the same horizontal ground line.
+Layout (3-panel clean sheet on solid flat neutral mid-grey #808080 background, ALL panels locked to the EXACT same horizontal ground baseline Y=0 and identical vertical scale):
+- Left panel: Orthographic Front Elevation (100% straight-on perpendicular, zero perspective distortion).
+- Middle panel: Orthographic Side Profile (90-degree straight-on side view showing exact depth, roof overlaps, and front-to-back bays).
+- Right panel:
+  * For simple symmetric assets: Clean 3/4 Isometric View showing full depth and overhangs.
+  * For complex multi-roof / asymmetric-rear buildings: Orthographic Rear Elevation (100% straight-on back view, exact same height & Y=0 baseline as Front, clearly resolving the rear roof ranges, rear eaves, and rear wall bays!).
 
 Scale & Proportion Lock:
 - Real-world footprint and height: Width <W> m × Depth <D> m × Height <H> m.
-- Include a subtle, clean 1.70 m neutral grey human silhouette scale reference standing cleanly beside the Front Elevation (aligned to the exact ground baseline Y=0) — or keep strict proportional alignment across all views.
+- Include a subtle, clean 1.70 m neutral grey human silhouette scale reference standing cleanly beside the Front Elevation (aligned to the exact ground baseline Y=0).
 - Ground baseline must be completely flat with zero ground island, zero grass clumps, and zero cast shadow underneath.
 
 Required architectural / form details to show clearly:
 - <Liệt kê 4–6 đặc điểm silhouette & cấu trúc quan sát được từ ref, vd:>
-  1. <Stepped stone landing deck (0.54 m high, 4 steps) with sloped kerbs>
-  2. <Four limestone piers with carved drum-scroll buttresses at base and lotus finials at top>
-  3. <Three-bay double-tier carved lintel plaques and projecting bracket frieze>
-  4. <Three concave curved stone roofs with raised tile ribs, upturned corners, and central ridge crest>
+  1. <Stepped stone plinth (H m, N steps) with sloped kerbs>
+  2. <Exact bay count front/side/rear, column rhythm, doorway recess>
+  3. <Lower eave valance / dougong bracket tier & curved corner eaves>
+  4. <Exact upper roof count, ridge orientations, porch roof type, rear roof ranges & ridge ornaments>
 
 Negative constraints: No cast shadows on background or floor, no background scenery, no sky, no grass/terrain patch, no dramatic sunlight, no perspective distortion on orthographic panels, no floating disconnected pieces, no unreadable fake calligraphy text, no watermarks.
+```
+
+### 2B. Top-Down 90° Roof Plan & 360° Iso Sheet (Bắt buộc cho Công trình Đa mái / Phức hợp!)
+```text
+[STYLE_ANCHOR]
+
+Input condition: Use the attached approved Elevation Turnaround Sheet (Template 2A) AND the original scene reference crop as the STRICT structural ground truth.
+
+Task: Clean 3-panel Roof Topology Plan & 360-degree Isometric Reference Sheet for "<ASSET_NAME>" on a solid uniform flat neutral mid-grey #808080 background, eliminating ALL hidden roof and rear-side blind spots before 3D mesh modeling.
+
+Layout (3 clean isolated panels on #808080, zero overlap):
+- Left panel: PURE 90-DEGREE TOP-DOWN ORTHOGRAPHIC ROOF PLAN looking straight down vertically at the roof complex (ZERO tilt, ZERO visible walls). Clearly resolve every single roof range, ridge axis direction, T/L valley intersection seam, front Bao Sha porch roof footprint, twin side wings, rear hall roof range, inner courtyard/lightwell opening (if present), and exact positions of all ridge finials!
+- Middle panel: Clean Front-Right 3/4 Isometric View matching the scene reference angle.
+- Right panel: Clean Rear-Left 3/4 Isometric View clearly revealing the entire back facade, rear roof ranges, rear eaves, and rear gable junctions (ZERO blind spots!).
+
+Strict Lock Rules:
+- 100% consistent with Template 2A elevations (exact same plinth footprint <W> m × <D> m, bay count, roof count, ridge heights, and ornament count).
+- Show clean, structurally valid architectural roof valleys where roofs meet — never invent floating fragments or contradictory roof slopes.
+
+Negative constraints: No ground plaza tiles, no trees/foliage, no cast shadows on #808080 background, no text labels/arrows/dimensions, no perspective tilt on the 90-degree Top-Down Roof Plan, no watermarks.
 ```
 
 ---
@@ -81,7 +107,7 @@ Negative constraints: No cast shadows on background or floor, no background scen
 ## 3. Template 3 — Tách Đệ Quy Bộ Phận Lớn / Nhiều Chi Tiết (Crop-Conditioned Sub-Part Lock)
 
 **Quy tắc CHỐNG LỆCH REF (Bắt buộc):**
-- **Tuyệt đối không gen Sub-Part bằng text thuần!** Trước khi gọi công cụ tạo ảnh, **luôn dùng `python -B scripts/crop_ref.py <master-turnaround> --box x0,y0,x1,y1 --out crop-<part>.png`** cắt trực tiếp vùng bộ phận từ tờ **Master Turnaround duy nhất đã duyệt**, rồi đính kèm chính ảnh crop đó làm đầu vào image-to-image/clarify.
+- **Tuyệt đối không gen Sub-Part bằng text thuần!** Trước khi gọi công cụ tạo ảnh, **luôn dùng `python -B <kit>/scripts/python/crop_ref.py <master-turnaround> --box x0,y0,x1,y1 --out crop-<part>.png`** cắt trực tiếp vùng bộ phận từ tờ **Master Turnaround duy nhất đã duyệt**, rồi đính kèm chính ảnh crop đó làm đầu vào image-to-image/clarify.
 - **Không trộn 2 ảnh ref mâu thuẫn** (ví dụ không pha thêm búp sen trên đầu cột từ ảnh khác nếu Master Turnaround không có!).
 - Sau khi gen, **ghép `crop-<part>.png` cạnh tờ Sub-Part mới** kiểm tra mắt thường trước khi code 3D — sai 1 chi tiết so với Turnaround cha thì **loại ngay và gen lại**.
 
@@ -133,8 +159,8 @@ Strict PBR Albedo rules (Delighted & Seamless):
 Negative constraints: No 3D perspective angle, no harsh shadow streaks, no glowing highlights, no borders/frames, no watermarks or text.
 ```
 
-### 4B. Architectural Trim & Carved Relief Sheet (đưa thẳng vào `scripts/image_to_pbr.py`!)
-**Cấm dùng `Mathf.Sin/Cos` để vẽ hoa văn chạm khắc!** Thay vào đó, gen 1 tấm **Orthographic Carved Trim Sheet `1:1`** phẳng (từ ảnh Ref đã duyệt), rồi chạy `python -B scripts/image_to_pbr.py <trim.png> --out-dir <Assets/.../Textures> --stem T_<Asset>_Trim --size 1024 --wrap-x` để sinh tức thì bộ **Delighted Albedo (`_D`) + Multi-Scale Normal (`_N`) + URP Cavity MaskMap (`_M`)** rồi map UV theo đúng từng băng ngang:
+### 4B. Architectural Trim & Carved Relief Sheet (đưa thẳng vào `<kit>/scripts/python/image_to_pbr.py`!)
+**Cấm dùng `Mathf.Sin/Cos` để vẽ hoa văn chạm khắc!** Thay vào đó, gen 1 tấm **Orthographic Carved Trim Sheet `1:1`** phẳng (từ ảnh Ref đã duyệt), rồi chạy `python -B <kit>/scripts/python/image_to_pbr.py <trim.png> --out-dir <Assets/.../Textures> --stem T_<Asset>_Trim --size 1024 --wrap-x --weathering 0.50 --weather-style <roof|stone|wood|gold>` để sinh tức thì bộ **Weathered Delighted Albedo (`_D`) + Multi-Scale Normal (`_N`) + URP Cavity MaskMap (`_M`)** rồi map UV theo đúng từng băng ngang:
 
 ```text
 [STYLE_ANCHOR]
@@ -150,7 +176,7 @@ Exact horizontal bands (100% perpendicular flat straight-on view, seamless left-
 Strict rules: Perfectly straight horizontal parallel band dividers, 100% flat perpendicular orthographic camera, shadowless overcast diffuse illumination, crisp dark carved groove contrast (ready for height-to-normal extraction), zero perspective, zero vignette, zero text/watermarks.
 ```
 
-### 4C. 2.5D Ornament Silhouette Cutout Sheet (cho `scripts/image_to_pbr.py --contour-out`)
+### 4C. 2.5D Ornament Silhouette Cutout Sheet (cho `<kit>/scripts/python/image_to_pbr.py --contour-out`)
 **Dùng khi:** Cần dựng chi tiết điêu khắc có đường viền phức tạp (đầu rồng `Chiwen`, búp sen/hạt châu lửa giữa nóc, con sơn `Que Ti`, bệ trống đá `Bao Gu Shi`) bằng script Unity mà vẫn giữ **100% dáng nghệ thuật & hoa văn thật** của ảnh Ref:
 
 ```text
@@ -170,7 +196,7 @@ Strict rules: 100% straight-on flat orthographic front view, solid uniform #8080
 
 ## 5. Template 5 (Tùy chọn) — Outpainting Vùng Khuất Ngoài Khung Ảnh 90° Top-Down
 
-**Lưu ý quan trọng (v2):** **KHÔNG** dùng AI gen ảnh Top-Down để đo tọa độ/góc xoay của vùng lõi đã nhìn thấy trong ảnh Ref gốc (hãy luôn dùng `scripts/rectify_ground_plane.py` chiếu ngược thuần toán học — `0%` ảo giác!). Chỉ dùng Template 5 như bước **tùy chọn** khi cần mở rộng ý tưởng **vùng đen ngoài khung hình (blind-spot outpainting / world expansion)** — đính kèm chính ảnh `rectified-ground.png` làm lõi cố định và yêu cầu giữ nguyên phần lõi đã có.
+**Lưu ý quan trọng (v2):** **KHÔNG** dùng AI gen ảnh Top-Down để đo tọa độ/góc xoay của vùng lõi đã nhìn thấy trong ảnh Ref gốc (hãy luôn dùng `<kit>/scripts/python/rectify_ground_plane.py` chiếu ngược thuần toán học — `0%` ảo giác!). Chỉ dùng Template 5 như bước **tùy chọn** khi cần mở rộng ý tưởng **vùng đen ngoài khung hình (blind-spot outpainting / world expansion)** — đính kèm chính ảnh `rectified-ground.png` làm lõi cố định và yêu cầu giữ nguyên phần lõi đã có.
 
 ```text
 [STYLE_ANCHOR]
@@ -195,7 +221,7 @@ Lighting & clarity rules:
 - Flat overcast noon shadowless lighting — ZERO long directional shadows hiding road boundaries, plaza edges, or building setbacks!
 - Clear color separation between: (1) Flagstone Plaza, (2) Packed Dirt Roads & Gravel Shoulders, (3) Autumn Grass/Moss Meadow, (4) Damp Soil/Garden Beds, and (5) Distinct roof materials.
 
-Negative constraints: NO 3/4 tilt, NO isometric projection, NO visible vertical wall facades, NO long cast shadows, NO invented extra buildings, NO modern roads/cars, NO text labels or compass graphics drawn inside the artwork (metric grid will be overlaid mathematically by scripts/grid_topdown_plan.py).
+Negative constraints: NO 3/4 tilt, NO isometric projection, NO visible vertical wall facades, NO long cast shadows, NO invented extra buildings, NO modern roads/cars, NO text labels or compass graphics drawn inside the artwork (metric grid will be overlaid mathematically by `<kit>/scripts/python/grid_topdown_plan.py`).
 ```
 
 ---
@@ -209,4 +235,4 @@ Trước khi chấp nhận bất kỳ ảnh ref nào mới gen để chuyển sa
 | **Đồng bộ `STYLE_ANCHOR`** | Cùng bảng màu, độ cũ mòn, ngôn ngữ kiến trúc với ảnh Ref gốc & các sheet trước đó | Bị trôi sang hoạt hình, quá bóng hiện đại hoặc sai niên đại kiến trúc |
 | **Trung tính ánh sáng (Delighted)** | Ánh sáng tán xạ phẳng, nhìn rõ màu thật cả mặt khuất | Dính nắng gắt, bóng đổ đen che mất chi tiết mặt đứng hoặc nền có bóng đổ |
 | **Chuẩn hình chiếu & Tỷ lệ** | Front & Side thẳng trục orthographic, cùng cốt đáy `Y=0`, khớp thước `1.70 m` | Méo phối cảnh mạnh ở mặt đứng, hoặc kích thước giữa các góc nhìn không khớp nhau |
-| **Đủ độ rõ chi tiết** | Nhìn rõ hình khối lớn, khớp nối cột-dầm-mái và chất liệu bề mặt | Chi tiết bị nhòe/lẫn vào nhau *(với asset lớn → kích hoạt Template 3 tách bộ phận con!)* |
+| **Đủ độ rõ & Phủ kín điểm mù** | Nhìn rõ hình khối lớn, khớp nối cột-dầm-mái, và với nhà đa mái phải có đủ **Rear Ortho + 90° Top-Down Roof Plan** (Template 2A+2B) nhìn rõ 100% dãy mái sau, khe giao mái & giếng trời | Chi tiết bị nhòe/lẫn vào nhau *(dùng Template 3)*, hoặc nhà phức hợp chỉ có 3 góc mặt trước khiến mặt sau & giao mái bị che khuất *(bắt buộc bổ sung Template 2B trước khi dựng 3D!)* |

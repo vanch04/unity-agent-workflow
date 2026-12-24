@@ -1,0 +1,12 @@
+{
+  "name": "unity-agent-workflow",
+  "displayName": "Unity 6 Agent Workflow Kit",
+  "version": "3.0.0",
+  "description": "Portable 3-tier Unity 6 (URP & BIRP) level-design, scratch asset generation, non-destructive library optimization, and Play Mode QA workflow kit.",
+  "repository": "https://github.com/vanch04/unity-agent-workflow",
+  "suggestedPrompts": [
+    "Analyze this reference image and build a Phase 0 production plan (HC-0) for my Unity 6 project",
+    "Generate a Mobile-ready Hero 3D building asset from this reference using the full 8-step asset pipeline",
+    "Audit my active Unity scene for Mobile budgets, GPU instancing, colliders, and export the AI Asset Report"
+  ]
+}

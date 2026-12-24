@@ -1,44 +1,113 @@
-# Unity 6 Workflow Kit (`unity-agent-workflow`)
+# Unity 6 Agent Workflow Kit (`unity-agent-workflow`)
 
-Kho tổng hợp toàn bộ **quy trình, tài liệu, bộ skill và bộ script dùng chung** để phát triển cảnh/game 3D trên **Unity 6 (URP Render Graph + `unity-cli` + `com.unity.pipeline`)** hướng tới hiệu năng Mobile Android tầm trung — tách biệt hoàn toàn với các dự án Unity ứng dụng trong `projects/`.
+Bộ **Portable Skill Pack & Antigravity Plugin** khép kín cho quy trình thiết kế Level, tạo Asset 3D Mobile từ ảnh Ref, tối ưu kho Asset sẵn có không phá bản gốc (BIRP & URP), và kiểm thử Play Mode tự động trên **Unity 6 (`unity-cli` + `com.unity.pipeline`)**.
 
-## Cấu trúc kho gốc (`unity-agent-workflow/`)
+> **Thiết kế Độc lập (Zero Project Nesting):** Kho này **chỉ chứa bộ skill, kinh nghiệm, script và tài liệu chuẩn** — mang thả thẳng vào **bất kỳ dự án Unity nào** mà không cần lồng project game vào làm thư mục con.
 
-Xem chi tiết hợp đồng thư mục (cả Root lẫn cây chuẩn Unity `Assets/` + `Assets/_AI_Generated/`) tại **[docs/PROJECT_STRUCTURE_RULES.md](docs/PROJECT_STRUCTURE_RULES.md)**.
+---
 
-| Đường dẫn | Mục đích |
-| --- | --- |
-| [AGENTS.md](AGENTS.md) | Hợp đồng quy tắc chuẩn cho AI Agent, định tuyến vào `docs/` và `agent/`. |
-| [.agents/skills.json](.agents/skills.json) | Cấu hình auto-discovery trỏ vào `agent/skills/` để mọi project con trong `projects/` tự nạp đủ 9 skill (không cần cài global). |
-| [docs/](docs/WORKFLOW.md) | **Kho tài liệu chung cho cả người và Agent:** `WORKSPACE_WORKTREE.md` *(tự xuất)*, `PROJECT_STRUCTURE_RULES.md`, `WORKFLOW.md`, `REF_TO_LEVEL_PIPELINE.md`, `DECOMPOSITION_PLAYBOOK.md`, `MOBILE_ASSET_STANDARDS.md`, `VERIFICATION_CONTRACTS.md`, `AI_REF_PROMPT_TEMPLATES.md` và `docs/templates/`. |
-| [agent/skills/](agent/skills/README.md) | **Bộ 9 skill chuyên trách (`u3d-*`):** `u3d-scene-director`, `u3d-level-layout`, `u3d-asset-generation`, `u3d-reference-architecture`, `u3d-urp-rendering`, `u3d-world-expansion`, `u3d-environment-life`, `u3d-interaction`, `u3d-qa-release`. |
-| [agent/scripts/python/](agent/scripts/README.md) | **Bộ 9 script Python dùng chung (0 pip dependency):** `validate_pack.py`, `export_context_worktree.py`, `rectify_ground_plane.py`, `overlay_compare.py`, `grid_topdown_plan.py`, `crop_ref.py`, `image_to_pbr.py`, `compare_captures.py`, `build_contact_sheet.py`. |
-| [agent/scripts/unity/](agent/scripts/README.md) | **Bộ script C# ngoài `Assets/` (0 domain reload):** `Checks/` dùng chung cho mọi project (`AuditMobileBudget.cs`, `SampleSceneProbe.cs`) và `Templates/` (`SampleStudyBuilder.cs`, `SampleTerrainBuilder.cs`). |
-| `references/` | Dự án tham khảo bên ngoài (ví dụ `references/jx3d_webgl/`). |
-| `projects/` | **Các dự án Unity 6 ứng dụng thực tế** (mỗi project tuân thủ cây Unity chuẩn + tách riêng `Assets/_AI_Generated/`). |
+## 1. Cấu trúc Bộ Skill Portable
 
-## Khởi tạo dự án Unity 6 mới trong `projects/`
+```text
+unity-agent-workflow/
+├── plugin.json                  # Manifest Antigravity Plugin gốc (tự nhận skills + rules)
+├── .agents/skills.json          # Đăng ký auto-discovery 1 cấp cho workspace/inherits
+├── rules/AGENTS.md              # Bộ luật cốt lõi tự nạp khi bật Plugin
+├── skills/                      # 15 skills phẳng 1 cấp (6 Core + 9 Specialized, <= 6 KB/skill)
+│   ├── skill-router.json        # Bộ định tuyến 3 tầng JSON (Core -> Specialized -> Lessons & Styles)
+│   ├── README.md                # Mục lục 15 skills & kiến trúc 3 tầng
+│   └── u3d-*/SKILL.md
+├── lessons/                     # Tầng 3: Kinh nghiệm thực chiến xuyên dự án (<= 12 KB/file)
+│   ├── README.md
+│   ├── mesh-and-roof-lessons.md # L-MESH-01..09 (mái đa khối, UV song song, bevel rim 2.5D, rồng góc)
+│   ├── proportion-and-ref-lessons.md # L-REF-01..05 (5 góc 2A+2B, Overlay 50/50 khóa bệ đá, 16:9 RT)
+│   ├── pbr-and-weathering-lessons.md # L-PBR-01..03 (weathering tự nhiên, wa dang, ASTC/Instancing)
+│   ├── layout-and-unity-cli-lessons.md # L-LAY-01..02, L-CLI-01..02
+│   └── styles/                  # Bộ kinh nghiệm thể loại kiến trúc (chỉ nạp đúng 1 style đang làm!)
+│       ├── east-asian-classical.md
+│       ├── european-medieval-fantasy.md
+│       └── modern-urban-scifi.md
+├── scripts/                     # Script dùng chung 0 pip dependency (chạy với mọi --project-path)
+│   ├── README.md
+│   ├── python/                  # 11 công cụ Python (validate_pack, rectify, spatial_solver, image_to_pbr, ...)
+│   └── unity/
+│       ├── Checks/              # 4 C# kiểm định ngoài Assets/ (AuditMobileBudget, IndexAssetLibrary, ExportAiAssetReport, SampleSceneProbe)
+│       └── Templates/           # 2 C# Builder mẫu (SampleStudyBuilder, SampleTerrainBuilder)
+└── docs/                        # Đặc tả kỹ thuật tinh gọn + mẫu khởi tạo dự án
+    ├── PROJECT_STRUCTURE_RULES.md
+    ├── MOBILE_ASSET_STANDARDS.md
+    ├── AI_REF_PROMPT_TEMPLATES.md
+    ├── REF_TO_LEVEL_PIPELINE.md
+    ├── WORKFLOW.md
+    ├── VERIFICATION_CONTRACTS.md
+    └── templates/               # Copy sang dự án Unity mới (.gitignore.unity, PROJECT_CONTEXT, production-plan, ...)
+```
 
-1. Tạo dự án Unity 6 (URP 3D) tại `projects/<ten-du-an>/` và cài `com.unity.pipeline` (`unity pipeline install --project-path projects/<ten-du-an>`).
-2. Copy các file mẫu cần thiết từ `docs/templates/`:
-   - `.gitignore.unity` → `projects/<ten-du-an>/.gitignore`
-   - `PROJECT_CONTEXT.template.md` → `projects/<ten-du-an>/docs/PROJECT_CONTEXT.md`
-   - `game-progress.template.md` → `projects/<ten-du-an>/artifacts/game-progress.md`
-   - `compare.html` → `projects/<ten-du-an>/artifacts/compare.html`
-3. **Không copy** `agent/scripts/python/` hay `agent/scripts/unity/Checks/` sang project con — gọi trực tiếp từ thư mục dùng chung ở root. Mọi tài sản AI sinh ra đặt trong `Assets/_AI_Generated/`, còn Builder đặc thù của project đặt trong `projects/<ten-du-an>/AgentBuilders/`.
+---
 
-## Kiểm định toàn vẹn bộ Skill & Script dùng chung
+## 2. Cách mang vào Bất kỳ Dự án Unity nào (3 Cách Cài Đặt)
 
-Chạy từ thư mục gốc `unity-agent-workflow/` bất cứ khi nào sửa tài liệu, skill hoặc script:
+### Cách A — Cài Global Plugin dùng chung cho MỌI project trên máy *(Khuyến nghị)*
+Copy hoặc `git clone` kho này vào thư mục plugin toàn cục của Antigravity:
+```powershell
+git clone https://github.com/vanch04/unity-agent-workflow.git "$env:USERPROFILE\.gemini\config\plugins\unity-agent-workflow"
+```
+→ Mở bất kỳ dự án Unity nào, Agent tự động nạp `rules/AGENTS.md` + 15 skills `u3d-*` ngay lập tức.
+
+### Cách B — Thả trực tiếp vào 1 Dự án Unity cụ thể (Team VCS / Git Submodule)
+Đặt vào `.agents/plugins/unity-agent-workflow/` ở thư mục gốc dự án Unity của team:
+```bash
+git submodule add https://github.com/vanch04/unity-agent-workflow.git .agents/plugins/unity-agent-workflow
+```
+
+### Cách C — Kế thừa qua `.agents/skills.json` (có thể ẩn skill pipeline không dùng)
+Giữ kho này ở bất kỳ đâu trên máy, rồi tạo `<YourUnityProject>/.agents/skills.json`:
+```json
+{
+  "inherits": [
+    {
+      "path": "/absolute/path/to/unity-agent-workflow/.agents/skills.json",
+      "exclude": ["u3d-birp-rendering"]
+    }
+  ]
+}
+```
+*(Đổi `"exclude"` sang `["u3d-urp-rendering"]` nếu dự án dùng Built-in Render Pipeline).*
+
+---
+
+## 3. Khởi tạo nhanh trên Dự án Unity Đích
+
+1. Cài `com.unity.pipeline` vào dự án Unity đích:
+   ```bash
+   unity pipeline install --project-path "<YourUnityProject>"
+   ```
+2. *(Tùy chọn)* Copy các file mẫu từ `docs/templates/` sang `<YourUnityProject>`:
+   - `PROJECT_CONTEXT.template.md` → `<YourUnityProject>/docs/PROJECT_CONTEXT.md`
+   - `game-progress.template.md` → `<YourUnityProject>/artifacts/game-progress.md`
+   - `compare.html` → `<YourUnityProject>/artifacts/compare.html`
+3. Xuất snapshot worktree lần đầu cho dự án đích:
+   ```bash
+   python -B "<kit>/scripts/python/export_context_worktree.py" --project "<YourUnityProject>"
+   ```
+4. **Không copy** `<kit>/scripts/` vào dự án đích — gọi trực tiếp qua `--project-path "<YourUnityProject>"`. Mọi asset AI tạo hoặc clone tối ưu luôn nằm cô lập trong `Assets/_AI_Generated/`.
+
+---
+
+## 4. Tự kiểm Toàn vẹn Bộ Skill & Script
+
+Chạy tại thư mục gốc của kit sau mọi chỉnh sửa:
 
 ```bash
-python -B agent/scripts/python/validate_pack.py --self-test
-python -B agent/scripts/python/export_context_worktree.py --self-test
-python -B agent/scripts/python/rectify_ground_plane.py --self-test
-python -B agent/scripts/python/overlay_compare.py --self-test
-python -B agent/scripts/python/grid_topdown_plan.py --self-test
-python -B agent/scripts/python/crop_ref.py --self-test
-python -B agent/scripts/python/image_to_pbr.py --self-test
-python -B agent/scripts/python/compare_captures.py --self-test
-python -B agent/scripts/python/build_contact_sheet.py --self-test
+python -B scripts/python/validate_pack.py --self-test
+python -B scripts/python/export_context_worktree.py --self-test
+python -B scripts/python/rectify_ground_plane.py --self-test
+python -B scripts/python/spatial_layout_solver.py --self-test
+python -B scripts/python/rectified_to_terrain_mask.py --self-test
+python -B scripts/python/overlay_compare.py --self-test
+python -B scripts/python/grid_topdown_plan.py --self-test
+python -B scripts/python/crop_ref.py --self-test
+python -B scripts/python/image_to_pbr.py --self-test
+python -B scripts/python/compare_captures.py --self-test
+python -B scripts/python/build_contact_sheet.py --self-test
 ```

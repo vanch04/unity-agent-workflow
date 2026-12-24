@@ -1,4 +1,0 @@
-interface:
-  display_name: "Unity Level Layout & Terrain"
-  short_description: "Calibrate 90-deg top-down plans, placement, and terrain"
-  default_prompt: "Use $u3d-level-layout to generate a 90-deg top-down plan, lock placement-catalog.json, build Unity Terrain, and run Dual-Camera Graybox QA."

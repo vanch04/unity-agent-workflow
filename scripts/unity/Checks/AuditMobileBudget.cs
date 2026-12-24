@@ -1,0 +1,384 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
+
+/// <summary>
+/// Pipeline-Aware Budget & Hygiene Auditor (URP Mobile + BIRP PC/Mobile) kept OUTSIDE Assets/.
+/// Auto-detects active Render Pipeline (URP vs BIRP) so BIRP Standard materials are validated
+/// accurately on BIRP projects while still rejected on URP projects.
+///
+/// Run via unity-cli + com.unity.pipeline with zero Domain Reload:
+///   unity command script run --project-path <project> --caller plugin --skill u3d-qa-release -- \
+///     --file "<kit>/scripts/unity/Checks/AuditMobileBudget.cs" --entry AuditMobileBudget.RunJson
+///
+///   unity command script run --project-path <project> --caller plugin --skill u3d-qa-release -- \
+///     --file "<kit>/scripts/unity/Checks/AuditMobileBudget.cs" --entry AuditMobileBudget.RunWithProfileJson \
+///     --args '["auto", 250000, 15000, 2048, 4]'
+/// </summary>
+[Serializable]
+public class AuditGroupBudgetEntry
+{
+    public string name;
+    public int lod0Triangles;
+    public int rendererCount;
+    public bool hasLodGroup;
+    public bool exceedsBuildingLimit;
+}
+
+[Serializable]
+public class AuditTerrainEntry
+{
+    public string name;
+    public int layerCount;
+    public bool singleSplatPassOk;
+    public bool drawInstanced;
+    public float pixelError;
+    public int heightmapResolution;
+    public int alphamapResolution;
+}
+
+[Serializable]
+public class AuditBudgetReportData
+{
+    public string sceneName;
+    public string detectedPipeline;
+    public string auditProfile;
+    public int maxSceneLod0Tris;
+    public int maxSingleAssetTris;
+    public int maxTextureSize;
+    public int maxTerrainLayers;
+    public int totalLod0Triangles;
+    public int activeRendererCount;
+    public int uniqueMaterialCount;
+    public int instancingDisabledMaterialCount;
+    public int uniqueTextureCount;
+    public int heavyMeshColliderCount;
+    public bool passed;
+    public string[] errors;
+    public string[] warnings;
+    public AuditTerrainEntry[] terrains;
+    public AuditGroupBudgetEntry[] topGroups;
+}
+
+public static class AuditMobileBudget
+{
+    private static T[] FindAll<T>() where T : UnityEngine.Object
+    {
+#if UNITY_6000_7_OR_NEWER
+        return UnityEngine.Object.FindObjectsByType<T>();
+#else
+        return UnityEngine.Object.FindObjectsByType<T>(FindObjectsSortMode.None);
+#endif
+    }
+
+    public static string RunJson()
+    {
+        // Default mid-range Android 60 FPS ceiling with auto pipeline detection.
+        return RunWithProfileJson("auto", 150000, 12000, 2048, 4);
+    }
+
+    public static string RunWithLimitsJson(int maxSceneLod0Tris, int maxSingleAssetTris, int maxTextureSize)
+    {
+        return RunWithProfileJson("auto", maxSceneLod0Tris, maxSingleAssetTris, maxTextureSize, 4);
+    }
+
+    public static string RunWithProfileJson(
+        string profile,
+        int maxSceneLod0Tris,
+        int maxSingleAssetTris,
+        int maxTextureSize,
+        int maxTerrainLayers)
+    {
+        string detectedPipeline = DetectActivePipeline();
+        string effectiveProfile = string.IsNullOrEmpty(profile) || profile.Equals("auto", StringComparison.OrdinalIgnoreCase)
+            ? (detectedPipeline == "BIRP" ? "BIRP_Standard" : "URP_Mobile")
+            : profile;
+        bool isUrp = effectiveProfile.StartsWith("URP", StringComparison.OrdinalIgnoreCase);
+
+        var errors = new List<string>();
+        var warnings = new List<string>();
+        var uniqueMaterials = new HashSet<Material>();
+        var uniqueTextures = new HashSet<Texture>();
+        var groupStats = new Dictionary<string, (int tris, int renderers, bool hasLod)>();
+        int instancingDisabledMaterials = 0;
+        int heavyMeshColliders = 0;
+
+        // Identify renderers that belong ONLY to LOD1/LOD2 so we count LOD0 accurately.
+        var secondaryLodRenderers = new HashSet<Renderer>();
+        var lodGroups = FindAll<LODGroup>();
+        for (int i = 0; i < lodGroups.Length; i++)
+        {
+            var lods = lodGroups[i].GetLODs();
+            var lod0Set = new HashSet<Renderer>();
+            if (lods.Length > 0 && lods[0].renderers != null)
+            {
+                for (int r = 0; r < lods[0].renderers.Length; r++)
+                {
+                    if (lods[0].renderers[r] != null) lod0Set.Add(lods[0].renderers[r]);
+                }
+            }
+            for (int l = 1; l < lods.Length; l++)
+            {
+                if (lods[l].renderers == null) continue;
+                for (int r = 0; r < lods[l].renderers.Length; r++)
+                {
+                    var rend = lods[l].renderers[r];
+                    if (rend != null && !lod0Set.Contains(rend))
+                    {
+                        secondaryLodRenderers.Add(rend);
+                    }
+                }
+            }
+        }
+
+        int totalTris = 0;
+        int activeRenderers = 0;
+        var allRenderers = FindAll<Renderer>();
+
+        for (int i = 0; i < allRenderers.Length; i++)
+        {
+            var r = allRenderers[i];
+            if (!r.enabled || !r.gameObject.activeInHierarchy) continue;
+            if (secondaryLodRenderers.Contains(r)) continue;
+
+            Mesh mesh = null;
+            if (r is MeshRenderer)
+            {
+                var mf = r.GetComponent<MeshFilter>();
+                if (mf != null) mesh = mf.sharedMesh;
+            }
+            else if (r is SkinnedMeshRenderer smr)
+            {
+                mesh = smr.sharedMesh;
+            }
+
+            int tris = mesh != null ? CountTriangles(mesh) : 0;
+            totalTris += tris;
+            activeRenderers++;
+
+            string groupKey = GetLogicalAssetKey(r.transform);
+            bool hasLod = r.GetComponentInParent<LODGroup>() != null;
+            if (groupStats.TryGetValue(groupKey, out var cur))
+            {
+                groupStats[groupKey] = (cur.tris + tris, cur.renderers + 1, cur.hasLod || hasLod);
+            }
+            else
+            {
+                groupStats[groupKey] = (tris, 1, hasLod);
+            }
+
+            var mats = r.sharedMaterials;
+            for (int mIdx = 0; mIdx < mats.Length; mIdx++)
+            {
+                var mat = mats[mIdx];
+                if (mat == null)
+                {
+                    errors.Add($"Missing material on '{r.name}'.");
+                    continue;
+                }
+                if (uniqueMaterials.Add(mat))
+                {
+                    if (!mat.enableInstancing) instancingDisabledMaterials++;
+                    AuditMaterial(mat, isUrp, maxTextureSize, uniqueTextures, errors, warnings);
+                }
+            }
+        }
+
+        if (!isUrp && instancingDisabledMaterials > 0)
+        {
+            warnings.Add($"{instancingDisabledMaterials}/{uniqueMaterials.Count} unique BIRP materials have GPU Instancing disabled.");
+        }
+
+        // Audit MeshColliders
+        var meshColliders = FindAll<MeshCollider>();
+        for (int i = 0; i < meshColliders.Length; i++)
+        {
+            var mc = meshColliders[i];
+            if (!mc.enabled || !mc.gameObject.activeInHierarchy || mc.sharedMesh == null) continue;
+            int colTris = CountTriangles(mc.sharedMesh);
+            if (colTris > 500)
+            {
+                heavyMeshColliders++;
+                warnings.Add($"Heavy MeshCollider ({colTris} tris) on '{mc.name}'. Prefer Box/CapsuleCollider proxy.");
+            }
+        }
+
+        // Audit Unity Terrains
+        var terrains = FindAll<Terrain>();
+        var terrainEntries = new List<AuditTerrainEntry>();
+        for (int i = 0; i < terrains.Length; i++)
+        {
+            var t = terrains[i];
+            if (!t.enabled || !t.gameObject.activeInHierarchy || t.terrainData == null) continue;
+            var td = t.terrainData;
+            int layers = td.terrainLayers != null ? td.terrainLayers.Length : 0;
+            bool withinCap = layers <= maxTerrainLayers;
+            if (!withinCap)
+            {
+                errors.Add($"Terrain '{t.name}' has {layers} TerrainLayers (> {maxTerrainLayers} cap for {effectiveProfile}).");
+            }
+            if (!t.drawInstanced)
+            {
+                warnings.Add($"Terrain '{t.name}' has drawInstanced=false. Enable GPU Instancing.");
+            }
+            if (t.heightmapPixelError < 6f)
+            {
+                warnings.Add($"Terrain '{t.name}' heightmapPixelError={t.heightmapPixelError:F1} is tight (recommend 6-12).");
+            }
+            terrainEntries.Add(new AuditTerrainEntry
+            {
+                name = t.name,
+                layerCount = layers,
+                singleSplatPassOk = layers <= 4,
+                drawInstanced = t.drawInstanced,
+                pixelError = t.heightmapPixelError,
+                heightmapResolution = td.heightmapResolution,
+                alphamapResolution = td.alphamapResolution
+            });
+        }
+
+        var topGroups = groupStats
+            .Select(kv => new AuditGroupBudgetEntry
+            {
+                name = kv.Key,
+                lod0Triangles = kv.Value.tris,
+                rendererCount = kv.Value.renderers,
+                hasLodGroup = kv.Value.hasLod,
+                exceedsBuildingLimit = kv.Value.tris > maxSingleAssetTris
+            })
+            .OrderByDescending(g => g.lod0Triangles)
+            .Take(20)
+            .ToArray();
+
+        for (int i = 0; i < topGroups.Length; i++)
+        {
+            var g = topGroups[i];
+            if (g.exceedsBuildingLimit)
+            {
+                warnings.Add($"Asset group '{g.name}' has {g.lod0Triangles} LOD0 tris (exceeds cap {maxSingleAssetTris}).");
+            }
+            if (g.lod0Triangles >= 1500 && !g.hasLodGroup)
+            {
+                warnings.Add($"Asset group '{g.name}' ({g.lod0Triangles} tris) is missing a LODGroup.");
+            }
+        }
+
+        if (totalTris > maxSceneLod0Tris)
+        {
+            errors.Add($"Total scene LOD0 triangles ({totalTris}) exceeded budget ({maxSceneLod0Tris}).");
+        }
+
+        var report = new AuditBudgetReportData
+        {
+            sceneName = SceneManager.GetActiveScene().name,
+            detectedPipeline = detectedPipeline,
+            auditProfile = effectiveProfile,
+            maxSceneLod0Tris = maxSceneLod0Tris,
+            maxSingleAssetTris = maxSingleAssetTris,
+            maxTextureSize = maxTextureSize,
+            maxTerrainLayers = maxTerrainLayers,
+            totalLod0Triangles = totalTris,
+            activeRendererCount = activeRenderers,
+            uniqueMaterialCount = uniqueMaterials.Count,
+            instancingDisabledMaterialCount = instancingDisabledMaterials,
+            uniqueTextureCount = uniqueTextures.Count,
+            heavyMeshColliderCount = heavyMeshColliders,
+            passed = errors.Count == 0,
+            errors = errors.ToArray(),
+            warnings = warnings.ToArray(),
+            terrains = terrainEntries.ToArray(),
+            topGroups = topGroups
+        };
+
+        return JsonConvert.SerializeObject(report, Formatting.Indented);
+    }
+
+    private static string DetectActivePipeline()
+    {
+        var rp = QualitySettings.renderPipeline != null
+            ? QualitySettings.renderPipeline
+            : GraphicsSettings.defaultRenderPipeline;
+        if (rp == null) return "BIRP";
+        string tn = rp.GetType().Name;
+        if (tn.IndexOf("Universal", StringComparison.OrdinalIgnoreCase) >= 0) return "URP";
+        if (tn.IndexOf("HD", StringComparison.OrdinalIgnoreCase) >= 0) return "HDRP";
+        return tn;
+    }
+
+    private static void AuditMaterial(
+        Material mat,
+        bool isUrp,
+        int maxTexSize,
+        HashSet<Texture> seenTextures,
+        List<string> errors,
+        List<string> warnings)
+    {
+        string shaderName = mat.shader != null ? mat.shader.name : "<null>";
+        if (shaderName == "<null>" || shaderName.Contains("InternalErrorShader"))
+        {
+            errors.Add($"Material '{mat.name}' uses broken/error shader '{shaderName}'.");
+        }
+        else if (isUrp && (shaderName == "Standard" || shaderName.StartsWith("Legacy Shaders/")))
+        {
+            errors.Add($"Material '{mat.name}' uses incompatible Built-in shader '{shaderName}' in URP.");
+        }
+        else if (!isUrp && shaderName.StartsWith("Universal Render Pipeline/"))
+        {
+            errors.Add($"Material '{mat.name}' uses URP shader '{shaderName}' in a BIRP project.");
+        }
+
+        var texPropIds = mat.GetTexturePropertyNameIDs();
+        for (int i = 0; i < texPropIds.Length; i++)
+        {
+            var tex = mat.GetTexture(texPropIds[i]);
+            if (tex == null || !seenTextures.Add(tex)) continue;
+            if (tex is Texture2D t2d)
+            {
+                if (t2d.width > maxTexSize || t2d.height > maxTexSize)
+                {
+                    warnings.Add($"Texture '{t2d.name}' is {t2d.width}x{t2d.height} (exceeds cap {maxTexSize}).");
+                }
+                string path = AssetDatabase.GetAssetPath(t2d);
+                if (!string.IsNullOrEmpty(path))
+                {
+                    var imp = AssetImporter.GetAtPath(path) as TextureImporter;
+                    if (imp != null)
+                    {
+                        if (imp.isReadable)
+                            warnings.Add($"Texture '{t2d.name}' has Read/Write Enabled.");
+                        if (!imp.mipmapEnabled && t2d.width >= 256)
+                            warnings.Add($"World texture '{t2d.name}' has Mipmaps disabled.");
+                    }
+                }
+            }
+        }
+    }
+
+    private static int CountTriangles(Mesh mesh)
+    {
+        int total = 0;
+        for (int s = 0; s < mesh.subMeshCount; s++)
+        {
+            total += (int)(mesh.GetIndexCount(s) / 3);
+        }
+        return total;
+    }
+
+    private static string GetLogicalAssetKey(Transform t)
+    {
+        var prefabRoot = PrefabUtility.GetOutermostPrefabInstanceRoot(t.gameObject);
+        if (prefabRoot != null) return prefabRoot.name;
+
+        Transform cur = t;
+        while (cur.parent != null && cur.parent.parent != null)
+        {
+            cur = cur.parent;
+        }
+        return cur.name;
+    }
+}

@@ -14,23 +14,22 @@
 
 | Area | Path | Ownership |
 | --- | --- | --- |
-| Data catalogs | `Assets/_Project/Data/` | `ScriptableObject` / JSON catalogs (anchor coordinates, dimensions, NPC statures, weather & camera presets) — kept separate from geometry builders |
-| Editor procedural builders | `AgentScripts/Builders/` | Code-first Mesh/Prefab generators executed via `unity command script run` (no domain reload, GUID-stable `.asset` updates, URP Lit materials) |
-| World integrators | `AgentScripts/Integrators/` | Mount baked Prefabs (`includePresentation = false`) into Additive Scenes via `CoordBridge` & Placement Catalogs |
-| QA probe & image scripts | `AgentScripts/Checks/`, `scripts/compare_captures.py`, `scripts/build_contact_sheet.py` | Read-only scene/grounding probes, stateful luma/delta assertions, and labeled contact-sheet / scale-lineup assembly |
-| Core runtime | `Assets/_Project/Scripts/Runtime/Core/` | `WorldClock`, `CoordBridge`, `IRegionController`, `RuntimeMetrics`, quality tier sync |
-| Camera & input | `Assets/_Project/Scripts/Runtime/Interaction/` | Reference `OrthographicCamera`, preset system, portrait framing, optional Cinemachine/Input System gameplay mode |
-| Rendering & weather | `Assets/_Project/Shaders/`, `Assets/_Project/Scripts/Runtime/Rendering/` | URP Render Graph `ScriptableRendererFeature` (rain height catchment, planar reflections), Shader Graph weathering/wind/snow, Volume profiles |
-| Regions | `Assets/_Project/Scenes/Regions/` | Additive Scenes (`Courtyard.unity`, `Village.unity`, `Coast.unity`, etc.) with local origin, bounds, `LODGroup`, Occlusion Culling, NavMesh |
-| Independent studies | `Assets/_Project/Scenes/Studies/` | Isolated architecture/character study scenes (`HouseStudy.unity`, `NpcShowcase.unity`) with cutaway and neutral lighting |
-| Inhabitants & wildlife | `Assets/_Project/Scripts/Runtime/Life/` | Deterministic wildlife simulation (Jobs/Burst), NPC footing/IK/schedules, `ScriptableObject` anchor catalogs |
-| HUD & UI | `Assets/_Project/UI/` | UI Toolkit (UXML + USS) collapsible controls, keyboard shortcuts, touch ergonomics |
+| Data catalogs | `Assets/Data/` *(or `Assets/_AI_Generated/Data/` in Type B)* | `ScriptableObject` / JSON catalogs (anchor coordinates, dimensions, NPC statures, weather & camera presets) — kept separate from geometry builders |
+| Editor procedural builders | `AgentBuilders/` *(outside `Assets/`)* | Code-first Mesh/Prefab generators executed via `unity command script run` (0 domain reload, GUID-stable `.asset` updates into `Assets/_AI_Generated/`) |
+| Shared QA probes & Python tools | `<kit>/scripts/unity/Checks/`, `<kit>/scripts/python/` | Shared read-only checks (`AuditMobileBudget`, `IndexAssetLibrary`, `ExportAiAssetReport`, `SampleSceneProbe`) and zero-dep Python tools — NEVER copy into project |
+| Core runtime | `Assets/Scripts/Runtime/Core/` | `WorldClock`, `CoordBridge`, `IRegionController`, `RuntimeMetrics`, quality tier sync |
+| Camera & input | `Assets/Scripts/Runtime/Interaction/` | Reference `OrthographicCamera`, preset system, portrait framing, optional Cinemachine/Input System gameplay mode |
+| Rendering & weather | `Assets/Art/Shaders/`, `Assets/Scripts/Runtime/Rendering/` | URP Render Graph `ScriptableRendererFeature` (or BIRP Standard materials in Type B BIRP), Shader Graph weathering/wind/snow, Volume profiles |
+| Regions | `Assets/Scenes/Regions/` *(or `Assets/_AI_Generated/Scenes/Regions/`)* | Additive Scenes (`Courtyard.unity`, `Village.unity`, etc.) with local origin, bounds, `LODGroup`, Occlusion Culling, NavMesh |
+| Independent studies | `Assets/Scenes/Studies/` *(or `Assets/_AI_Generated/Scenes/Studies/`)* | Isolated architecture/character study scenes (`<Asset>_Study.unity`) with neutral `#808080` studio lighting & `PF_Ref_Human170` |
+| Inhabitants & wildlife | `Assets/Scripts/Runtime/Life/` | Deterministic wildlife simulation (Jobs/Burst), NPC footing/IK/schedules, `ScriptableObject` anchor catalogs |
+| HUD & UI | `Assets/UI/` | UI Toolkit (UXML + USS) collapsible controls, keyboard shortcuts, touch ergonomics |
 | Tests | `Assets/Tests/EditMode/`, `Assets/Tests/PlayMode/` | Fast deterministic unit tests and runtime contact/collision/camera regression tests |
 
 ## Spatial, coordinate, and visual contracts
 
 - **Units & axes:** Y up, XZ ground plane, `1 unit = 1 metre`, Unity **Left-Handed** coordinate system.
-- **Right-Handed migration (`CoordBridge`):** When importing spatial tables or reference camera parameters from Three.js (`jx3d`), apply a single consistent conversion (e.g., `(x, y, z)_unity = (x, y, -z)_three`, yaw sign inverted, winding order flipped when porting raw triangle buffers). Lock `CoordBridge` behavior with EditMode unit tests.
+- **Right-Handed migration (`CoordBridge`):** When importing spatial tables or reference camera parameters from Right-Handed sources (e.g., Three.js / glTF), apply a single consistent conversion (`(x, y, z)_unity = (x, y, -z)_rh`, yaw sign inverted, winding order flipped when porting raw triangle buffers). Lock `CoordBridge` behavior with EditMode unit tests.
 - **Reference camera contract:** Preserve the calibrated orthographic framing (`Home` preset) and pixel-to-world helper `At(u, v, y)` for courtyard/landmark comparisons. Portrait framing may use an explicit alternate preset without altering the desktop reference baseline.
 - **Region contract (`IRegionController`):**
   - Every region exposes `RegionId`, `WorldBounds`, `LocalOrigin`, `IndependentSeed`, `CameraPresets`, and explicit `OnRegionLoaded()` / `OnRegionUnloaded()` hooks.
@@ -55,5 +54,5 @@ Quality tiers live in **Project Settings -> Quality** paired with 3 URP Pipeline
 
 - Source design inputs live in `artifacts/references/`; individual asset study interpretations live in `docs/studies/` (see [STUDIES_TEMPLATE.md](STUDIES_TEMPLATE.md)).
 - Approved visual baselines live in `artifacts/qa-baseline/` and are replaced only when intentionally updating the baseline with revision, platform, Unity version, Graphics API, and GPU noted.
-- Repeatable test captures, contact sheets, and diff heatmaps write to gitignored `artifacts/qa-runs/<run-name>/` and can be reviewed interactively with [artifacts/compare.html](../artifacts/compare.html).
-- Quantitative verification thresholds (`RuntimeMetrics`, stateful invariants, simulation replay, grounding/IK tolerances) are governed by [VERIFICATION_CONTRACTS.md](VERIFICATION_CONTRACTS.md). Passing a build or pixel-variance check proves rendering occurred; architectural and stylistic fidelity still require inspecting the rendered views against the 6-axis comparison criteria.
+- Repeatable test captures, contact sheets, and diff heatmaps write to gitignored `artifacts/qa-runs/<run-name>/` and can be reviewed interactively with [compare.html](compare.html) (copied into `artifacts/compare.html`).
+- Quantitative verification thresholds (`RuntimeMetrics`, stateful invariants, simulation replay, grounding/IK tolerances) are governed by [VERIFICATION_CONTRACTS.md](../VERIFICATION_CONTRACTS.md). Passing a build or pixel-variance check proves rendering occurred; architectural and stylistic fidelity still require inspecting the rendered views against the 6-axis comparison criteria.
