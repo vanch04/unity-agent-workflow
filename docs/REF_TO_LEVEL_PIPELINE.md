@@ -5,11 +5,11 @@ Tài liệu này mô tả quy trình tổng khép kín chuyển từ **một ả
 ```mermaid
 flowchart TD
     S1["Stage 1: Ref Audit/Clarify + Camera/Homography Solver (rectify_ground_plane.py)"]
-    S1B["Stage 1B: Y=0 Ground-Contact Anchors + Manhattan 0/90 Grid -> placement-catalog.json"]
+    S1B["Stage 1B: Multi-Tier Elevation Anchors (world3d) + Gate 2.5 Plausibility Solve -> placement-catalog.json"]
     S2["Stage 2: Asset Isolation + Crop-Locked Sub-Part Sheets"]
     S3["Stage 3: Image-to-PBR + Part Mesh/LOD + Assembly <-> Study Ref-Check"]
     S4["Stage 4: Ref-Matched 4-Layer Unity Terrain (Sculpt Plateaus -> Paint Splatmap)"]
-    S5["Stage 5: Direct-Overlay 50/50 + Edge Graybox Gate (overlay_compare.py)"]
+    S5["Stage 5: Tri-View Overlay Gate (OverviewIso + TopDown90 + Rotated Junction)"]
     S6["Stage 6: Final Level Assembly (Prefabs, Grounding, Foliage, Lighting)"]
     S7["Stage 7: Mobile Android QA & Budget Audit Gate"]
 
@@ -19,6 +19,16 @@ flowchart TD
     S3 --> S6
     S5 --> S6 --> S7
 ```
+
+> **Context-Saving Quick Slice Index (tài liệu tham khảo sâu — chỉ đọc đúng Stage bằng `StartLine/EndLine`):**
+>
+> | Stage | Dải dòng |
+> | :--- | :--- |
+> | Stage 1 — Ref Audit, Camera Calib, Multi-Tier `world3d` & Gate 2.5 | `L35–L51` |
+> | Stage 2 — Asset Inventory & Crop-Locked Sub-Part Sheets | `L52–L71` |
+> | Stage 3 — Part-by-Part Mesh, LOD & Image-to-PBR | `L72–L114` |
+> | Stage 4 — 4-Layer Unity Terrain (`Sculpt → Paint`) | `L115–L139` |
+> | Stage 5 — Tri-View Overlay Gate & Stage 6 — Assembly & Stage 7 — QA | `L140–L185` |
 
 ---
 
@@ -32,7 +42,7 @@ Một tấm ảnh 2D duy nhất luôn có góc khuất và biến dạng phối 
    - **Hiệu chuẩn không gian 3D & Chiếu ngược mặt đất thuần toán học (xem skill [u3d-level-layout](../skills/u3d-level-layout/SKILL.md) và [PROJECT_STRUCTURE_RULES.md](PROJECT_STRUCTURE_RULES.md)):**
      - **Tuyệt đối không dùng AI vẽ ảnh Top-Down để đo tọa độ vùng lõi nhìn thấy được** (model tạo ảnh không giải Homography, dễ lệch 3–6 m và tự bịa đường/tường).
      - Xác định loại chiếu (`ortho_3pt` cho ảnh isometric/ortho hoặc `perspective_4pt` cho ảnh phối cảnh), chấm 3–4 góc sân/lưới mặt đất kèm thước `1.70 m` rồi chạy `python -B <kit>/scripts/python/rectify_ground_plane.py` để giải `Assets/Data/Layout/camera-calibration.json` và chiếu ngược trực tiếp mặt phẳng `Y = 0` sang **`rectified-ground.png`** (phủ lưới mét `1 m / 5 m`, **0% ảo giác**).
-     - Chấm tọa độ **chân đế tiếp đất (`Y = 0`)** + chiều cao `H` trực tiếp trên `reference.png` (`Assets/Data/Layout/ground-anchors.json` → kiểm chứng bằng `anchor-check.png` để tránh đo nhầm lên mái bị lệch `H·cot(φ)`), khóa lưới kiến trúc vuông góc **Manhattan `0° / 90°`**, chạy Gate 2.5 (`spatial_layout_solver.py`) → xuất **`Assets/Data/Layout/placement-catalog.json`** (kèm ràng buộc `relation` & `cameraPresets`) và kiểm chứng khung wireframe trên `rectified-ground.png`. *(Template 5 AI Top-Down chỉ dùng tùy chọn để outpaint vùng đen ngoài khung ảnh nếu mở rộng map).*
+     - Lập bảng độ cao đa tầng (`elevationTiers`: đếm bậc thang + đo pixel vách đá + khóa trục kiến trúc), chấm tọa độ **chân đế tiếp đất theo đúng `tierId`/`groundY`** + chiều cao `H` trực tiếp trên `reference.png` (`Assets/Data/Layout/ground-anchors.json` → kiểm chứng bằng `anchor-check.png` để tránh lệch mái `H·cot(φ)` hoặc lệch parallax tầng thấp), khóa lưới **Manhattan `0° / 90°`**, chạy Gate 2.5 (`spatial_layout_solver.py --calib` kiểm tra cả tính hợp lý kiến trúc `SUSPECT_SPLIT_AXIS` / `WALL_STEP_JOG`) → xuất **`Assets/Data/Layout/placement-catalog.json`** thuần 3D (`"coordinateSpace": "world3d"`). *(Template 5 AI Top-Down chỉ dùng tùy chọn để outpaint vùng đen ngoài khung ảnh nếu mở rộng map).*
 2. **Khóa Thước đo Tỷ lệ & Ngân sách (Scale & Budget Lock):**
    - Áp dụng [MOBILE_ASSET_STANDARDS.md](MOBILE_ASSET_STANDARDS.md): lấy chiều cao nhân vật **`1.70 m`** làm neo suy ra kích thước thực (`W × D × H`) của từng công trình, bề rộng đường, độ cao nền/bậc cấp.
    - Đếm số công trình nhìn thấy cùng lúc trong góc camera rộng nhất → **chốt trần Triangle Budget cố định** và **Texture/Material Budget** cho từng loại asset ngay trong `Assets/Data/Layout/asset-manifest.json` (và hồ sơ `docs/studies/<level>.md`).

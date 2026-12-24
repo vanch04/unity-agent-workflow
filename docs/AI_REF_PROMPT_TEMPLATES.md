@@ -4,6 +4,18 @@ Tài liệu này cung cấp các **mẫu prompt chuẩn hóa** cho công đoạn
 
 Mục tiêu cốt lõi: **mọi ảnh được AI gen ra trong cùng một dự án phải thống nhất tuyệt đối về phong cách mỹ thuật, niên đại, bảng màu, độ cũ mòn và ánh sáng trung tính** để làm căn cứ chính xác cho bước dựng mesh 3D và gen texture trong Unity 6.
 
+> **Context-Saving Quick Slice Index (`read_file` chỉ đúng dải dòng cần dùng — không đọc hết file!):**
+>
+> | Mục cần dùng | Dải dòng (`StartLine–EndLine`) |
+> | :--- | :--- |
+> | `0. STYLE_ANCHOR` (khóa phong cách) | `L21–L38` |
+> | `1. Template 1` — Clarify Ref mờ (Stage 1 & 2) | `L39–L60` |
+> | `2A. Turnaround Elevation` (Front/Side/Rear) | `L61–L96` |
+> | `2B. Top-Down 90° Roof Plan` (công trình đa mái) | `L97–L118` |
+> | `3. Template 3` — Crop Sub-Part Lock | `L119–L149` |
+> | `4A / 4B / 4C` — Seamless PBR / Trim / 2.5D Cutout | `L150–L208` |
+> | `5. Template 5` — Outpainting ngoài khung & `6. Checklist` | `L209–L250` |
+
 ---
 
 ## 0. Khối Neo Phong Cách Bắt Buộc (`STYLE_ANCHOR`)

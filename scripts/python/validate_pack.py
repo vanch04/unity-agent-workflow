@@ -87,12 +87,17 @@ def check_pack(pack: Path, kit_root: Path = None):
     max_core_bytes = 6000
     max_spec_bytes = 6000
     max_lesson_bytes = 12000
+    max_router_bytes = 7500
     if router_path.is_file():
         try:
-            router = json.loads(router_path.read_text(encoding="utf-8"))
+            router_bytes = router_path.read_bytes()
+            router = json.loads(router_bytes.decode("utf-8"))
             max_core_bytes = int(router.get("maxCoreSkillBytes", 6000))
             max_spec_bytes = int(router.get("maxSpecializedSkillBytes", 6000))
             max_lesson_bytes = int(router.get("maxLessonFileBytes", 12000))
+            max_router_bytes = int(router.get("maxRouterBytes", 7500))
+            if len(router_bytes) > max_router_bytes:
+                errors.append(f"Router bloat at {router_path}: {len(router_bytes)} bytes exceeds {max_router_bytes}-byte budget")
         except (ValueError, TypeError) as exc:
             errors.append(f"Invalid JSON in {router_path}: {exc}")
 

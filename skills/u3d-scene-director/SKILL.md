@@ -38,7 +38,8 @@ Read [skill-router.json](../skill-router.json) to pick **only** the narrow core 
 | Stage 3 World / Visuals / UI | [u3d-world-expansion](../u3d-world-expansion/SKILL.md) | `u3d-urp-rendering` *or* `u3d-birp-rendering`, `u3d-environment-life`, `u3d-interaction` |
 | Stage 4 Verification & Release | [u3d-qa-release](../u3d-qa-release/SKILL.md) | *(self-contained)* |
 
-## 4. Handoff Discipline
+## 4. Handoff & Context-Flush Discipline
 
 - Assign clear scene/prefab ownership when delegating (one Editor per Git worktree, always `--project-path`). Respect human gates (Editor install, licensing, public push, publish).
 - Before ending a session or after structural edits, run `python -B <kit>/scripts/python/export_context_worktree.py --project <project>` and update `<project>/artifacts/game-progress.md` + `<map>-production-plan.md`.
+- **Prevent Image/Context Bloat Across Stages:** After `HC-1` (Layout approved) and every `1–2` `HC-2` Asset batches, proactively recommend `/compact` or starting a clean session (since all state is persisted in `production-plan.md`, `PROJECT_WORKTREE.md`, and `placement-catalog.json`). Read overview/audit images at `medium` resolution and slice large `docs/` (`> 15 KB`) by section index.
