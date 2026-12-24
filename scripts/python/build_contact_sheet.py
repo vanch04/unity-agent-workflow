@@ -319,7 +319,7 @@ def parse_crop(spec: str):
 
 
 def resolve_manifest(manifest_path: Path, input_dir: Path):
-    entries = json.loads(manifest_path.read_text(encoding="utf-8"))
+    entries = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
     items = []
     for entry in entries:
         file_name = entry.get("file") or entry.get("image") or f"{entry['id']}.png"

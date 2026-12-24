@@ -16,7 +16,7 @@ Lock **two independent axes** from [skill-router.json](../skill-router.json):
   - `anime_cel_toon` ([anime-cel-toon.md](../../lessons/art-styles/anime-cel-toon.md))
   - `lowpoly_flat_minimal` ([lowpoly-flat-minimal.md](../../lessons/art-styles/lowpoly-flat-minimal.md))
   - `ink_wash_painterly` ([ink-wash-painterly.md](../../lessons/art-styles/ink-wash-painterly.md))
-  - *Built-in mix presets in `skill-router.json`:* `wuxia_jx3d_signature` (`55% PBR + 30% HandPainted + 15% InkWash`), `genshin_stylized` (`65% AnimeCel + 25% HandPainted + 10% PBR`), `arcane_painterly` (`50% HandPainted + 35% PBR + 15% InkWash`), `ghibli_watercolor` (`55% AnimeCel + 30% InkWash + 15% HandPainted`).
+  - *Built-in mix presets in `skill-router.json`:* `wuxia_jx3d_signature` (`55% PBR + 30% HandPainted + 15% InkWash`), `stylized_wuxia_painterly` (`55% HandPainted + 25% InkWash + 20% AnimeCel`), `genshin_stylized` (`65% AnimeCel + 25% HandPainted + 10% PBR`), `arcane_painterly` (`50% HandPainted + 35% PBR + 15% InkWash`), `ghibli_watercolor` (`55% AnimeCel + 30% InkWash + 15% HandPainted`).
 - **Axis B — `architecturalStyle` (Cultural & Structural Grammar):** `east_asian_classical` | `european_medieval` | `modern_urban_scifi` (see [lessons/README.md](../../lessons/README.md)).
 
 ## 2. Layered Style-Mix Rules (Zero Visual Conflict)

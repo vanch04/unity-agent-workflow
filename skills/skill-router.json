@@ -22,6 +22,7 @@
   },
   "visualStylePresets": {
     "wuxia_jx3d_signature": {"primary": ["semi_realistic_pbr", 0.55], "secondary": [["handpainted_stylized", 0.30], ["ink_wash_painterly", 0.15]]},
+    "stylized_wuxia_painterly": {"primary": ["handpainted_stylized", 0.55], "secondary": [["ink_wash_painterly", 0.25], ["anime_cel_toon", 0.20]]},
     "genshin_stylized": {"primary": ["anime_cel_toon", 0.65], "secondary": [["handpainted_stylized", 0.25], ["semi_realistic_pbr", 0.10]]},
     "arcane_painterly": {"primary": ["handpainted_stylized", 0.50], "secondary": [["semi_realistic_pbr", 0.35], ["ink_wash_painterly", 0.15]]},
     "ghibli_watercolor": {"primary": ["anime_cel_toon", 0.55], "secondary": [["ink_wash_painterly", 0.30], ["handpainted_stylized", 0.15]]}
