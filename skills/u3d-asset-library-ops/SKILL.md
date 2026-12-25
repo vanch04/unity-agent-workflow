@@ -11,30 +11,18 @@ Read [copy-optimize and report contract](references/copy-optimize-and-report-con
 
 ## 3 Non-Negotiable Rules
 
-1. **NEVER Modify Original Artist Assets (Zero Mutation Guardrail):**
-   - Treat original folders (`Assets/ArtResources/`, `Assets/Art/`, `Assets/Prefabs/`, `Assets/Terrain_Data/`, etc.) as **strictly read-only**.
-   - NEVER edit, rename, move, reimport-overwrite, add colliders to, swap shaders on, or alter `globalScale`/texture import settings on original artist files.
-2. **Strict Copy-Before-Optimize (`Assets/_AI_Generated/Optimized/`):**
-   - Whenever an existing asset needs optimization or adaptation (wrapping a raw `.fbx` into a grounded Prefab with bottom-center pivot `Y = 0`, adding a `LODGroup`, replacing heavy `MeshCollider`s with primitive `BoxCollider`/`CapsuleCollider`, enabling `GPU Instancing` on cloned materials, resizing/ASTC-compressing copied textures, cloning `TerrainData`/`TerrainLayer`s, or adapting BIRP↔URP shaders), **ALWAYS copy/clone the asset into `Assets/_AI_Generated/Optimized/{Prefabs,Materials,Textures,Meshes}/` (or `Assets/_AI_Generated/Terrain/`) FIRST**, and apply edits strictly to the AI copy.
-   - Avoid `" 1."` duplicate filenames (some projects run `OverwriteImporter` dialogs on `" 1."` paths); always write clean deterministic paths inside `Assets/_AI_Generated/`.
-3. **Mandatory Unified AI Asset Report on Every Change (`ExportAiAssetReport.cs`):**
-   - Every time ANY file inside `Assets/_AI_Generated/` is added, copied, optimized, generated from scratch, moved, or deleted (whether by `u3d-asset-library-ops`, `u3d-asset-generation`, or `u3d-level-layout`), run `<kit>/scripts/unity/Checks/ExportAiAssetReport.cs` to update:
-     - `artifacts/ai-asset-report.json` (machine-readable inventory + provenance + change delta)
-     - `artifacts/ai-asset-report.md` (human-readable report listing KPIs, latest delta, Original→Optimized before/after metrics, intact-original check, and full `Assets/_AI_Generated/` ledger).
+1. **NEVER Modify Original Artist Assets (Zero Mutation):** Treat original folders (`Assets/ArtResources/`, `Assets/Art/`, `Assets/Prefabs/`, `Assets/Terrain_Data/`) as **strictly read-only** — never edit, rename, move, swap shaders, add colliders, or alter `globalScale`/import settings on originals.
+2. **Strict Copy-Before-Optimize (`Assets/_AI_Generated/Optimized/`):** Before any optimization or adaptation (bottom-center `Y = 0` Prefab wrapper, `LODGroup`, primitive `BoxCollider`/`CapsuleCollider`, `GPU Instancing` material clone, resized/ASTC texture copy, cloned `TerrainData`/`TerrainLayer`, or BIRP↔URP shader swap), **copy/clone into `Assets/_AI_Generated/Optimized/` first** with clean deterministic names (avoid `" 1."` duplicates).
+3. **Mandatory Unified AI Asset Report (`ExportAiAssetReport.cs`):** After EVERY add/copy/optimize/move/delete inside `Assets/_AI_Generated/`, run `<kit>/scripts/unity/Checks/ExportAiAssetReport.cs` to refresh compact `artifacts/ai-asset-report.md` (`<= 8 KB`) and machine DB `artifacts/ai-asset-report.json`.
 
-## 4-Phase Library-First Workflow
+## 4-Phase Library-First Workflow (Token-Safe Anti-Overflow)
 
-1. **Phase O1 — Non-Destructive Library Indexing (`IndexAssetLibrary.cs`):**
-   - Run `<kit>/scripts/unity/Checks/IndexAssetLibrary.cs` via `unity command script run` (0 domain reloads) on the target library roots.
-   - Outputs `Assets/_AI_Generated/Data/Catalogs/asset-library-catalog.json` (or `Assets/Data/Catalogs/` in greenfield projects) containing every FBX/Prefab's real post-`globalScale` world bounds (`width`, `depth`, `height`, `pivotMinY`), triangle count, submesh/material count, shaders, GPU Instancing state, LOD count, collider types, and semantic tags — plus optional offscreen thumbnail contact sheets under `artifacts/catalog/` so AI selects assets visually instead of guessing numeric IDs.
-2. **Phase O2 — Gap Audit (Reuse vs. Copy-Optimize vs. Generate-From-Scratch):**
-   - Match required level landmarks, walls, ground tiles, props, and foliage against `asset-library-catalog.json`:
-     - **Direct Reuse:** Original asset is already clean, properly scaled, and pipeline-compatible → reference directly in read-only mode or wrap as a lightweight Prefab Variant in `Assets/_AI_Generated/Optimized/Prefabs/`.
-     - **Copy-Optimize:** Original asset needs grounded pivot wrapper, primitive colliders, `LODGroup`, GPU-instanced cloned material, ASTC texture copy, or BIRP↔URP material adaptation → clone into `Assets/_AI_Generated/Optimized/` and log provenance (`sourceAssetPath`, `changesApplied`, `beforeMetrics`) in `Assets/_AI_Generated/Data/Catalogs/ai-asset-manifest.json`.
-     - **Gap Asset (Missing from Library):** Delegate to [u3d-asset-generation](../u3d-asset-generation/SKILL.md) to generate cleanly inside `Assets/_AI_Generated/Generated/` and log `originType = "GeneratedFromScratch"` in `ai-asset-manifest.json`.
-3. **Phase O3 — Non-Destructive Optimization Execution:**
-   - Run project-specific out-of-Assets builders (`AgentBuilders/`) to generate cloned materials/prefabs/LODs/colliders inside `Assets/_AI_Generated/Optimized/` and update `ai-asset-manifest.json`.
-   - Verify via `git status` (or file timestamps/hashes) that **zero** files inside original artist folders were modified.
-4. **Phase O4 — Mandatory Unified AI Asset Report & Audit:**
-   - Run `<kit>/scripts/unity/Checks/ExportAiAssetReport.cs` (`ExportAiAssetReport.RunJson`) to regenerate `artifacts/ai-asset-report.json` and `artifacts/ai-asset-report.md`.
-   - Run pipeline-aware `<kit>/scripts/unity/Checks/AuditMobileBudget.cs` on the target scene to confirm zero shader/collider/terrain errors.
+> **Hard Context Rule:** **NEVER `read_file` full `asset-library-catalog.json` or `artifacts/ai-asset-report.json`** (400 KB–4 MB = 100K–1M+ tokens!). Read `asset-library-summary.json` (`< 6 KB`), filter Top-K candidates offline via `<kit>/scripts/python/query_asset_catalog.py` (`~400 tokens`), then visually confirm 1 contact sheet via `RenderSpecificPathsJson`.
+
+1. **Phase O1 — Incremental Indexing (`IndexAssetLibrary.cs`):** Run `IndexAssetLibrary.IndexToJson` via `unity command script run` (0 domain reloads). Caches by `GUID` + `AssetDatabase.GetAssetDependencyHash` (skips unchanged assets, preserves `semanticRole`/`semanticTags`, unloads unused assets every 100 fresh items) and emits `asset-library-summary.json` + `asset-library-catalog.json`. Query candidates offline via `query_asset_catalog.py --category Architecture --target-size WxDxH --top 15` (`--format paths` feeds `RenderSpecificPathsJson` for 1 contact sheet with `1.70 m` scale posts).
+2. **Phase O2 — Gap Audit (Reuse vs. Copy-Optimize vs. Generate):** Match landmarks/props/foliage via `query_asset_catalog.py`:
+   - **Direct Reuse:** Clean & pipeline-compatible → reference read-only or wrap as lightweight Prefab Variant in `Assets/_AI_Generated/Optimized/Prefabs/`.
+   - **Copy-Optimize:** Needs pivot/collider/LOD/instancing/shader fix → clone into `Assets/_AI_Generated/Optimized/` and log provenance in `Assets/_AI_Generated/Data/Catalogs/ai-asset-manifest.json`.
+   - **Gap Asset:** Missing from library → delegate to [u3d-asset-generation](../u3d-asset-generation/SKILL.md) under `Assets/_AI_Generated/Generated/`.
+3. **Phase O3 — Non-Destructive Execution:** Run out-of-Assets builders (`AgentBuilders/`) to write clones into `Assets/_AI_Generated/Optimized/` + update `ai-asset-manifest.json`; verify via `git status` that zero original artist files changed.
+4. **Phase O4 — Report & Budget Audit:** Run `<kit>/scripts/unity/Checks/ExportAiAssetReport.cs` (`RunJson`) and pipeline-aware `<kit>/scripts/unity/Checks/AuditMobileBudget.cs` (`0` errors).

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using Newtonsoft.Json;
 using UnityEditor;
 using UnityEngine;
@@ -9,8 +10,17 @@ using UnityEngine.Rendering;
 
 /// <summary>
 /// Non-Destructive Read-Only Asset Library Indexer & Offscreen Thumbnail Renderer kept OUTSIDE Assets/.
-/// Measures true post-globalScale world bounds (W x D x H), pivot offset (minY), triangle count,
-/// LODGroup count, collider types, shaders, and GPU Instancing state without mutating a single original asset.
+///
+/// Anti-Context-Overflow & Incremental Indexing Architecture (Layers 1 + 3):
+///   - Stores Unity GUID + AssetDatabase.GetAssetDependencyHash(path) per asset so re-indexing skips
+///     unchanged assets (0 LoadAssetAtPath / 0 Instantiate) and preserves any existing semantic tags.
+///   - Calls EditorUtility.UnloadUnusedAssetsImmediate() every 100 freshly inspected assets to keep
+///     Unity Editor memory flat even on 5,000+ asset libraries.
+///   - Emits TWO files:
+///       1. Full machine DB (`asset-library-catalog.json`) — NEVER read raw into LLM context; query via
+///          `<kit>/scripts/python/query_asset_catalog.py` to return Top-K candidates (< 500 tokens).
+///       2. Ultra-compact summary (`asset-library-summary.json`, ~1-3 KB / < 800 tokens) — always safe
+///          for the AI agent to read at session start regardless of library size.
 ///
 /// Usage:
 ///   unity command script run --project-path <project> --caller plugin --skill u3d-asset-library-ops -- \
@@ -18,14 +28,23 @@ using UnityEngine.Rendering;
 ///     --entry IndexAssetLibrary.IndexToJson \
 ///     --args '["Assets/ArtResources/Environment/SM", "Assets/_AI_Generated/Data/Catalogs/asset-library-catalog.json"]'
 ///
+///   # Force full rebuild (ignore Hash128 cache):
 ///   unity command script run --project-path <project> --caller plugin --skill u3d-asset-library-ops -- \
 ///     --file "<kit>/scripts/unity/Checks/IndexAssetLibrary.cs" \
-///     --entry IndexAssetLibrary.RenderThumbnailsJson \
-///     --args '["Assets/_AI_Generated/Data/Catalogs/asset-library-catalog.json", "BaLangHuyen,LamAn,TuongDuong,LongMon,New,Plant,Rocks", "artifacts/catalog/balanghuyen-candidates.png", 6, 192, 60]'
+///     --entry IndexAssetLibrary.IndexIncrementalToJson \
+///     --args '["Assets/ArtResources/Environment/SM", "Assets/_AI_Generated/Data/Catalogs/asset-library-catalog.json", true]'
+///
+///   # Render 1 visual contact sheet for the exact Top-K candidates returned by query_asset_catalog.py --format paths:
+///   unity command script run --project-path <project> --caller plugin --skill u3d-asset-library-ops -- \
+///     --file "<kit>/scripts/unity/Checks/IndexAssetLibrary.cs" \
+///     --entry IndexAssetLibrary.RenderSpecificPathsJson \
+///     --args '["Assets/.../A.fbx,Assets/.../B.fbx", "artifacts/catalog/candidates.png", 4, 224]'
 /// </summary>
 [Serializable]
 public class AssetLibraryEntry
 {
+    public string guid;
+    public string dependencyHash;
     public string assetPath;
     public string name;
     public string assetType;
@@ -48,11 +67,14 @@ public class AssetLibraryEntry
     public bool allMaterialsInstanced;
     public int maxTextureSize;
     public string[] shaders;
+    public string semanticRole;
+    public string[] semanticTags;
 }
 
 [Serializable]
 public class TerrainLayerCatalogEntry
 {
+    public string guid;
     public string assetPath;
     public string name;
     public float tileSizeX;
@@ -64,13 +86,73 @@ public class TerrainLayerCatalogEntry
 [Serializable]
 public class AssetLibraryCatalogData
 {
+    public int schemaVersion;
     public string generatedUtc;
+    public string unityVersion;
     public string rootFolder;
     public string activePipeline;
+    public string summaryPath;
     public int totalAssets;
     public int totalTerrainLayers;
     public AssetLibraryEntry[] assets;
     public TerrainLayerCatalogEntry[] terrainLayers;
+}
+
+[Serializable]
+public class CategorySummaryData
+{
+    public string category;
+    public int count;
+    public float minWidthM;
+    public float maxWidthM;
+    public float minHeightM;
+    public float maxHeightM;
+    public int avgTris;
+    public int maxTris;
+    public int withLodCount;
+    public int withMeshColliderCount;
+    public int instancedCount;
+}
+
+[Serializable]
+public class CategoryRegionSummaryData
+{
+    public string category;
+    public string regionTag;
+    public int count;
+    public float minHeightM;
+    public float maxHeightM;
+    public int maxTris;
+}
+
+[Serializable]
+public class TerrainLayerGroupSummaryData
+{
+    public string folder;
+    public int count;
+    public string[] sampleNames;
+}
+
+[Serializable]
+public class AssetLibrarySummaryData
+{
+    public int schemaVersion;
+    public string generatedUtc;
+    public string unityVersion;
+    public string rootFolder;
+    public string activePipeline;
+    public string fullCatalogPath;
+    public string agentRule;
+    public string queryExample;
+    public int totalAssets;
+    public int totalTerrainLayers;
+    public int taggedAssetsCount;
+    public int reusedFromCacheCount;
+    public int inspectedFreshCount;
+    public long elapsedMs;
+    public CategorySummaryData[] byCategory;
+    public CategoryRegionSummaryData[] byCategoryRegion;
+    public TerrainLayerGroupSummaryData[] terrainLayerGroups;
 }
 
 [Serializable]
@@ -101,20 +183,73 @@ public class ThumbnailSheetSummaryData
 public class IndexSummaryData
 {
     public string outJsonPath;
+    public string summaryJsonPath;
     public string activePipeline;
+    public string unityVersion;
     public int totalAssets;
     public int totalTerrainLayers;
+    public int reusedFromCacheCount;
+    public int inspectedFreshCount;
+    public int removedFromCacheCount;
+    public long elapsedMs;
+    public long catalogSizeBytes;
+    public long summarySizeBytes;
 }
 
 public static class IndexAssetLibrary
 {
+    private const int UnloadInterval = 100;
+    private static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false);
+
     public static string IndexToJson(string rootFolder, string outJsonPath)
     {
+        return IndexIncrementalToJson(rootFolder, outJsonPath, false);
+    }
+
+    public static string IndexIncrementalToJson(string rootFolder, string outJsonPath, bool forceFullRebuild)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         if (string.IsNullOrEmpty(rootFolder)) rootFolder = "Assets/ArtResources/Environment/SM";
         if (string.IsNullOrEmpty(outJsonPath)) outJsonPath = "Assets/_AI_Generated/Data/Catalogs/asset-library-catalog.json";
+        rootFolder = NormalizePath(rootFolder);
+        outJsonPath = NormalizePath(outJsonPath);
+        string summaryJsonPath = DeriveSummaryPath(outJsonPath);
+
+        string fullOut = ResolveProjectPath(outJsonPath);
+        string fullSummaryOut = ResolveProjectPath(summaryJsonPath);
+
+        // Load existing catalog cache keyed by GUID (fallback assetPath) so unchanged assets
+        // skip LoadAssetAtPath/Instantiate and preserve any prior semanticRole/semanticTags.
+        var cacheByGuid = new Dictionary<string, AssetLibraryEntry>(StringComparer.OrdinalIgnoreCase);
+        var cacheByPath = new Dictionary<string, AssetLibraryEntry>(StringComparer.OrdinalIgnoreCase);
+        int previousCount = 0;
+
+        if (File.Exists(fullOut))
+        {
+            try
+            {
+                var prev = JsonConvert.DeserializeObject<AssetLibraryCatalogData>(File.ReadAllText(fullOut, Encoding.UTF8));
+                if (prev != null && prev.assets != null)
+                {
+                    previousCount = prev.assets.Length;
+                    foreach (var a in prev.assets)
+                    {
+                        if (a == null) continue;
+                        if (!string.IsNullOrEmpty(a.guid)) cacheByGuid[a.guid] = a;
+                        if (!string.IsNullOrEmpty(a.assetPath)) cacheByPath[NormalizePath(a.assetPath)] = a;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[IndexAssetLibrary] Could not read previous catalog cache '{outJsonPath}': {ex.Message}");
+            }
+        }
 
         var entries = new List<AssetLibraryEntry>();
         var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int reusedCount = 0;
+        int freshCount = 0;
 
         if (AssetDatabase.IsValidFolder(rootFolder))
         {
@@ -123,65 +258,215 @@ public static class IndexAssetLibrary
 
             foreach (var guid in modelGuids.Concat(prefabGuids))
             {
-                string path = AssetDatabase.GUIDToAssetPath(guid);
+                string path = NormalizePath(AssetDatabase.GUIDToAssetPath(guid));
                 if (string.IsNullOrEmpty(path) || !seenPaths.Add(path)) continue;
                 string ext = Path.GetExtension(path).ToLowerInvariant();
                 if (ext != ".fbx" && ext != ".prefab" && ext != ".obj" && ext != ".glb") continue;
 
-                var entry = InspectAssetReadOnly(path);
-                if (entry != null) entries.Add(entry);
+                string depHash = AssetDatabase.GetAssetDependencyHash(path).ToString();
+                AssetLibraryEntry prevEntry = null;
+                if (!string.IsNullOrEmpty(guid)) cacheByGuid.TryGetValue(guid, out prevEntry);
+                if (prevEntry == null) cacheByPath.TryGetValue(path, out prevEntry);
+
+                bool cacheHit = !forceFullRebuild
+                    && prevEntry != null
+                    && !string.IsNullOrEmpty(prevEntry.dependencyHash)
+                    && !string.IsNullOrEmpty(depHash)
+                    && string.Equals(prevEntry.dependencyHash, depHash, StringComparison.Ordinal)
+                    && string.Equals(NormalizePath(prevEntry.assetPath), path, StringComparison.OrdinalIgnoreCase);
+
+                if (cacheHit)
+                {
+                    if (string.IsNullOrEmpty(prevEntry.guid)) prevEntry.guid = guid;
+                    if (prevEntry.semanticTags == null) prevEntry.semanticTags = Array.Empty<string>();
+                    if (prevEntry.semanticRole == null) prevEntry.semanticRole = "";
+                    entries.Add(prevEntry);
+                    reusedCount++;
+                    continue;
+                }
+
+                var entry = InspectAssetReadOnly(path, guid, depHash, prevEntry);
+                if (entry != null)
+                {
+                    entries.Add(entry);
+                    freshCount++;
+                    if (freshCount % UnloadInterval == 0)
+                    {
+                        EditorUtility.UnloadUnusedAssetsImmediate();
+                    }
+                }
             }
+        }
+
+        if (freshCount > 0)
+        {
+            EditorUtility.UnloadUnusedAssetsImmediate();
         }
 
         entries.Sort((a, b) => string.CompareOrdinal(a.assetPath, b.assetPath));
 
-        // Also index all TerrainLayers in project (read-only)
+        // Also index all TerrainLayers in project (read-only, excluding Assets/_AI_Generated/)
         var tlEntries = new List<TerrainLayerCatalogEntry>();
         foreach (var guid in AssetDatabase.FindAssets("t:TerrainLayer"))
         {
-            string path = AssetDatabase.GUIDToAssetPath(guid);
+            string path = NormalizePath(AssetDatabase.GUIDToAssetPath(guid));
             if (string.IsNullOrEmpty(path) || path.StartsWith("Assets/_AI_Generated/", StringComparison.OrdinalIgnoreCase))
                 continue;
             var tl = AssetDatabase.LoadAssetAtPath<TerrainLayer>(path);
             if (tl == null) continue;
             tlEntries.Add(new TerrainLayerCatalogEntry
             {
+                guid = guid,
                 assetPath = path,
                 name = tl.name,
                 tileSizeX = tl.tileSize.x,
                 tileSizeY = tl.tileSize.y,
-                diffuseTexture = tl.diffuseTexture != null ? AssetDatabase.GetAssetPath(tl.diffuseTexture) : "",
-                normalTexture = tl.normalMapTexture != null ? AssetDatabase.GetAssetPath(tl.normalMapTexture) : ""
+                diffuseTexture = tl.diffuseTexture != null ? NormalizePath(AssetDatabase.GetAssetPath(tl.diffuseTexture)) : "",
+                normalTexture = tl.normalMapTexture != null ? NormalizePath(AssetDatabase.GetAssetPath(tl.normalMapTexture)) : ""
             });
         }
         tlEntries.Sort((a, b) => string.CompareOrdinal(a.assetPath, b.assetPath));
 
+        sw.Stop();
+        string nowUtc = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
+        string activePipeline = DetectActivePipeline();
+
         var catalog = new AssetLibraryCatalogData
         {
-            generatedUtc = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"),
+            schemaVersion = 2,
+            generatedUtc = nowUtc,
+            unityVersion = Application.unityVersion,
             rootFolder = rootFolder,
-            activePipeline = DetectActivePipeline(),
+            activePipeline = activePipeline,
+            summaryPath = summaryJsonPath,
             totalAssets = entries.Count,
             totalTerrainLayers = tlEntries.Count,
             assets = entries.ToArray(),
             terrainLayers = tlEntries.ToArray()
         };
 
-        string fullOut = ResolveProjectPath(outJsonPath);
+        var summary = BuildCompactSummary(
+            catalog,
+            outJsonPath,
+            reusedCount,
+            freshCount,
+            sw.ElapsedMilliseconds);
+
         Directory.CreateDirectory(Path.GetDirectoryName(fullOut));
-        File.WriteAllText(fullOut, JsonConvert.SerializeObject(catalog, Formatting.Indented));
+        string catalogJson = JsonConvert.SerializeObject(catalog, Formatting.Indented);
+        File.WriteAllText(fullOut, catalogJson, Utf8NoBom);
+
+        Directory.CreateDirectory(Path.GetDirectoryName(fullSummaryOut));
+        string summaryJson = JsonConvert.SerializeObject(summary, Formatting.Indented);
+        File.WriteAllText(fullSummaryOut, summaryJson, Utf8NoBom);
+
         if (outJsonPath.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase))
-        {
             AssetDatabase.ImportAsset(outJsonPath);
+        if (summaryJsonPath.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase))
+            AssetDatabase.ImportAsset(summaryJsonPath);
+
+        int removedCount = Math.Max(0, previousCount - reusedCount - Math.Min(freshCount, Math.Max(0, previousCount - reusedCount)));
+        if (cacheByPath.Count > 0)
+        {
+            removedCount = cacheByPath.Keys.Count(p => !seenPaths.Contains(p));
         }
 
         return JsonConvert.SerializeObject(new IndexSummaryData
         {
             outJsonPath = outJsonPath,
-            activePipeline = catalog.activePipeline,
+            summaryJsonPath = summaryJsonPath,
+            activePipeline = activePipeline,
+            unityVersion = Application.unityVersion,
             totalAssets = catalog.totalAssets,
-            totalTerrainLayers = catalog.totalTerrainLayers
+            totalTerrainLayers = catalog.totalTerrainLayers,
+            reusedFromCacheCount = reusedCount,
+            inspectedFreshCount = freshCount,
+            removedFromCacheCount = removedCount,
+            elapsedMs = sw.ElapsedMilliseconds,
+            catalogSizeBytes = Encoding.UTF8.GetByteCount(catalogJson),
+            summarySizeBytes = Encoding.UTF8.GetByteCount(summaryJson)
         }, Formatting.Indented);
+    }
+
+    private static AssetLibrarySummaryData BuildCompactSummary(
+        AssetLibraryCatalogData catalog,
+        string fullCatalogRelPath,
+        int reusedCount,
+        int freshCount,
+        long elapsedMs)
+    {
+        var byCat = catalog.assets
+            .GroupBy(a => a.category ?? "Other")
+            .OrderByDescending(g => g.Count())
+            .Select(g => new CategorySummaryData
+            {
+                category = g.Key,
+                count = g.Count(),
+                minWidthM = (float)Math.Round(g.Min(x => x.width), 2),
+                maxWidthM = (float)Math.Round(g.Max(x => x.width), 2),
+                minHeightM = (float)Math.Round(g.Min(x => x.height), 2),
+                maxHeightM = (float)Math.Round(g.Max(x => x.height), 2),
+                avgTris = (int)Math.Round(g.Average(x => x.lod0Triangles)),
+                maxTris = g.Max(x => x.lod0Triangles),
+                withLodCount = g.Count(x => x.hasLodGroup),
+                withMeshColliderCount = g.Count(x => x.hasMeshCollider),
+                instancedCount = g.Count(x => x.allMaterialsInstanced)
+            })
+            .ToArray();
+
+        var byCatReg = catalog.assets
+            .GroupBy(a => new { Category = a.category ?? "Other", Region = a.regionTag ?? "Shared" })
+            .OrderBy(g => g.Key.Category, StringComparer.OrdinalIgnoreCase)
+            .ThenByDescending(g => g.Count())
+            .Select(g => new CategoryRegionSummaryData
+            {
+                category = g.Key.Category,
+                regionTag = g.Key.Region,
+                count = g.Count(),
+                minHeightM = (float)Math.Round(g.Min(x => x.height), 2),
+                maxHeightM = (float)Math.Round(g.Max(x => x.height), 2),
+                maxTris = g.Max(x => x.lod0Triangles)
+            })
+            .ToArray();
+
+        var tlGroups = catalog.terrainLayers
+            .GroupBy(t =>
+            {
+                string dir = NormalizePath(Path.GetDirectoryName(t.assetPath) ?? "");
+                return string.IsNullOrEmpty(dir) ? "(root)" : dir;
+            })
+            .OrderByDescending(g => g.Count())
+            .Select(g => new TerrainLayerGroupSummaryData
+            {
+                folder = g.Key,
+                count = g.Count(),
+                sampleNames = g.Select(x => x.name).Take(6).ToArray()
+            })
+            .ToArray();
+
+        int taggedCount = catalog.assets.Count(a =>
+            !string.IsNullOrEmpty(a.semanticRole) || (a.semanticTags != null && a.semanticTags.Length > 0));
+
+        return new AssetLibrarySummaryData
+        {
+            schemaVersion = 2,
+            generatedUtc = catalog.generatedUtc,
+            unityVersion = catalog.unityVersion,
+            rootFolder = catalog.rootFolder,
+            activePipeline = catalog.activePipeline,
+            fullCatalogPath = fullCatalogRelPath,
+            agentRule = "NEVER read_file fullCatalogPath directly (100K-1M+ tokens). Query Top-K candidates offline via scripts/python/query_asset_catalog.py, then visually verify 1 contact sheet via RenderSpecificPathsJson.",
+            queryExample = $"python -B <kit>/scripts/python/query_asset_catalog.py \"{fullCatalogRelPath}\" --category Architecture --target-size 10x8x6 --top 15",
+            totalAssets = catalog.totalAssets,
+            totalTerrainLayers = catalog.totalTerrainLayers,
+            taggedAssetsCount = taggedCount,
+            reusedFromCacheCount = reusedCount,
+            inspectedFreshCount = freshCount,
+            elapsedMs = elapsedMs,
+            byCategory = byCat,
+            byCategoryRegion = byCatReg,
+            terrainLayerGroups = tlGroups
+        };
     }
 
     public static string RenderThumbnailsJson(
@@ -196,7 +481,7 @@ public static class IndexAssetLibrary
         if (!File.Exists(fullCat))
             throw new FileNotFoundException("Catalog JSON not found", fullCat);
 
-        var catalog = JsonConvert.DeserializeObject<AssetLibraryCatalogData>(File.ReadAllText(fullCat));
+        var catalog = JsonConvert.DeserializeObject<AssetLibraryCatalogData>(File.ReadAllText(fullCat, Encoding.UTF8));
         var filters = (filterCsv ?? "")
             .Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries)
             .Select(s => s.Trim())
@@ -225,14 +510,16 @@ public static class IndexAssetLibrary
     {
         var paths = (pathsCsv ?? "")
             .Split(new[] { ',', ';', '|' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(s => s.Trim())
+            .Select(s => NormalizePath(s.Trim()))
             .Where(s => s.Length > 0)
             .ToArray();
 
         var selected = new List<AssetLibraryEntry>();
         foreach (var p in paths)
         {
-            var e = InspectAssetReadOnly(p);
+            string guid = AssetDatabase.AssetPathToGUID(p);
+            string depHash = AssetDatabase.GetAssetDependencyHash(p).ToString();
+            var e = InspectAssetReadOnly(p, guid, depHash, null);
             if (e != null) selected.Add(e);
         }
         return RenderAssetListSheet(selected, outPngPath, cols, tileSize);
@@ -378,15 +665,15 @@ public static class IndexAssetLibrary
             string manifestPath = Path.ChangeExtension(outPngPath, ".json");
             var summary = new ThumbnailSheetSummaryData
             {
-                outputPng = outPngPath,
-                outputManifestJson = manifestPath,
+                outputPng = NormalizePath(outPngPath),
+                outputManifestJson = NormalizePath(manifestPath),
                 renderedCount = items.Count,
                 cols = cols,
                 rows = rows,
                 tileSize = tileSize,
                 items = items.ToArray()
             };
-            File.WriteAllText(ResolveProjectPath(manifestPath), JsonConvert.SerializeObject(summary, Formatting.Indented));
+            File.WriteAllText(ResolveProjectPath(manifestPath), JsonConvert.SerializeObject(summary, Formatting.Indented), Utf8NoBom);
             return JsonConvert.SerializeObject(summary, Formatting.Indented);
         }
         finally
@@ -402,7 +689,11 @@ public static class IndexAssetLibrary
         }
     }
 
-    private static AssetLibraryEntry InspectAssetReadOnly(string assetPath)
+    private static AssetLibraryEntry InspectAssetReadOnly(
+        string assetPath,
+        string guid,
+        string dependencyHash,
+        AssetLibraryEntry previousEntry)
     {
         var go = AssetDatabase.LoadAssetAtPath<GameObject>(assetPath);
         if (go == null) return null;
@@ -506,6 +797,8 @@ public static class IndexAssetLibrary
         ParseCategoryAndRegion(assetPath, out string category, out string regionTag);
         return new AssetLibraryEntry
         {
+            guid = guid ?? "",
+            dependencyHash = dependencyHash ?? "",
             assetPath = assetPath,
             name = Path.GetFileNameWithoutExtension(assetPath),
             assetType = Path.GetExtension(assetPath).TrimStart('.').ToUpperInvariant(),
@@ -527,13 +820,26 @@ public static class IndexAssetLibrary
             uniqueMaterialCount = uniqueMats.Count,
             allMaterialsInstanced = uniqueMats.Count > 0 && allInstanced,
             maxTextureSize = maxTexSize,
-            shaders = shaderNames.OrderBy(s => s).ToArray()
+            shaders = shaderNames.OrderBy(s => s).ToArray(),
+            semanticRole = previousEntry != null ? (previousEntry.semanticRole ?? "") : "",
+            semanticTags = previousEntry != null && previousEntry.semanticTags != null
+                ? previousEntry.semanticTags
+                : Array.Empty<string>()
         };
+    }
+
+    private static string DeriveSummaryPath(string catalogPath)
+    {
+        if (catalogPath.EndsWith("-catalog.json", StringComparison.OrdinalIgnoreCase))
+            return catalogPath.Substring(0, catalogPath.Length - "-catalog.json".Length) + "-summary.json";
+        if (catalogPath.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+            return catalogPath.Substring(0, catalogPath.Length - ".json".Length) + "-summary.json";
+        return catalogPath + "-summary.json";
     }
 
     private static void ParseCategoryAndRegion(string assetPath, out string category, out string regionTag)
     {
-        string norm = assetPath.Replace("\\", "/");
+        string norm = NormalizePath(assetPath);
         category = "Other";
         if (norm.IndexOf("1_Architecture", StringComparison.OrdinalIgnoreCase) >= 0) category = "Architecture";
         else if (norm.IndexOf("2_Ground", StringComparison.OrdinalIgnoreCase) >= 0) category = "Ground";
@@ -592,6 +898,8 @@ public static class IndexAssetLibrary
         if (tn.IndexOf("HD", StringComparison.OrdinalIgnoreCase) >= 0) return "HDRP";
         return tn;
     }
+
+    private static string NormalizePath(string p) => (p ?? "").Replace("\\", "/");
 
     private static string ResolveProjectPath(string relOrAbs)
     {

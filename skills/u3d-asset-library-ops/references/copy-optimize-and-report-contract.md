@@ -8,7 +8,8 @@ To support both **Type A (Greenfield Scratch URP)** and **Type B (Existing Libra
 Assets/_AI_Generated/
 ├── Data/
 │   ├── Catalogs/
-│   │   ├── asset-library-catalog.json   # Read-only index of original artist library (bounds, tris, LODs, shaders)
+│   │   ├── asset-library-summary.json   # Compact AI-readable summary (< 3 KB: category x region stats & query hint)
+│   │   ├── asset-library-catalog.json   # Full read-only DB (GUID + Hash128 cached; NEVER read_file raw — query offline!)
 │   │   └── ai-asset-manifest.json       # Provenance manifest written by AI builders/optimizers
 │   ├── Layout/                          # Map calibrations, ground anchors, tilemap masks, placement catalogs
 │   └── Contours/                        # 2.5D silhouette contour JSONs (when generating ornaments from scratch)
@@ -87,4 +88,19 @@ The report MUST record:
 2. **Original-Safety Verification:** Confirms every `sourceAssetPath` referenced by `ClonedOptimized` / `ClonedAdapted` entries still exists outside `Assets/_AI_Generated/` and flags any unexpected missing source.
 3. **Change Delta vs. Previous Report:** Exact lists of **Added**, **Modified**, and **Removed** AI assets since the previous run.
 4. **Before vs. After Optimization Table:** Original asset path → AI optimized path, triangle counts, LOD tiers added, colliders simplified, GPU Instancing enabled, shader/pipeline status, and active scene reference counts.
-5. **Full Inventory Ledger:** Complete categorized list of everything under `Assets/_AI_Generated/`.
+5. **Token-Safe Compact View + Full Machine Ledger:** `artifacts/ai-asset-report.md` stays compact (`<= 8 KB` — KPIs, subtree rollup, latest delta, Copy-Before-Optimize ledger, key Scenes/Terrains & Top 25 Prefabs), while `artifacts/ai-asset-report.json` stores the full inventory queried offline via `python -B <kit>/scripts/python/query_asset_catalog.py artifacts/ai-asset-report.json --mode report --top 20`.
+
+## 4. Token-Safe Library Query Workflow (`query_asset_catalog.py`)
+
+Never load full `asset-library-catalog.json` or `artifacts/ai-asset-report.json` into LLM context:
+
+```bash
+# 1. Read <project>/Assets/_AI_Generated/Data/Catalogs/asset-library-summary.json (< 3 KB) first.
+# 2. Filter Top-12..16 candidates offline (rotation-aware WxDxH matching):
+python -B <kit>/scripts/python/query_asset_catalog.py <catalog.json> \
+  --category Architecture --region BaLangHuyen,Shared --target-size 10x8x6 --max-tris 6500 --top 12
+
+# 3. Export CSV paths for 1 visual contact sheet (with 1.70m scale posts):
+python -B <kit>/scripts/python/query_asset_catalog.py <catalog.json> \
+  --category Architecture --target-size 10x8x6 --top 12 --format paths
+```

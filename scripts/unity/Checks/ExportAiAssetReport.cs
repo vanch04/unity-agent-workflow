@@ -140,6 +140,8 @@ public static class ExportAiAssetReport
     private const string DefaultManifestPath = "Assets/_AI_Generated/Data/Catalogs/ai-asset-manifest.json";
     private const string DefaultReportJson = "artifacts/ai-asset-report.json";
     private const string DefaultReportMd = "artifacts/ai-asset-report.md";
+    private const int UnloadInterval = 150;
+    private static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false);
 
     public static string RunJson()
     {
@@ -211,6 +213,7 @@ public static class ExportAiAssetReport
                 .Where(f => !f.EndsWith(".meta", StringComparison.OrdinalIgnoreCase))
                 .OrderBy(f => f, StringComparer.OrdinalIgnoreCase);
 
+            int inspectedPrefabs = 0;
             foreach (var absFile in files)
             {
                 string relPath = NormalizePath(absFile.Substring(projectRoot.Length + 1));
@@ -219,12 +222,20 @@ public static class ExportAiAssetReport
 
                 var item = InspectAiAsset(relPath, fi, mfEntry, projectRoot);
                 items.Add(item);
+                if (fi.Extension.Equals(".prefab", StringComparison.OrdinalIgnoreCase))
+                {
+                    inspectedPrefabs++;
+                    if (inspectedPrefabs % UnloadInterval == 0)
+                        EditorUtility.UnloadUnusedAssetsImmediate();
+                }
 
                 if (!string.IsNullOrEmpty(item.sourceAssetPath) && !item.sourceOriginalIntact)
                 {
                     missingOriginals.Add($"{item.aiAssetPath} -> MISSING {item.sourceAssetPath}");
                 }
             }
+            if (inspectedPrefabs > 0)
+                EditorUtility.UnloadUnusedAssetsImmediate();
         }
 
         // 4. Compute delta vs previous report
@@ -290,11 +301,11 @@ public static class ExportAiAssetReport
         };
 
         Directory.CreateDirectory(Path.GetDirectoryName(fullOutJson));
-        File.WriteAllText(fullOutJson, JsonConvert.SerializeObject(report, Formatting.Indented), Encoding.UTF8);
+        File.WriteAllText(fullOutJson, JsonConvert.SerializeObject(report, Formatting.Indented), Utf8NoBom);
 
         string fullOutMd = ResolveProjectPath(outMdRelPath);
         Directory.CreateDirectory(Path.GetDirectoryName(fullOutMd));
-        File.WriteAllText(fullOutMd, RenderMarkdownReport(report), Encoding.UTF8);
+        File.WriteAllText(fullOutMd, RenderMarkdownReport(report), Utf8NoBom);
 
         return JsonConvert.SerializeObject(new AiExportSummaryData
         {
@@ -513,6 +524,25 @@ public static class ExportAiAssetReport
         }
         sb.AppendLine();
 
+        // Subtree rollup so AI agents see the full layout at a glance without reading 500+ rows
+        var bySubtree = r.items
+            .GroupBy(i => string.IsNullOrEmpty(i.subtree) ? "(root)" : i.subtree)
+            .OrderByDescending(g => g.Count())
+            .ToArray();
+        if (bySubtree.Length > 0)
+        {
+            sb.AppendLine("### Breakdown by Subtree (`Assets/_AI_Generated/<subtree>/`)");
+            sb.AppendLine();
+            sb.AppendLine("| Subtree | Assets | Size (KB) |");
+            sb.AppendLine("| --- | ---: | ---: |");
+            foreach (var g in bySubtree)
+            {
+                double kb = g.Sum(x => x.fileSizeBytes) / 1024.0;
+                sb.AppendLine($"| `{g.Key}` | {g.Count()} | {kb:F1} |");
+            }
+            sb.AppendLine();
+        }
+
         sb.AppendLine("## 2. Latest Change Delta");
         sb.AppendLine();
         string prevInfo = string.IsNullOrEmpty(r.delta.previousReportUtc) ? "Initial report" : $"Since `{r.delta.previousReportUtc}`";
@@ -520,23 +550,25 @@ public static class ExportAiAssetReport
         sb.AppendLine($"- **Added:** `{r.delta.addedCount}` · **Modified:** `{r.delta.modifiedCount}` · **Removed:** `{r.delta.removedCount}`");
         if (r.delta.addedCount > 0)
         {
-            sb.AppendLine("- **Added Assets (up to 30):**");
-            foreach (var p in r.delta.added.Take(30)) sb.AppendLine($"  - `+ {p}`");
-            if (r.delta.addedCount > 30) sb.AppendLine($"  - *(+{r.delta.addedCount - 30} more in `artifacts/ai-asset-report.json`)*");
+            sb.AppendLine("- **Added Assets (up to 25):**");
+            foreach (var p in r.delta.added.Take(25)) sb.AppendLine($"  - `+ {p}`");
+            if (r.delta.addedCount > 25) sb.AppendLine($"  - *(+{r.delta.addedCount - 25} more — query via `query_asset_catalog.py --mode report --delta-only`)*");
         }
         if (r.delta.modifiedCount > 0)
         {
-            sb.AppendLine("- **Modified Assets:**");
-            foreach (var p in r.delta.modified.Take(30)) sb.AppendLine($"  - `~ {p}`");
+            sb.AppendLine("- **Modified Assets (up to 25):**");
+            foreach (var p in r.delta.modified.Take(25)) sb.AppendLine($"  - `~ {p}`");
+            if (r.delta.modifiedCount > 25) sb.AppendLine($"  - *(+{r.delta.modifiedCount - 25} more in `artifacts/ai-asset-report.json`)*");
         }
         if (r.delta.removedCount > 0)
         {
-            sb.AppendLine("- **Removed Assets:**");
-            foreach (var p in r.delta.removed.Take(30)) sb.AppendLine($"  - `- {p}`");
+            sb.AppendLine("- **Removed Assets (up to 25):**");
+            foreach (var p in r.delta.removed.Take(25)) sb.AppendLine($"  - `- {p}`");
+            if (r.delta.removedCount > 25) sb.AppendLine($"  - *(+{r.delta.removedCount - 25} more in `artifacts/ai-asset-report.json`)*");
         }
         sb.AppendLine();
 
-        // 3. Copy-Before-Optimize Ledger (ClonedOptimized / ClonedAdapted)
+        // 3. Copy-Before-Optimize Ledger (ClonedOptimized / ClonedAdapted, capped for token safety)
         var optimized = r.items.Where(i => !string.IsNullOrEmpty(i.sourceAssetPath)).ToArray();
         sb.AppendLine("## 3. Copy-Before-Optimize Ledger (Original vs. AI Copy)");
         sb.AppendLine();
@@ -548,7 +580,7 @@ public static class ExportAiAssetReport
         {
             sb.AppendLine("| AI Copy Path | Source Original (Read-Only) | Origin | Tris (Before→After) | LODs | Colliders | Instancing | Changes Applied |");
             sb.AppendLine("| --- | --- | --- | --- | --- | --- | --- | --- |");
-            foreach (var it in optimized)
+            foreach (var it in optimized.Take(40))
             {
                 string trisStr = it.lod0Triangles > 0 || it.beforeTriangles > 0 ? $"{it.beforeTriangles}→{it.lod0Triangles}" : "-";
                 string lodStr = it.assetCategory == "Prefab" ? $"{it.beforeLodCount}→{it.lodTierCount}" : "-";
@@ -557,15 +589,28 @@ public static class ExportAiAssetReport
                 string chg = it.changesApplied != null && it.changesApplied.Length > 0 ? string.Join("; ", it.changesApplied) : it.notes;
                 sb.AppendLine($"| `{it.aiAssetPath}` | `{it.sourceAssetPath}` | `{it.originType}` | {trisStr} | {lodStr} | {colStr} | {instStr} | {chg} |");
             }
+            if (optimized.Length > 40)
+                sb.AppendLine($"| *(+{optimized.Length - 40} more cloned items — query `artifacts/ai-asset-report.json`)* | | | | | | | |");
         }
         sb.AppendLine();
 
-        // 4. Full AI Asset Inventory
-        sb.AppendLine("## 4. Full `Assets/_AI_Generated/` Inventory");
+        // 4. Token-Safe Highlight Ledger (Scenes, Terrains, and Top 25 Prefabs by LOD0 tris;
+        //    complete machine ledger lives in artifacts/ai-asset-report.json — query offline!)
+        sb.AppendLine("## 4. Key AI Prefabs, Terrains & Scenes (Compact View)");
         sb.AppendLine();
-        sb.AppendLine("| Asset Path | Category | Origin | Scope | Metrics / Info |");
-        sb.AppendLine("| --- | --- | --- | --- | --- |");
-        foreach (var it in r.items)
+        sb.AppendLine("> To keep LLM context compact (`<= 8 KB`), only key Scenes/Terrains and the Top 25 Prefabs are listed below. Never `read_file` full `artifacts/ai-asset-report.json` — query any category/origin offline via `python -B <kit>/scripts/python/query_asset_catalog.py artifacts/ai-asset-report.json --mode report --category Prefab --top 20`.");
+        sb.AppendLine();
+        var highlights = r.items
+            .Where(i => i.assetCategory == "Scene" || i.assetCategory == "TerrainData")
+            .Concat(r.items.Where(i => i.assetCategory == "Prefab").OrderByDescending(i => i.lod0Triangles).Take(25))
+            .ToArray();
+        if (highlights.Length == 0)
+        {
+            highlights = r.items.Take(20).ToArray();
+        }
+        sb.AppendLine("| Asset Path | Category | Origin | Metrics / Info |");
+        sb.AppendLine("| --- | --- | --- | --- |");
+        foreach (var it in highlights)
         {
             var infoParts = new List<string>();
             if (!string.IsNullOrEmpty(it.dimensionsOrRes)) infoParts.Add(it.dimensionsOrRes);
@@ -574,7 +619,12 @@ public static class ExportAiAssetReport
             if (!string.IsNullOrEmpty(it.shaderName)) infoParts.Add(it.shaderName);
             if (it.assetCategory == "Material") infoParts.Add(it.gpuInstancingEnabled ? "Instancing:ON" : "Instancing:OFF");
             string info = infoParts.Count > 0 ? string.Join(", ", infoParts) : $"{it.fileSizeBytes / 1024.0:F1} KB";
-            sb.AppendLine($"| `{it.aiAssetPath}` | `{it.assetCategory}` | `{it.originType}` | `{it.mapScope}` | {info} |");
+            sb.AppendLine($"| `{it.aiAssetPath}` | `{it.assetCategory}` | `{it.originType}` | {info} |");
+        }
+        if (r.items.Length > highlights.Length)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"*(Showing `{highlights.Length}` of `{r.items.Length}` total AI assets. Full machine ledger: `artifacts/ai-asset-report.json`.)*");
         }
         sb.AppendLine();
         return sb.ToString();

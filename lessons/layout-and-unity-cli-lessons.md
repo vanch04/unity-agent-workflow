@@ -47,3 +47,11 @@
 - **Root Cause:** Editing library assets outside `Assets/_AI_Generated/` or skipping end-of-milestone exports.
 - **Proven Fix:** Treat all team folders strictly read-only; copy into `Assets/_AI_Generated/Optimized/` before optimizing; run `<kit>/scripts/unity/Checks/ExportAiAssetReport.cs` after EVERY edit to `Assets/_AI_Generated/`; run `python -B <kit>/scripts/python/export_context_worktree.py --project <project>` and `python -B <kit>/scripts/python/validate_pack.py --self-test` before handoff.
 - **Regression Check:** `artifacts/ai-asset-report.json` reports `allOriginalsIntact: true`, and `<project>/docs/PROJECT_WORKTREE.md` is fresh.
+
+## `L-CLI-03` — Anti-Context-Overflow Asset Indexing (2-Tier Summary + Offline Query + `Hash128` Cache)
+- **Symptom:** Reading `asset-library-catalog.json` or `artifacts/ai-asset-report.json` directly floods LLM context (`~100K` tokens for just 500 assets; `~1M` tokens for 5,000 assets), burns quota, or re-instantiating thousands of FBXs slows re-indexing to minutes.
+- **Root Cause:** Treating a full asset database JSON as a human-readable Markdown note instead of a structured database queried offline.
+- **Proven Fix:**
+  1. Run `IndexAssetLibrary.IndexToJson` (incremental by `GUID` + `AssetDatabase.GetAssetDependencyHash`, unloading unused assets every 100 fresh inspects) to emit BOTH `asset-library-summary.json` (`< 3 KB`) and `asset-library-catalog.json`.
+  2. **NEVER `read_file` full `asset-library-catalog.json` or `artifacts/ai-asset-report.json`.** Read `asset-library-summary.json` / compact `artifacts/ai-asset-report.md` (`<= 8 KB`), then query Top-12..20 candidates via `python -B <kit>/scripts/python/query_asset_catalog.py` (`--target-size WxDxH`, `--category`, `--region`, `--format paths`), and visually confirm 1 contact sheet via `IndexAssetLibrary.RenderSpecificPathsJson`.
+- **Regression Check:** Second consecutive `IndexToJson` run reports `reusedFromCacheCount == totalAssets` (`< 1 s`), `asset-library-summary.json < 4 KB`, and every catalog query returns `< 800 tokens`.
