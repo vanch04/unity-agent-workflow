@@ -45,7 +45,7 @@
 ## `L-CLI-02` — Copy-Before-Optimize, Mandatory AI Asset Report & Worktree Refresh
 - **Symptom:** Original team assets get mutated in place, or new sessions lose track of project folders/assets and rescan the entire tree.
 - **Root Cause:** Editing library assets outside `Assets/_AI_Generated/` or skipping end-of-milestone exports.
-- **Proven Fix:** Treat all team folders strictly read-only; copy into `Assets/_AI_Generated/Optimized/` before optimizing; run `<kit>/scripts/unity/Checks/ExportAiAssetReport.cs` after EVERY edit to `Assets/_AI_Generated/`; run `python -B <kit>/scripts/python/export_context_worktree.py --project <project>` and `python -B <kit>/scripts/python/validate_pack.py --self-test` before handoff.
+- **Proven Fix:** Treat all team folders strictly read-only; copy into `Assets/_AI_Generated/Optimized/` before optimizing; run `<kit>/scripts/unity/Checks/ExportAiAssetReport.cs` after EVERY edit to `Assets/_AI_Generated/`; run `python -B <kit>/scripts/python/export_context_worktree.py --project <project>` and `python -B <kit>/scripts/python/validate_pack.py --self-test` before handoff. When a project helper/builder proves reusable across projects and the user confirms the approach, promote a generalized copy out to `<kit>/scripts/` (see `scripts/README.md` §3) instead of rewriting it in every future project.
 - **Regression Check:** `artifacts/ai-asset-report.json` reports `allOriginalsIntact: true`, and `<project>/docs/PROJECT_WORKTREE.md` is fresh.
 
 ## `L-CLI-03` — Anti-Context-Overflow Asset Indexing (2-Tier Summary + Offline Query + `Hash128` Cache)
