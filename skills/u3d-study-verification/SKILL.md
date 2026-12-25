@@ -26,7 +26,7 @@ Build and visually inspect all proof sheets via `<kit>/scripts/python/build_cont
    - **Junction A — Upturned Eave Corner Underside:** Verify `0` torn dark soffit triangles, `0` floating `Chuan`/`Dougong`, `0` side-eave wing sky slits, authentic carved corner motifs (zero crude pyramids or `#808080` grey crescents!).
    - **Junction B — Front Roof / Porch (`Bao Sha`) Interlock:** Verify exact porch typology, razor-straight parallel tile UVs (zero S-waviness!), **100% continuous golden rear hip ridges** into the valley, unclipped plaque, stripe-free gold-beveled Crest rim.
    - **Junction C — Rear Roof Ranges, Lightwell & Valleys:** Verify every rear roof mass/courtyard from Sheet 2B is present, **100% continuous gable verge ribs**, stripe-free `Chiwen` 3/4 bevel rims, and `0` poking attic decks.
-   - **Junction D — Gable Symmetry, 90° Rim Edge & Plinth `Y = 0` Grounding:** Verify 100% symmetric gables (`0.0 mm` pediment-to-soffit seam), stripe-free 90° finial edge, carved apex pendant (`Xuan Yu`), uniform planar stone UVs on plinth/stairs/kerbs, and `1.70 m` scale match.
+   - **Junction D — Gable Symmetry, 90° Rim Edge, Low Underside (`-low`) & Plinth `Y = 0` Grounding (`L-MESH-11`):** Verify 100% symmetric gables (`0.0 mm` pediment-to-soffit seam), stripe-free 90° finial edge, carved apex pendant (`Xuan Yu`), uniform planar stone UVs on plinth/stairs/kerbs, **low underside `-low` capture (`0` inverted/hollow faces or stone-wood Z-fighting)**, and `1.70 m` scale match.
 3. **Ref-vs-3D Isometric Sheet + Live In-Scene Before-vs-After:** Confirm weathered PBR density, lighting, hue, and grounding inside the target Region Scene (`0` layout drift).
 
 ## 3. Strict Reject/Redo Loop Before `HC-2`

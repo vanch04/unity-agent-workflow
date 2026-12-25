@@ -1,6 +1,6 @@
 ---
 name: u3d-material-textures
-description: "Shared Stage 2 surface, texture & material skill (used by u3d-asset-generation Step 4 AND u3d-terrain-craft Final layers): drives Template 4A-4D + image_to_pbr.py from art-direction.md for PBR / Hand-Painted / Toon / Palette-LUT materials, seamless anti-tile TerrainLayer textures (--make-seamless), 2.5D contours, #0848D8 botanical cutouts, and Android ASTC import."
+description: "Shared Stage 2 surface, texture & material skill (used by u3d-asset-generation Step 4 AND u3d-terrain-craft Final layers): drives Template 4A-4D + image_to_pbr.py from art-direction.md for PBR / Hand-Painted / Toon / Palette-LUT materials, seamless anti-tile TerrainLayer textures (--make-seamless), 2.5D contours, pure-white #FFFFFF de-matted botanical cutouts, and Android ASTC import."
 ---
 
 # Style-Aware Textures, Materials, `TerrainLayer` Assets & Cutouts
@@ -25,8 +25,9 @@ Read `<project>/docs/studies/art-direction.md`, [material & anti-tile texture co
    - Dedicate square `512×512` tileable maps to ashlar stone/plinths/cliffs; lock glazed eave `wa dang` discs at `V = 0..0.12` (`Repeat` U, `Clamp` V).
 3. **2.5D Carved Ornament Cutouts (`Template 4C` on `#808080`):**
    - Export `--contour-out <part>.json` (`20–28 pts`, Unity V-up) for Concave-Safe Ear-Clipping (`u3d-mesh-architecture`).
-4. **Botanical Foliage Atlases (`Template 4D` on `#0848D8` Cobalt Blue):**
-   - Run `image_to_pbr.py --alpha-cutout --chroma-mode blue --dilate-px 14` and set `mipMapsPreserveCoverage = true` on import (`u3d-foliage-craft`).
+4. **Botanical Foliage & Grass Cutouts (`Template 4D` on Pure White `#FFFFFF` — Zero Colored Ambient Bounce!):**
+   - **ALWAYS** attach 1–2 real project Style Anchor textures from `art-direction.md` (`Tier 2` existing asset + foliage bar) and generate cutouts on a **PURE SOLID FLAT WHITE `#FFFFFF`** background (NEVER cobalt-blue `#0848D8` for green/warm foliage, as blue screens cast cyan ambient bounce light onto leaves and bleed along fine tips! Reserve `blue` strictly for rare pure-white snow/cloud sprites).
+   - Run `image_to_pbr.py --alpha-cutout --chroma-mode white --bg-tolerance 24 --alpha-feather 108 --dilate-px 18` (+ `--seat-bottom` for Terrain Detail grass cards so blades never float!) — applies exact White Un-Premultiply De-Matting + `alpha >= 248` core-only RGB dilation. Visually verify zero halo on dark green, warm brown, AND dark slate audit strips, then set `mipMapsPreserveCoverage = true` on import.
 
 ## 3. Android ASTC & Material Import Lock
 

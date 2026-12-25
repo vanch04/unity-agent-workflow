@@ -2,7 +2,7 @@
 
 Toàn bộ công cụ Python và C# dùng chung được gom tại đây — **gọi trực tiếp từ `<kit>/scripts/` vào bất kỳ dự án Unity nào qua `--project-path`, tuyệt đối không copy trùng sang dự án đích**.
 
-## 1. Python Pipeline & QA Tools (`scripts/python/` — `12` scripts, 0 pip dependency)
+## 1. Python Pipeline & QA Tools (`scripts/python/` — `13` scripts, 0 pip dependency)
 
 | Script | Vai trò |
 | --- | --- |
@@ -15,7 +15,8 @@ Toàn bộ công cụ Python và C# dùng chung được gom tại đây — **g
 | `overlay_compare.py` | Chồng đè trực tiếp 50/50 + viền cạnh Sobel cyan của Unity Graybox/Final lên `reference.png` và ghép bảng kiểm duyệt 2×2. |
 | `grid_topdown_plan.py` | Phủ lưới mét `1 m / 5 m` và vẽ đè khung `placement-catalog.json` lên ảnh Top-Down. |
 | `crop_ref.py` | Cắt chính xác vùng chi tiết từ ảnh Ref / Master Turnaround (PNG/JPG) chống lệch dáng Sub-Part. |
-| `image_to_pbr.py` | Chuyển ảnh phẳng sang PBR/Stylized URP (`_D` Delighted, `_N` Multi-Scale Scharr Normal, `_M` Cavity MaskMap) với `--weathering`, **`--make-seamless`** (xóa đường nối biên 0 px cho Terrain/Tile), tách nền thực vật `--alpha-cutout --chroma-mode blue --dilate-px 14` và xuất Contour 2.5D JSON (`--contour-out`). |
+| `image_to_pbr.py` | Chuyển ảnh phẳng sang PBR/Stylized (`_D` Delighted, `_N` Multi-Scale Scharr Normal, `_M` Cavity MaskMap) với `--weathering`, **`--make-seamless`** (xóa đường nối biên 0 px cho Terrain/Tile), tách nền thực vật **nền trắng `#FFFFFF` khử viền toán học** `--alpha-cutout --chroma-mode white --dilate-px 18 --seat-bottom` và xuất Contour 2.5D JSON (`--contour-out`). |
+| `verify_terrain_grass_blend.py` | **★ Tự kiểm chứng định lượng độ blend sắc độ & chuyển sắc Cỏ ↔ TerrainLayer (`L-TER-08` / `L-FOL-08`):** so sánh cặp ảnh cùng góc máy (`Terrain OFF` vs `Grass ON`), kiểm tra `meanLumaDelta`, `meanHueDeltaDeg`, `clashPixelPct`, `coveragePct` và xuất ảnh 3 khung kèm **Chromatic Blend Heatmap**. |
 | `compare_captures.py` | Kiểm định ảnh chụp Play Mode (variance, `--max-mean-delta`, `--max-changed`, `--min-changed`, `--roi`, `--diff-out`). |
 | `build_contact_sheet.py` | Ghép lưới Contact Sheet đa góc / nhiều đối tượng có nhãn và Scale Lineup so chiều cao. |
 
@@ -35,8 +36,10 @@ Chạy trực tiếp qua `unity command script run --project-path "<project>" --
 | `Templates/SampleStudyBuilder.cs` | Mẫu C# Builder tạo Study Scene & Prefab GUID-safe (đặt bản đặc thù dự án tại `<project>/AgentBuilders/`). |
 | `Templates/SampleTerrainBuilder.cs` | Mẫu C# Builder sculpt & paint Unity Terrain 4 lớp chuẩn Mobile (Graybox/starter — bản Final dùng PBR trích từ ref theo `u3d-terrain-craft`). |
 | `Templates/URP_MobileFoliageCutout.shader` | Shader lá thực vật URP Mobile (`Cull Off`, `AlphaClip`, Soft Wrap Lighting, Backlit Subsurface Translucency & Vertex Wind) cho `u3d-foliage-craft`. |
+| `Templates/BIRP_MobileFoliageCutout.shader` | Bản cổng BIRP Mobile của shader lá cây thực vật (`Cull Off`, Soft Wrap, Backlit Translucency, Vertex AO & Wind). |
+| `Templates/BIRP_MobileTerrainGrassBlended.shader` | **★ Shader cỏ 3D GPU-Instanced hòa màu trực tiếp với TerrainLayer (`L-TER-08` / `L-FOL-08`):** `surf Standard fullforwardshadows` + Photometric Ratio Chromatic Transfer từ `_TerrainColorMap` (gốc cỏ tiệp màu 1:1 với lớp đất bên dưới, bảo toàn sắc hoa dại, hết lỗi sáng rực `× 2.0` của BIRP). |
 | `Templates/URP_MobileTerrainAntiTile.shader` | Shader địa hình URP 6 Mobile 1-Pass (`<= 4` layers, `drawInstanced`): **Heitz-Neyret Hex-Grid Stochastic UV** + **World-Space Macro Painterly Tint** triệt lộ tile (`u3d-terrain-craft`, `L-TER-05`). |
-| `Templates/BIRP_MobileTerrainAntiTile.shader` | Bản cổng Built-in Render Pipeline (BIRP) của shader chống lộ tile 1-Pass `<= 4` layers (`drawInstanced = true`). |
+| `Templates/BIRP_MobileTerrainAntiTile.shader` | Bản cổng Built-in Render Pipeline (BIRP) của shader chống lộ tile 1-Pass `<= 4` layers (`drawInstanced = true`, kèm `_Layer2Tint` cho Contact Moss AO). |
 
 ### Lệnh chạy mẫu (từ mọi dự án Unity)
 

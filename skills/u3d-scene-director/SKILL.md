@@ -16,7 +16,7 @@ Coordinate multi-system Unity 6 requests cleanly without context bloat: isolate 
 
 ## 2. Stage-Gated Checkpoints (`HC-0` → `HC-3`), Vertical Slices & Pre-HC Self-QA
 
-Never dump an entire map in one prompt or one 2,000-line C# file. Persist state in `production-plan.md`:
+Never dump an entire map in one prompt or one 2,000-line C# file. Persist state in `production-plan.md`, and **present EVERY `HC-0..HC-3` approval / multi-option choice via `ask_question` UI (`L-CLI-06`)**:
 
 1. **`HC-0` (Art Direction & Plan):** Run [u3d-art-direction](../u3d-art-direction/SKILL.md) (`docs/art-direction.md`), draft `production-plan.md`, and **STOP for user approval**.
 2. **`HC-1` (Layout Graybox & Spatial Audit):** Route to [u3d-level-layout](../u3d-level-layout/SKILL.md); pass Self-QA → **STOP for layout approval**.

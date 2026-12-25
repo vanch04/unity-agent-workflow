@@ -210,17 +210,20 @@ Strict rules: 100% straight-on flat orthographic front view, solid uniform #8080
 ```text
 [STYLE_ANCHOR]
 
-Task: Ultra-crisp 1:1 square (1024x1024) 2x2 BOTANICAL FOLIAGE CUTOUT BRANCH ATLAS for "<SPECIES_NAME>" strictly matching the attached cropped scene reference and locked visualStyleMix.
+ATTACHED STYLE ANCHORS (MANDATORY): Attach 1-2 authentic existing project foliage/texture assets (from art-direction.md) + cropped scene ref; match their EXACT realistic/painterly brushwork, color saturation, and matte lighting — ZERO cartoon outlines, ZERO pastel/cyan bounce, ZERO drawn dirt mounds underneath grass stems!
 
-CRITICAL CHROMA-KEY BACKDROP CONTRACT:
-- The ENTIRE background MUST be a 100% SOLID, FLAT, UNIFORM PURE COBALT BLUE (#0848D8) with ZERO gradient, ZERO shadows, ZERO vignette, ZERO blue pixels inside any leaf/petal/twig, and ZERO text/borders/dividers!
-- Keep >= 6% clean cobalt-blue margin around outer borders AND cleanly separate the 4 clusters into a strict 2x2 grid (ZERO overlap between quadrants):
-  1. Top-Left quadrant: Dense hero branch spray (woody twig forking upward from bottom-center bearing rich overlapping foliage/blossom clusters).
-  2. Top-Right quadrant: Airy outer-canopy lacy twig spray (delicate spaced-out twigs & tips for soft crown silhouette edges).
-  3. Bottom-Left quadrant: Mixed accent branch (blending young leaves / contrasting mid-crown tones on gnarled woody twigs).
-  4. Bottom-Right quadrant: Compact radial rosette cluster (full 360-deg symmetrical bouquet for upward-facing crown caps & LOD1/LOD2!).
+Task: Ultra-crisp 1:1 square (1024x1024) 2x2 BOTANICAL FOLIAGE / GRASS CUTOUT ATLAS for "<SPECIES_NAME>" strictly matching the attached Style Anchor textures and locked art-direction.md.
 
-Flat top-down orthographic studio scan, even overcast diffuse lighting, zero cast shadows, razor-sharp edges against #0848D8.
+CRITICAL PURE-WHITE CUTOUT BACKDROP CONTRACT:
+- The ENTIRE background MUST be a 100% SOLID, FLAT, UNIFORM PURE WHITE (#FFFFFF) with ZERO gradient, ZERO cast shadows, ZERO vignette, ZERO colored ambient bounce light, and ZERO text/borders/dividers! *(Reserve #0848D8 cobalt-blue ONLY for rare pure-white snow/cloud sprites; for any light blossom petals on white BG, use warm cream/ivory/buttercup/dusty-rose so petals separate cleanly from #FFFFFF.)*
+- Keep >= 6% clean pure-white margin around outer borders AND cleanly separate the 4 clusters into a strict 2x2 grid (ZERO overlap between quadrants):
+  1. Top-Left quadrant: Dense hero branch spray (or Wild Field Meadow Grass tuft with clean bare stems along a flat base, NO soil mound).
+  2. Top-Right quadrant: Airy outer-canopy lacy twig spray (or Dry Verge Grass & slender sedge tuft).
+  3. Bottom-Left quadrant: Mixed accent branch (or Woodland Shade Fern & deep sedge cluster).
+  4. Bottom-Right quadrant: Compact radial rosette cluster (or Wild Meadow Grass with understated buttercup-yellow & dusty-rose blossoms).
+
+Flat orthographic studio scan, even overcast diffuse lighting, zero cast shadows, razor-sharp un-outlined botanical edges against pure #FFFFFF. Process via:
+python -B <kit>/scripts/python/image_to_pbr.py <sheet.jpg> --box ... --alpha-cutout --chroma-mode white --bg-tolerance 24 --alpha-feather 108 --dilate-px 18 [--seat-bottom]
 ```
 
 ---

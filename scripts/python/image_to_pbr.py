@@ -494,15 +494,20 @@ def extract_alpha_cutout_rgba(
     h: int,
     rgb: bytes,
     albedo_rgb: bytes,
-    bg_tolerance: float = 36.0,
-    feather: float = 18.0,
-    dilate_px: int = 12,
+    bg_tolerance: float = 20.0,
+    feather: float = 24.0,
+    dilate_px: int = 16,
     chroma_mode: str = "auto",
 ) -> bytes:
     """
-    Extracts clean RGBA cutout from a flat-backdrop botanical/ornament sheet AND dilates
-    foreground RGB outward into transparent pixels (mip-bleed) to eliminate grey/colored mip halos.
-    chroma_mode: 'auto' (4-corner Euclidean distance) or 'blue' (cobalt-blue chroma key + blue despill).
+    Extracts clean, halo-free RGBA cutout from a flat-backdrop botanical/ornament sheet AND dilates
+    solid foreground RGB outward into transparent pixels (mip-bleed) to eliminate mipmap edge fringes.
+    chroma_mode:
+      - 'white' (RECOMMENDED DEFAULT when corners are #FFFFFF): Pure white studio key with zero colored
+        ambient bounce, exact white un-premultiply de-matting C_fg = (C_obs - (1-a)*C_bg)/a, and solid
+        inward-to-outward RGB dilation.
+      - 'blue' (legacy opt-in for pure-white snow/cloud sprites): cobalt-blue chroma key + despill.
+      - 'auto': auto-detects 'white' if 4 corners are near-white (>=225), 'blue' if strongly blue, else neutral RGB.
     """
     n = w * h
     corners = [(2, 2), (w - 3, 2), (2, h - 3), (w - 3, h - 3)]
@@ -510,17 +515,28 @@ def extract_alpha_cutout_rgba(
     bg = sum(rgb[(y * w + x) * 3 + 1] for x, y in corners) / 4.0
     bb = sum(rgb[(y * w + x) * 3 + 2] for x, y in corners) / 4.0
 
-    # Auto-detect blue screen if corners are strongly blue-dominant
-    use_blue = chroma_mode == "blue" or (chroma_mode == "auto" and bb > max(br, bg) + 55.0 and bb > 130.0)
+    is_white_corners = min(br, bg, bb) >= 225.0 and (max(br, bg, bb) - min(br, bg, bb)) <= 24.0
+    is_blue_corners = bb > max(br, bg) + 55.0 and bb > 130.0
+    use_white = chroma_mode == "white" or (chroma_mode == "auto" and is_white_corners)
+    use_blue = (not use_white) and (chroma_mode == "blue" or (chroma_mode == "auto" and is_blue_corners))
+
     alpha = [0] * n
     t0 = max(1.0, bg_tolerance)
-    t1 = t0 + max(1.0, feather)
+    # On white studio backdrops, anti-aliased leaf edges span a broader luminance drop (~24..132)
+    # so solid core pixels (alpha>=248) cleanly seed inward-to-outward RGB dilation across every 1px edge!
+    t1 = max(t0 + max(1.0, feather), t0 + 108.0) if use_white else (t0 + max(1.0, feather))
 
     for i in range(n):
         k = i * 3
         r, g, b = float(rgb[k]), float(rgb[k + 1]), float(rgb[k + 2])
-        if use_blue:
-            # Blue dominance score: high on blue backdrop, <= 0 on pink/white/brown/green foliage!
+        if use_white:
+            # Max channel drop from #FFFFFF + chroma preserves sunlit yellow/pink petals & olive tips
+            # while cleanly removing pure white background AND enclosed white gaps between blades.
+            drop = max(br - r, bg - g, bb - b)
+            sat = max(r, g, b) - min(r, g, b)
+            d_eff = max(drop, sat * 1.85)
+            a_f = max(0.0, min(1.0, (d_eff - t0) / max(1.0, t1 - t0)))
+        elif use_blue:
             b_excess = b - max(r, g)
             dist = math.hypot(r - br, math.hypot(g - bg, b - bb))
             if b_excess > 35.0 and dist < t1 * 2.2:
@@ -534,20 +550,34 @@ def extract_alpha_cutout_rgba(
             a_f = max(0.0, min(1.0, (dist - t0) / max(1.0, t1 - t0)))
         alpha[i] = int(round(a_f * 255.0))
 
-    # Build RGB working buffer + despill semi-transparent fringe pixels on blue chroma screen
+    # Build RGB working buffer + exact de-matting on semi-transparent fringe pixels!
     out_r = [albedo_rgb[i * 3] for i in range(n)]
     out_g = [albedo_rgb[i * 3 + 1] for i in range(n)]
     out_b = [albedo_rgb[i * 3 + 2] for i in range(n)]
-    if use_blue:
+    if use_white:
+        for i in range(n):
+            a = alpha[i]
+            if 16 <= a < 252:
+                # Exact white un-premultiplication: recovers true dark/mid blade RGB before white anti-aliasing!
+                af = max(0.22, a / 255.0)
+                k = i * 3
+                ur = (float(albedo_rgb[k]) - (1.0 - af) * br) / af
+                ug = (float(albedo_rgb[k + 1]) - (1.0 - af) * bg) / af
+                ub = (float(albedo_rgb[k + 2]) - (1.0 - af) * bb) / af
+                out_r[i] = max(0, min(255, int(round(ur))))
+                out_g[i] = max(0, min(255, int(round(ug))))
+                out_b[i] = max(0, min(255, int(round(ub))))
+    elif use_blue:
         for i in range(n):
             if alpha[i] > 0:
                 cap = max(out_r[i], out_g[i])
                 if out_b[i] > cap + 6:
-                    # Preserve natural cool pink petals (pink has R > B) while suppressing pure blue backdrop spill
                     out_b[i] = int(round(cap + (out_b[i] - cap) * (0.25 if alpha[i] > 200 else 0.0)))
 
-    # Multi-pass RGB dilation from opaque/solid pixels into transparent pixels (eliminates mipmap fringe!)
-    filled = [alpha[i] >= 128 for i in range(n)]
+    # Multi-pass RGB dilation exclusively from CORE solid pixels (alpha >= 248 on white BG)
+    # outward across ALL soft anti-aliased edge & transparent pixels -> 0.00% white rim or mipmap halo!
+    solid_thresh = 248 if use_white else 128
+    filled = [alpha[i] >= solid_thresh for i in range(n)]
     for _ in range(max(0, dilate_px)):
         next_filled = list(filled)
         nr = list(out_r)
@@ -590,6 +620,37 @@ def extract_alpha_cutout_rgba(
     return bytes(rgba)
 
 
+def seat_rgba_flush_bottom(w: int, h: int, rgba: bytes, alpha_thresh: int = 96) -> bytes:
+    """
+    Shifts an RGBA foliage/grass cutout vertically downward so its lowest opaque pixels sit flush
+    on the bottom scanline (y = h - 1 -> Unity V = 0), preventing floating Terrain Detail blades!
+    """
+    bottom_y = -1
+    for y in range(h - 1, -1, -1):
+        row = y * w * 4
+        if any(rgba[row + x * 4 + 3] >= alpha_thresh for x in range(w)):
+            bottom_y = y
+            break
+    if bottom_y < 0 or bottom_y >= h - 1:
+        return rgba
+    shift = (h - 1) - bottom_y
+    out = bytearray(w * h * 4)
+    # Fill top vacated rows with top scanline RGB and alpha=0 so mip bleed stays clean
+    for y in range(shift):
+        dst = y * w * 4
+        for x in range(w):
+            o = dst + x * 4
+            s = x * 4
+            out[o] = rgba[s]
+            out[o + 1] = rgba[s + 1]
+            out[o + 2] = rgba[s + 2]
+            out[o + 3] = 0
+    stride = w * 4
+    for y in range(h - shift):
+        out[(y + shift) * stride : (y + shift + 1) * stride] = rgba[y * stride : (y + 1) * stride]
+    return bytes(out)
+
+
 def self_test() -> None:
     with tempfile.TemporaryDirectory(prefix="u3d-pbr-test-") as tmp:
         td = Path(tmp)
@@ -618,7 +679,28 @@ def self_test() -> None:
         assert mean_nz > 180, f"Unexpected normal Z mean {mean_nz}"
         contour = extract_silhouette_contour(lw, lh, lrgb, bg_tolerance=18.0, max_points=16)
         assert 6 <= contour["pointCount"] <= 16, f"Unexpected contour count {contour['pointCount']}"
-        # Alpha cutout + mip-bleed dilation self-test (blue chroma screen -> pink blossom disc)
+        # Alpha cutout + White-BG de-matting + seat-bottom self-test (RECOMMENDED default for foliage!)
+        white_bg = bytearray(w * h * 3)
+        for y in range(h):
+            for x in range(w):
+                idx = (y * w + x) * 3
+                d = math.hypot(x - 32, y - 28)
+                if d <= 12.0:
+                    white_bg[idx : idx + 3] = bytes([78, 108, 44])  # natural olive grass blade
+                elif d <= 13.5:
+                    # Simulate 50% anti-aliased blend against #FFFFFF
+                    white_bg[idx : idx + 3] = bytes([166, 181, 149])
+                else:
+                    white_bg[idx : idx + 3] = bytes([255, 255, 255])
+        rgba_w = extract_alpha_cutout_rgba(w, h, bytes(white_bg), bytes(white_bg), dilate_px=6, chroma_mode="auto")
+        assert rgba_w[(28 * w + 32) * 4 + 3] == 255, "White-BG center foliage pixel must be opaque"
+        assert rgba_w[3] == 0, "White-BG corner must be transparent"
+        # Dilated fringe pixel 2px outside leaf must carry natural olive green (G > R and G > B, NOT white 255!)
+        wf = (28 * w + 47) * 4
+        assert rgba_w[wf + 3] == 0 and rgba_w[wf + 1] > rgba_w[wf + 2] and rgba_w[wf + 1] < 160, "White-BG mip-bleed/de-matting failed"
+        seated = seat_rgba_flush_bottom(w, h, rgba_w)
+        assert any(seated[((h - 1) * w + x) * 4 + 3] >= 96 for x in range(w)), "seat_rgba_flush_bottom failed"
+        # Legacy blue chroma screen self-test (kept for pure-white snow/cloud sprites)
         blue_bg = bytearray(w * h * 3)
         for y in range(h):
             for x in range(w):
@@ -630,7 +712,6 @@ def self_test() -> None:
         rgba_cut = extract_alpha_cutout_rgba(w, h, bytes(blue_bg), bytes(blue_bg), dilate_px=6, chroma_mode="blue")
         assert rgba_cut[(32 * w + 32) * 4 + 3] == 255, "Center blossom pixel must be opaque"
         assert rgba_cut[3] == 0, "Corner backdrop pixel must be transparent"
-        # Pixel 2px outside disc should have dilated pink RGB (R > B) instead of blue halo!
         fringe_i = (32 * w + 48) * 4
         assert rgba_cut[fringe_i + 3] == 0 and rgba_cut[fringe_i] > rgba_cut[fringe_i + 2], "Mip-bleed dilation failed"
         # Verify --make-seamless eliminates wrap edge jumps on continuous-interior tiles with mismatched borders
@@ -666,11 +747,12 @@ def main() -> None:
     parser.add_argument("--weather-style", choices=["none", "roof", "stone", "wood", "gold"], default="none", help="Material-specific natural weathering palette")
     parser.add_argument("--tile-preview", type=Path, default=None, help="Optional 2x2 tiled preview PNG path")
     parser.add_argument("--contour-out", type=Path, default=None, help="Optional 2.5D silhouette contour JSON output")
-    parser.add_argument("--alpha-cutout", action="store_true", help="Emit RGBA _D.png with chroma/backdrop alpha cutout + RGB mip-bleed dilation (for foliage/botanical atlases)")
-    parser.add_argument("--chroma-mode", choices=["auto", "blue"], default="auto", help="Alpha cutout key mode (default auto; 'blue' adds blue-screen despill)")
-    parser.add_argument("--dilate-px", type=int, default=12, help="RGB edge-bleed dilation passes into transparent pixels (default 12)")
-    parser.add_argument("--alpha-feather", type=float, default=18.0, help="Soft edge transition width in RGB distance (default 18)")
-    parser.add_argument("--bg-tolerance", type=float, default=24.0, help="Background color tolerance for contour tracing or alpha cutout")
+    parser.add_argument("--alpha-cutout", action="store_true", help="Emit RGBA _D.png with clean alpha cutout + RGB mip-bleed dilation (for foliage/botanical atlases)")
+    parser.add_argument("--chroma-mode", choices=["auto", "white", "blue"], default="auto", help="Alpha cutout key mode (default auto: white-BG un-premultiply de-matting on #FFFFFF; legacy 'blue' for snow/white sprites)")
+    parser.add_argument("--seat-bottom", action="store_true", help="Shift RGBA foliage/grass cutout flush to bottom edge (y=h-1 -> Unity V=0) so Terrain Detail blades never float")
+    parser.add_argument("--dilate-px", type=int, default=16, help="RGB edge-bleed dilation passes into transparent pixels (default 16)")
+    parser.add_argument("--alpha-feather", type=float, default=24.0, help="Soft edge transition width (default 24)")
+    parser.add_argument("--bg-tolerance", type=float, default=20.0, help="Background color tolerance for contour tracing or alpha cutout")
     parser.add_argument("--max-points", type=int, default=24, help="Max polygon points for 2.5D contour")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
@@ -715,6 +797,8 @@ def main() -> None:
             dilate_px=args.dilate_px,
             chroma_mode=args.chroma_mode,
         )
+        if args.seat_bottom:
+            rgba_d = seat_rgba_flush_bottom(w, h, rgba_d)
         encode_png_rgba(out_d, w, h, rgba_d)
     else:
         encode_png_rgb(out_d, w, h, albedo)

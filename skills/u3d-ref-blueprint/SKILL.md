@@ -21,4 +21,5 @@ Read `<project>/docs/studies/art-direction.md` (`STYLE_ANCHOR` only), [ref bluep
 3. **Step 3 — Crop-Locked Sub-Parts & Roof Topology Table:**
    - Crop sub-part regions directly from the approved turnaround via `crop_ref.py` before running Template 3 (`L-REF-04`) — **never** generate sub-parts from text alone; reject on any drift vs. parent turnaround.
    - Write the **Visual Element Blueprint** (bay counts, bracket clusters, authentic style ornaments from `lessons/arch-styles/<style>.md`) AND the **Roof Topology Table** (every roof mass, exact typology, ridge axis, free outer eaves vs. valley junctions, and rear-range/courtyard coverage).
+   - **Turnaround-First & Permanent Storage (`L-REF-06`):** NEVER model ANY UniqueAsset (including organic hero trees!) without generating its turnaround first, and ALWAYS copy `01-source-crop.png`, `02-turnaround-sheet.jpg`, and raw AI texture plates permanently into git-tracked `<project>/artifacts/references/<sceneId>/turnarounds/<assetId>/` (never leave only in ephemeral cache!).
    - Hand off to [u3d-material-textures](../u3d-material-textures/SKILL.md) for Step 4 texture/material/cutout baking.

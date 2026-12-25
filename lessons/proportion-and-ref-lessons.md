@@ -33,3 +33,9 @@
 - **Root Cause:** Either no Study `Y = 0` occlusion slab exists, OR the slab is `100×100 m` so the orthographic camera at `26 m` sits **inside** the cube and back-face culls it!
 - **Proven Fix:** Place a flat `#808080` Unlit `StudyOnly_Y0_GroundBaseline` cube (`Y = -0.80..0.00 m`) sized strictly **inside** the camera orbit radius (e.g., `22 × 0.80 × 22 m` for a `26 m` ortho camera) inside the Study Scene only (never in the Prefab).
 - **Regression Check:** `study-Front.png` & `study-Side.png` show a razor-clean `Y = 0` ground line aligned with `PF_Ref_Human170`'s feet.
+
+## `L-REF-06` — Mandatory Turnaround-First for ALL UniqueAssets (Incl. Trees) & Permanent Reference Storage
+- **Symptom:** Custom hero props or unique trees (e.g., gnarled courtyard fallen tree, stone quay) drift from the scene ref because modeling started straight from a blurry corner crop, OR generated turnarounds vanish into ephemeral session caches where humans cannot browse or version-control them.
+- **Root Cause:** Skipping `Template 2A` turnarounds for "organic/simple" UniqueAssets and leaving `image-generator` outputs only in temporary agent artifact directories instead of the project repo.
+- **Proven Fix:** Generate a multi-view turnaround **BEFORE modeling ANY UniqueAsset** (docks, landmarks, AND hero trees/flora!) and **permanently copy** `01-source-crop.png`, `02-turnaround-sheet.jpg`, and raw AI texture plates into git-tracked `<project>/artifacts/references/<sceneId>/turnarounds/<assetId>/` (or `terrain-details/` for ground cutouts; `!artifacts/references/` is whitelisted in `.gitignore`, outside `Assets/` = `0` Unity import overhead).
+- **Regression Check:** Every UniqueAsset in `Assets/_AI_Generated/Maps/<sceneId>/UniqueAssets/` has a matching browsable turnaround folder under `artifacts/references/<sceneId>/turnarounds/<assetId>/` verified before `HC-2`.

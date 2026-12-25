@@ -17,6 +17,7 @@ Shader "Custom/BIRP_MobileTerrainAntiTile"
         _MacroScale2("Macro Noise Scale Medium (1/m)", Range(0.01, 0.2)) = 0.065
         _MacroWarmTint("Macro Sunlit Warm Tint", Color) = (1.08, 1.05, 0.93, 1)
         _MacroCoolTint("Macro Shaded Cool Tint", Color) = (0.86, 0.94, 0.90, 1)
+        _Layer2Tint("Layer 2 Moss Contact AO Tint", Color) = (0.76, 0.84, 0.68, 1)
 
         // Set automatically by Unity Terrain engine
         [HideInInspector] _Control("Control (RGBA)", 2D) = "red" {}
@@ -95,6 +96,7 @@ Shader "Custom/BIRP_MobileTerrainAntiTile"
         float _MacroScale2;
         half4 _MacroWarmTint;
         half4 _MacroCoolTint;
+        half4 _Layer2Tint;
 
         #if defined(UNITY_INSTANCING_ENABLED) && !defined(SHADER_API_D3D11_9X)
             #if defined(TERRAIN_USE_SEPARATE_VERTEX_SAMPLER)
@@ -324,18 +326,21 @@ Shader "Custom/BIRP_MobileTerrainAntiTile"
                 #else
                     SampleLayerHex(_Splat2, uv2, _HexRotateAmount * 0.55, c, n);
                 #endif
-                alb += c.rgb * splat.b;
+                // Dark mossy fake-shadow contact AO tint under buildings, walls, fences, props & trees
+                alb += (c.rgb * _Layer2Tint.rgb) * splat.b;
                 nrm += n * splat.b;
             }
             if (splat.a > 0.002h)
             {
+                // Layer 3 (A): Orthogonal flagstone paving (e.g. Layer_Rock_Ground_05) stays crisp & unrotated!
+                half4 c3 = tex2D(_Splat3, uv3);
                 #ifdef _NORMALMAP
-                    SampleLayerHex(_Splat3, _Normal3, _NormalScale3, uv3, _HexRotateAmount, c, n);
+                    half3 n3 = UnpackNormalWithScale(tex2D(_Normal3, uv3), _NormalScale3);
                 #else
-                    SampleLayerHex(_Splat3, uv3, _HexRotateAmount, c, n);
+                    half3 n3 = half3(0, 0, 1);
                 #endif
-                alb += c.rgb * splat.a;
-                nrm += n * splat.a;
+                alb += c3.rgb * splat.a;
+                nrm += n3 * splat.a;
             }
 
             // World-Space Macro Painterly Warm/Cool Tint Modulation (0 texture fetches — matches URP_MobileTerrainAntiTile!)

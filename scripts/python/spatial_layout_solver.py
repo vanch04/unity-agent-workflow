@@ -361,7 +361,96 @@ def analyze_catalog(
                     "posXZ": [round(door_x, 2), round(door_z, 2)],
                     "message": (
                         f"Front entrance of {b['id']} is {best_d:.2f}m away from the nearest road or plaza (> {max_road_access:.1f}m). "
-                        f"Add a frontage feeder path or widen street setback (L-LAY-06)."
+                        f"FIRST check if {b['id']} is facing backwards away from the main street/gate (L-LAY-10) before adding any feeder path!"
+                    ),
+                })
+
+        # 11D. Urban Frontage, Street-Facing & Perimeter-Backing Sanity Audit (L-LAY-10)
+        # Never turn a building's back to a main street/plaza while facing a perimeter wall or inventing a fake back-alley!
+        frontage_exempt = set((constraints_doc or {}).get("frontageExemptIds", []) or [])
+        for b in buildings:
+            bid = b["id"]
+            if bid in frontage_exempt:
+                continue
+            is_gate = any(k in bid.lower() for k in ("gate", "arch", "paifang", "tower"))
+            if is_gate:
+                continue
+            fx, fz = entity_front_dir(b, canonical_front)
+            hx, hz = world_half_extents(b)
+            ext_f = hx * abs(fx) + hz * abs(fz)
+            front_x, front_z = float(b["x"]) + fx * (ext_f + 0.6), float(b["z"]) + fz * (ext_f + 0.6)
+            rear_x, rear_z = float(b["x"]) - fx * (ext_f + 0.6), float(b["z"]) - fz * (ext_f + 0.6)
+
+            # Check distance & width of best road/plaza on FRONT vs STRICTLY-REAR side (ignore corner-lot side roads equidistant to front & rear!)
+            def _best_access(px: float, pz: float, opp_x: Optional[float] = None, opp_z: Optional[float] = None) -> Tuple[float, float, str]:
+                bd, bw, bname = 1e9, 0.0, ""
+                for pid, pbox in plaza_boxes:
+                    d = _pt_to_box_dist(px, pz, pbox)
+                    if opp_x is not None and d >= _pt_to_box_dist(opp_x, opp_z, pbox) - 0.4:
+                        continue
+                    if d < bd - 0.1 or (abs(d - bd) <= 0.1 and 12.0 > bw):
+                        bd, bw, bname = d, 12.0, pid
+                for rid, ax, az, bx, bz, rw in road_segs:
+                    d = max(0.0, _pt_to_seg_dist(px, pz, ax, az, bx, bz) - rw * 0.5)
+                    if opp_x is not None:
+                        d_opp = max(0.0, _pt_to_seg_dist(opp_x, opp_z, ax, az, bx, bz) - rw * 0.5)
+                        if d >= d_opp - 0.4:
+                            continue
+                    if d < bd - 0.1 or (abs(d - bd) <= 0.1 and rw > bw):
+                        bd, bw, bname = d, rw, rid
+                return bd, bw, bname
+
+            f_dist, f_width, f_name = _best_access(front_x, front_z)
+            r_dist, r_width, r_name = _best_access(rear_x, rear_z, front_x, front_z)
+
+            # Check if a same-tier wall sits directly in front of the doorway ray (0.5m .. 8.5m)
+            front_wall_hit: Optional[Tuple[str, float]] = None
+            ray_ax, ray_az = front_x, front_z
+            ray_bx, ray_bz = float(b["x"]) + fx * (ext_f + 8.5), float(b["z"]) + fz * (ext_f + 8.5)
+            for w in walls:
+                if not same_elevation_tier(b, w, 1.8):
+                    continue
+                if _seg_to_seg_dist(ray_ax, ray_az, ray_bx, ray_bz, float(w["ax"]), float(w["az"]), float(w["bx"]), float(w["bz"])) < 0.35:
+                    # Estimate approximate wall distance along front ray
+                    wx_m = 0.5 * (float(w["ax"]) + float(w["bx"]))
+                    wz_m = 0.5 * (float(w["az"]) + float(w["bz"]))
+                    # Use closest point on wall to front_x, front_z
+                    d_w = _pt_to_seg_dist(front_x, front_z, float(w["ax"]), float(w["az"]), float(w["bx"]), float(w["bz"])) + 0.6
+                    if front_wall_hit is None or d_w < front_wall_hit[1]:
+                        front_wall_hit = (w["id"], d_w)
+
+            # Skip buildings legitimately facing an interior courtyard plaza directly in front of their door
+            faces_plaza = (f_width >= 11.5 and f_dist <= 2.5)
+            if faces_plaza:
+                continue
+
+            if front_wall_hit is not None and r_dist <= 6.5 and (r_width >= max(4.0, f_width) or f_dist > 3.5):
+                errors.append({
+                    "code": "DOOR_FACING_PERIMETER_WALL",
+                    "id": bid,
+                    "wallId": front_wall_hit[0],
+                    "wallDistMeters": round(front_wall_hit[1], 2),
+                    "rearRoad": r_name,
+                    "rearRoadDistMeters": round(r_dist, 2),
+                    "posXZ": [round(float(b["x"]), 2), round(float(b["z"]), 2)],
+                    "message": (
+                        f"Building {bid} faces perimeter wall '{front_wall_hit[0]}' ({front_wall_hit[1]:.1f}m ahead) "
+                        f"while turning its back to road/plaza '{r_name}' ({r_dist:.1f}m behind). "
+                        f"Rotate {bid} ~180 deg to face the main street/gate & delete any fake back-alley (L-LAY-10)."
+                    ),
+                })
+            elif r_dist <= 5.5 and r_width >= 4.2 and (f_dist > r_dist + 2.0 or f_width + 0.35 < r_width):
+                warnings.append({
+                    "code": "BUILDING_BACK_TO_MAIN_ROAD",
+                    "id": bid,
+                    "rearRoad": r_name,
+                    "rearRoadWidth": round(r_width, 2),
+                    "frontRoad": f_name,
+                    "frontRoadWidth": round(f_width, 2),
+                    "posXZ": [round(float(b["x"]), 2), round(float(b["z"]), 2)],
+                    "message": (
+                        f"Building {bid} turns its back to wider street/plaza '{r_name}' (w={r_width:.1f}m, {r_dist:.1f}m behind) "
+                        f"instead of facing the main street/opposite row/grand gate (L-LAY-10)."
                     ),
                 })
 
@@ -814,12 +903,32 @@ def audit_catalog(
                 blocked_by.append(p["id"])
         # Check walls cutting straight across a building's doorway (ignore gates which intentionally sit inline with walls!)
         is_gate = "gate" in b["id"].lower() or "arch" in b["id"].lower() or "paifang" in b["id"].lower()
+        wall_embed_exempt = set((constraints_doc or {}).get("allowedWallEmbeddedIds", []) or [])
         if not is_gate:
+            bb_inner = (
+                entity_bounds(b)[0] + 0.35,
+                entity_bounds(b)[1] - 0.35,
+                entity_bounds(b)[2] + 0.35,
+                entity_bounds(b)[3] - 0.35,
+            )
+            has_inner = (bb_inner[1] > bb_inner[0] and bb_inner[3] > bb_inner[2])
             for w in walls:
                 if not same_elevation_tier(b, w, 1.8):
                     continue
                 if seg_dist_to_box(float(w["ax"]), float(w["az"]), float(w["bx"]), float(w["bz"]), cbox) < 0.25:
                     blocked_by.append(w["id"])
+                # Non-gate buildings/towers must NOT be sliced through by a perimeter wall (L-LAY-05 foreground wall occlusion check!)
+                if has_inner and b["id"] not in wall_embed_exempt:
+                    if seg_dist_to_box(float(w["ax"]), float(w["az"]), float(w["bx"]), float(w["bz"]), bb_inner) < 0.05:
+                        errors.append({
+                            "code": "BUILDING_WALL_INTERSECTION",
+                            "ids": [b["id"], w["id"]],
+                            "posXZ": [round(float(b["x"]), 2), round(float(b["z"]), 2)],
+                            "message": (
+                                f"Non-gate building/tower {b['id']} is sliced through by wall '{w['id']}'. "
+                                f"Check high-res closeup ref: if wall coping runs unbroken in front of the base, move {b['id']} cleanly BEHIND (inside) the wall (L-LAY-05)."
+                            ),
+                        })
 
         clearance_boxes.append({"id": b["id"], "box": cbox, "blocked": bool(blocked_by)})
         if blocked_by:
@@ -1200,7 +1309,96 @@ def audit_catalog(
                     "posXZ": [round(door_x, 2), round(door_z, 2)],
                     "message": (
                         f"Front entrance of {b['id']} is {best_d:.2f}m away from the nearest road or plaza (> {max_road_access:.1f}m). "
-                        f"Add a frontage feeder path or widen street setback (L-LAY-06)."
+                        f"FIRST check if {b['id']} is facing backwards away from the main street/gate (L-LAY-10) before adding any feeder path!"
+                    ),
+                })
+
+        # 11D. Urban Frontage, Street-Facing & Perimeter-Backing Sanity Audit (L-LAY-10)
+        # Never turn a building's back to a main street/plaza while facing a perimeter wall or inventing a fake back-alley!
+        frontage_exempt = set((constraints_doc or {}).get("frontageExemptIds", []) or [])
+        for b in buildings:
+            bid = b["id"]
+            if bid in frontage_exempt:
+                continue
+            is_gate = any(k in bid.lower() for k in ("gate", "arch", "paifang", "tower"))
+            if is_gate:
+                continue
+            fx, fz = entity_front_dir(b, canonical_front)
+            hx, hz = world_half_extents(b)
+            ext_f = hx * abs(fx) + hz * abs(fz)
+            front_x, front_z = float(b["x"]) + fx * (ext_f + 0.6), float(b["z"]) + fz * (ext_f + 0.6)
+            rear_x, rear_z = float(b["x"]) - fx * (ext_f + 0.6), float(b["z"]) - fz * (ext_f + 0.6)
+
+            # Check distance & width of best road/plaza on FRONT vs STRICTLY-REAR side (ignore corner-lot side roads equidistant to front & rear!)
+            def _best_access(px: float, pz: float, opp_x: Optional[float] = None, opp_z: Optional[float] = None) -> Tuple[float, float, str]:
+                bd, bw, bname = 1e9, 0.0, ""
+                for pid, pbox in plaza_boxes:
+                    d = _pt_to_box_dist(px, pz, pbox)
+                    if opp_x is not None and d >= _pt_to_box_dist(opp_x, opp_z, pbox) - 0.4:
+                        continue
+                    if d < bd - 0.1 or (abs(d - bd) <= 0.1 and 12.0 > bw):
+                        bd, bw, bname = d, 12.0, pid
+                for rid, ax, az, bx, bz, rw in road_segs:
+                    d = max(0.0, _pt_to_seg_dist(px, pz, ax, az, bx, bz) - rw * 0.5)
+                    if opp_x is not None:
+                        d_opp = max(0.0, _pt_to_seg_dist(opp_x, opp_z, ax, az, bx, bz) - rw * 0.5)
+                        if d >= d_opp - 0.4:
+                            continue
+                    if d < bd - 0.1 or (abs(d - bd) <= 0.1 and rw > bw):
+                        bd, bw, bname = d, rw, rid
+                return bd, bw, bname
+
+            f_dist, f_width, f_name = _best_access(front_x, front_z)
+            r_dist, r_width, r_name = _best_access(rear_x, rear_z, front_x, front_z)
+
+            # Check if a same-tier wall sits directly in front of the doorway ray (0.5m .. 8.5m)
+            front_wall_hit: Optional[Tuple[str, float]] = None
+            ray_ax, ray_az = front_x, front_z
+            ray_bx, ray_bz = float(b["x"]) + fx * (ext_f + 8.5), float(b["z"]) + fz * (ext_f + 8.5)
+            for w in walls:
+                if not same_elevation_tier(b, w, 1.8):
+                    continue
+                if _seg_to_seg_dist(ray_ax, ray_az, ray_bx, ray_bz, float(w["ax"]), float(w["az"]), float(w["bx"]), float(w["bz"])) < 0.35:
+                    # Estimate approximate wall distance along front ray
+                    wx_m = 0.5 * (float(w["ax"]) + float(w["bx"]))
+                    wz_m = 0.5 * (float(w["az"]) + float(w["bz"]))
+                    # Use closest point on wall to front_x, front_z
+                    d_w = _pt_to_seg_dist(front_x, front_z, float(w["ax"]), float(w["az"]), float(w["bx"]), float(w["bz"])) + 0.6
+                    if front_wall_hit is None or d_w < front_wall_hit[1]:
+                        front_wall_hit = (w["id"], d_w)
+
+            # Skip buildings legitimately facing an interior courtyard plaza directly in front of their door
+            faces_plaza = (f_width >= 11.5 and f_dist <= 2.5)
+            if faces_plaza:
+                continue
+
+            if front_wall_hit is not None and r_dist <= 6.5 and (r_width >= max(4.0, f_width) or f_dist > 3.5):
+                errors.append({
+                    "code": "DOOR_FACING_PERIMETER_WALL",
+                    "id": bid,
+                    "wallId": front_wall_hit[0],
+                    "wallDistMeters": round(front_wall_hit[1], 2),
+                    "rearRoad": r_name,
+                    "rearRoadDistMeters": round(r_dist, 2),
+                    "posXZ": [round(float(b["x"]), 2), round(float(b["z"]), 2)],
+                    "message": (
+                        f"Building {bid} faces perimeter wall '{front_wall_hit[0]}' ({front_wall_hit[1]:.1f}m ahead) "
+                        f"while turning its back to road/plaza '{r_name}' ({r_dist:.1f}m behind). "
+                        f"Rotate {bid} ~180 deg to face the main street/gate & delete any fake back-alley (L-LAY-10)."
+                    ),
+                })
+            elif r_dist <= 5.5 and r_width >= 4.2 and (f_dist > r_dist + 2.0 or f_width + 0.35 < r_width):
+                warnings.append({
+                    "code": "BUILDING_BACK_TO_MAIN_ROAD",
+                    "id": bid,
+                    "rearRoad": r_name,
+                    "rearRoadWidth": round(r_width, 2),
+                    "frontRoad": f_name,
+                    "frontRoadWidth": round(f_width, 2),
+                    "posXZ": [round(float(b["x"]), 2), round(float(b["z"]), 2)],
+                    "message": (
+                        f"Building {bid} turns its back to wider street/plaza '{r_name}' (w={r_width:.1f}m, {r_dist:.1f}m behind) "
+                        f"instead of facing the main street/opposite row/grand gate (L-LAY-10)."
                     ),
                 })
 
@@ -1530,6 +1728,31 @@ def self_test() -> None:
     assert "ROAD_NETWORK_DISCONNECTED" in r_codes, r_codes
     assert "DOOR_DISCONNECTED_FROM_ROAD" in r_codes, r_codes
     assert "BUILDING_ON_ROAD" in r_codes, r_codes
+
+    # L-LAY-10 Regression Test: DOOR_FACING_PERIMETER_WALL & BUILDING_BACK_TO_MAIN_ROAD
+    front_cat = copy.deepcopy(solved)
+    front_cat["roads"] = [
+        {"id": "MainStreet", "width": 5.0, "points": [[-10.0, -15.0], [30.0, -15.0]]},
+        {"id": "FakeBackAlley", "width": 3.8, "points": [[-5.0, -25.0], [5.0, -25.0]]},
+    ]
+    front_cat["walls"].append({"id": "SouthPerimeter", "ax": -10.0, "az": -27.5, "bx": 30.0, "bz": -27.5})
+    front_cat["buildings"].append({"id": "BackwardsShop", "x": 0.0, "z": -21.0, "width": 6.0, "depth": 4.0, "height": 4.0, "yawDeg": 0.0})
+    front_audit = audit_catalog(front_cat, rules)
+    assert "DOOR_FACING_PERIMETER_WALL" in {e["code"] for e in front_audit["errors"]}, front_audit["errors"]
+    # Rotating BackwardsShop 180 deg to face MainStreet clears the frontage error!
+    front_cat["buildings"][-1]["yawDeg"] = 180.0
+    front_cat["roads"].pop()  # remove fake back-alley
+    front_ok = audit_catalog(front_cat, rules)
+    assert "DOOR_FACING_PERIMETER_WALL" not in {e["code"] for e in front_ok["errors"]}, front_ok["errors"]
+
+    # L-LAY-05 Regression Test: BUILDING_WALL_INTERSECTION (watchtower accidentally placed ON front wall centerline)
+    tower_cat = copy.deepcopy(solved)
+    tower_cat["buildings"].append({"id": "WatchTower_L", "x": -2.0, "z": -9.8, "width": 2.6, "depth": 2.6, "height": 6.0, "yawDeg": 180.0})
+    tower_audit = audit_catalog(tower_cat, rules)
+    assert "BUILDING_WALL_INTERSECTION" in {e["code"] for e in tower_audit["errors"]}, tower_audit["errors"]
+    tower_cat["buildings"][-1]["z"] = -7.2  # move cleanly inside behind WallL
+    tower_ok = audit_catalog(tower_cat, rules)
+    assert "BUILDING_WALL_INTERSECTION" not in {e["code"] for e in tower_ok["errors"]}, tower_ok["errors"]
 
     with tempfile.TemporaryDirectory(prefix="u3d-spatial-test-") as tmp:
         out_png = Path(tmp) / "audit.png"

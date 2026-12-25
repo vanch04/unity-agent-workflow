@@ -1,4 +1,4 @@
-# Tier 3 Lessons — Level Layout, Spatial Solving, Orientation & Seams (`L-LAY-01..09`)
+# Tier 3 Lessons — Level Layout, Spatial Solving, Orientation & Seams (`L-LAY-01..11`)
 
 > Read during Stage 1 layout (`u3d-level-layout`, `u3d-camera-calib`, `u3d-spatial-architecture`) or Stage 3 assembly (`u3d-world-expansion`). Keep entries crisp (`<= 12 KB` total).
 
@@ -28,11 +28,11 @@
 - **Proven Fix:** Run `spatial_layout_solver.py --calib` so Plausibility Audits (`SUSPECT_SPLIT_AXIS`, `WALL_STEP_JOG`, `CATALOG_MIXES_SCREEN_RELIEF`, `ENCLOSURE_ASYMMETRY`, `STAIR_SLOPE_IMPLAUSIBLE`) block absurd plans, plus complete the 5-question Pre-`HC-1` audit.
 - **Regression Check:** `0` unexcused plausibility errors and balanced gate enclosures.
 
-## `L-LAY-05` — High-Res Closeup Anchors, All-Zone Micro Overlays & Hero Gate Clearance
-- **Symptom:** Tight clusters look okay on `~10 px/m` macro overview yet closeups/`TopDown90` show rotated boxes, merged eaves, or choked front avenues (`< 4.5 m`).
-- **Root Cause:** Picking tight clusters on low-res overview (relief shift `+3–5 m`), merging adjacent structures, and running Micro `overlay_compare.py` on only one zone.
-- **Proven Fix:** Measure tight clusters/ridge axes on high-res closeup refs (`25–35 px/m`), run Micro `overlay_compare.py` on every closeup zone, and enforce `HERO_GATE_AVENUE_CHOKED` (`>= 4.5 m`) & `BUILDING_TOO_CLOSE` (`>= 1.2 m`).
-- **Regression Check:** Every closeup passes Micro `overlay_compare.py` (`<= 2 px`) with `0` choked-avenue errors.
+## `L-LAY-05` — High-Res Closeup Anchors, Foreground-Wall Occlusion & Hero Gate Clearance
+- **Symptom:** Tight clusters look okay on `~10 px/m` macro overview yet closeups/`TopDown90` show rotated boxes, merged eaves, watchtowers slicing through front walls, or choked front avenues (`< 4.5 m`).
+- **Root Cause:** Picking tight clusters or tall towers (`>= 5 m`) on low-res overview without checking foreground-wall occlusion on closeup refs (when a wall's roof-tile coping runs unbroken across a tower's base, the tower stands strictly BEHIND the wall on the interior tier — never inline with the wall centerline!).
+- **Proven Fix:** Measure tight clusters/ridge axes and wall-vs-tower occlusion on high-res closeup refs (`25–35 px/m`), run Micro `overlay_compare.py` on every closeup zone, and enforce `BUILDING_WALL_INTERSECTION` (`0` non-gate buildings sliced by walls), `HERO_GATE_AVENUE_CHOKED` (`>= 4.5 m`) & `BUILDING_TOO_CLOSE` (`>= 1.2 m`).
+- **Regression Check:** Every closeup passes Micro `overlay_compare.py` (`<= 2 px`) with `0` wall-intersection or choked-avenue errors.
 
 ## `L-LAY-06` — Level-Design Road-Graph Connectivity, Building Frontage & 2D→3D Decompression
 - **Symptom:** Dirt roads break under ref tree canopies; houses sit stranded in grass; 3D clusters feel cramped with no room for playable streets/props.
@@ -57,3 +57,15 @@
 - **Root Cause:** Mixing inconsistent native axes (`Z` vs `X`) and placing individual fence sticks manually instead of solving a closed enclosure circuit.
 - **Proven Fix:** Author each yard as a declarative closed `U`/`L` chain in `walls-fences.json` via `LevelAssemblyTools.BuildWallAndFenceChainsJson`: anchor endpoints flush into house walls/corners (zero floating ends), integrate gates into the road-facing span (`>= 1.8 m` walkway to doorway), follow terrain slope, and tuck story props + shrubs/wildflowers cleanly into inner fence corners.
 - **Regression Check:** `VerifySceneGeometry.cs` reports `0` `FENCE_SEAM_GAP`, and close-ups show natural enclosed yards with clear walkways.
+
+## `L-LAY-10` — Urban Frontage, Mutual-Facing Rows & Perimeter Backing (Zero Hallucinated Back-Alleys)
+- **Symptom:** Market/village houses along the south/front edge of a main street turn their backs to the avenue and grand gate (`yaw = 0°` isometric default!), staring at the rear perimeter wall while AI invents a fake back-alley road behind them just to silence `DOOR_DISCONNECTED_FROM_ROAD`.
+- **Root Cause:** Defaulting every building to camera-facing `-Z` instead of applying urban planning frontage logic, and painting rigid constant-width `roads[]` stripes over organic `terrain-mask.json` trails.
+- **Proven Fix:** Enforce 4 urban frontage laws in `spatial_layout_solver.py` (`DOOR_FACING_PERIMETER_WALL` ERROR + `BUILDING_BACK_TO_MAIN_ROAD` WARN): (1) **Face the Main Street** — never put a house's back to a primary street/plaza; (2) **Mutual-Facing Enclosure** — opposite rows along a street face each other across the carriageway; (3) **Gate/Landmark Convergence** — rows in front of a Paifang/Grand Gate face inward toward the gate & plaza; (4) **Perimeter Backing** — houses near an outer boundary wall back onto the wall and face inward (NEVER invent fake back-alley roads!). In Unity Terrain splatting, let domain-warped `terrain-mask.json` drive `~95%` of natural curved trails and restrict vector `roads[]` strictly to subtle noise-warped (`±2.4 m`) canopy-gap bridges (`<= 0.35` weight) only where ref trees hid a real street.
+- **Regression Check:** `spatial_layout_solver.py` passes with `0` `DOOR_FACING_PERIMETER_WALL` / `BUILDING_BACK_TO_MAIN_ROAD` findings; Graybox cyan front bars on opposite street rows face each other & the grand gate; Terrain trails match organic ref shapes with zero CAD ruler stripes.
+
+## `L-LAY-11` — Native Prefab Built-In Stairs, Equal Courtyard Elevations & Live Container Verification
+- **Symptom:** Fabricated stone terrace/stair ramps collide with built-in steps on an artist gatehouse prefab (double-step ugliness), courtyard walls sit misaligned across an unnecessary `+0.65 m` jump, OR live scene-scanning passes (`Contact AO`, `Anchor Grass`) silently skip all bamboo fences or trees (`found = 0`).
+- **Root Cause:** Assuming an interior courtyard must sit higher than its forecourt without inspecting the actual gatehouse prefab's built-in entrance steps/floor elevation first, and hardcoding guessed container names (`04_Walls_And_Fences` vs `04_Modular_Walls_And_YardFences`) without asserting non-zero scan telemetry.
+- **Proven Fix:** (1) Inspect hero gatehouse/building prefabs in 3D before placing extra stairs or terraced elevation splits — when the gatehouse already includes built-in front/back entry steps and matching exterior/interior threshold heights, keep inner courtyard & outer plaza on ONE equal elevation (`TerrainLayer` flagstones blending organically into inner garden soil instead of a raised hard box slab!); (2) Always return & assert **`anchorsFound > 0`** JSON telemetry (`buildings`, `stoneWalls`, `bambooFences`, `woodlandTrees`, `cherryTrees`) whenever a builder scans live scene containers!
+- **Regression Check:** Gatehouse thresholds sit flush with zero double-step collisions, inner courtyard blends organically with zero raised box cliffs, and builder JSON confirms `> 0` anchors across every expected scene container.

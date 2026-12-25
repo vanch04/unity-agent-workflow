@@ -27,7 +27,7 @@ Read [compound roof hygiene & LOD matrix](references/compound-roof-and-lod-rules
 7. **World-Meter Planar Masonry UVs (`L-MESH-05`):** Map plinths, stairs, and sloped kerbs uniformly in world meters `(X/Z * s, Y * s)` on a square stone texture.
 8. **2.5D Trim-Rim Bevel UVs & Concave-Safe Simplify (`L-MESH-08`):** Route ALL extruded ornament perimeter rims to a tileable trim material (e.g. `_mGoldRidge`) using **cumulative arc-length × thickness UVs** (`v ∈ [0.24..0.76]`), inset face UVs `3–5%` toward centroid, and **NEVER drop reflex (concave) vertices** when simplifying contours.
 9. **Style-Driven Carved Ornamentation (`L-MESH-09`):** Consult `lessons/arch-styles/<style>.md`; craft signature motifs from ref-extracted 2.5D contours & seamless flush sweeps — **NEVER** crude cones/pyramids!
-10. **Unity LH Winding, Skirts & Hygiene:** Enforce outward winding (`QuadFacing`/`TriFacing`), delete hidden faces, keep `-0.35..-0.50 m` skirts below `Y=0`, and enforce `>= 0.10 m` structural thickness.
+10. **Modular Semantic Prefabs, LH Winding & Zero Coplanar Z-Fighting (`L-MESH-10`, `L-MESH-11`):** Decompose multi-part Hero assets into artist-editable single-material semantic child GameObjects (reuse symmetric meshes via `rot Y=180°`, NEVER negative scale!); enforce outward LH winding (`invertedTriangles == 0`, positive signed volume, Parallel-Transport Bishop frames on curved splines), run `CountCoplanarQuadOverlaps() == 0` (`>= 2 cm` stone-vs-wood deck clearance), keep `-0.35..-0.50 m` skirts below `Y=0`, and enforce `>= 0.10 m` structural thickness.
 
 ## 3. Complexity-Driven LODs, Colliders & Nested Prefabs
 

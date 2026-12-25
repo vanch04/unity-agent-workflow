@@ -1,4 +1,4 @@
-# Tier 3 Lessons — Unity 6 CLI, Design-First Ops, Anti-Overflow & Pre-HC Self-QA (`L-CLI-01..05`)
+# Tier 3 Lessons — Unity 6 CLI, Design-First Ops, Anti-Overflow & Pre-HC Self-QA (`L-CLI-01..06`)
 
 > Read by `u3d-scene-director`, `u3d-asset-library-ops`, and `u3d-qa-release`. Keep entries crisp (`<= 12 KB` total).
 
@@ -38,3 +38,9 @@
   1. **Automated Geometric QA:** Run `<kit>/scripts/unity/Checks/VerifySceneGeometry.cs` (`VerifySceneGeometry.RunJson("<placement-catalog.json>")`) + `console status` — MUST achieve **`errorCount == 0`** (`0` `BOAT_ON_DRY_LAND`, `0` `BOAT_FLOATING_ABOVE_WATER`, `0` `DOCK_DISCONNECTED_FROM_SHORE`, `0` `FLOATING_OBJECT`, `0` `FOLIAGE_ON_ROAD`, `0` `MISSING_OR_PINK_SHADER`) and **`0` new console errors/warnings**.
   2. **Visual Self-Audit & Internal Auto-Fix Loop (up to 2–3 passes BEFORE user review):** Capture `OverviewIso`, `TopDown90`, every zone's `Ref ↔ 3D` pair, AND zoomed seam/dock/shoreline close-ups via `LevelAssemblyTools.CaptureSelfQaViewsJson`. Inspect EVERY image via `read_file` against the **7-Point Defect Audit** (smooth coastline, water realism, silhouette match vs ref, wall/fence seams, dock/boat contact, natural foliage/ground dressing, lighting/shadow contrast). If ANY clear defect exists, **REJECT internally and fix it FIRST** — never hand obvious flaws to the user!
 - **Regression Check:** User receives clean checkpoints with `VerifySceneGeometry.passed == true`, `0` console errors/warnings, and a short Self-QA report naming any genuine missing-asset/art decisions.
+
+## `L-CLI-06` — Interactive Select-Submit Checkpoints (`ask_question`) & Permanent Ref Archival
+- **Symptom:** Users have to manually type long replies (`"1. A, 2. A"`) at every checkpoint, or generated turnarounds/raw AI texture plates disappear into temporary brain directories where the team cannot review them later.
+- **Root Cause:** Asking multi-option checkpoint decisions in plain prose instead of using the interactive select-submit UI, and leaving `image-generator` outputs only in ephemeral session paths.
+- **Proven Fix:** (1) Present **ALL `HC-0..HC-3` approvals and multi-choice workflow branches via `ask_question`** (putting the recommended choice first with `(Recommended)`) alongside concise clickable `file:///` links to QA sheets; (2) Immediately copy every generated turnaround, source crop, and raw AI texture plate into git-tracked `<project>/artifacts/references/<sceneId>/{turnarounds/<assetId>/,terrain-details/}` (`!artifacts/references/` whitelisted in `.gitignore`, outside `Assets/`).
+- **Regression Check:** Every checkpoint uses `ask_question` UI cleanly, and `git status` shows all approved turnarounds & source refs tracked permanently under `artifacts/references/<sceneId>/`.

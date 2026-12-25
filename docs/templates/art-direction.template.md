@@ -28,18 +28,23 @@
 | `wrapLighting` / `translucency` | `<0.25–0.55>` | Soft diffuse wrap & backlit foliage glow |
 | `polyBudgetFactor` | `<0.35–1.00>` | Multiplier against `MOBILE_ASSET_STANDARDS.md` LOD0 ceiling |
 
-## 3. Color Palette, Lighting Mood & Foliage Grammar
+## 3. Concrete Visual Style DNA, Style Anchors & Foliage Grammar
 
-- **Core Swatches:** Primary `<#HEX>`, Accent `<#HEX>`, Neutral Stone/Plaster `<#HEX>`, Deep Wood `<#HEX>`, Foliage `<#HEX>`
-- **Sun & Shadow Mood:** `<e.g. Warm golden-neutral sun (#FFF7E6) + cool slate-violet/mossy ambient bounce — zero dead black shadows>`
-- **Foliage Grammar:** `<e.g. Botanical cutout sprays on #0848D8 + spherical normals + S-curve gnarled trunks; Hero 1.8k–2.5k / Grove 300–420 tris>`
+- **Visual Style Anchor Assets (ALWAYS attach 1–2 to `image-generator` calls!):**
+  - Map Mood/Palette Ref: `<artifacts/references/<sceneId>/01-overview.jpg>`
+  - Authentic Existing Texture DNA (Type B): `<Assets/ArtResources/.../Leaf_or_Flora_Albedo.png>`, `<.../Stone_Albedo.png>`
+- **Core Swatches:** Primary `<#HEX>`, Accent `<#HEX>`, Neutral Stone/Plaster `<#HEX>`, Deep Wood `<#HEX>`, Foliage Root/Mid/Tip `<#HEX / #HEX / #HEX>`
+- **Sun & Shadow Mood:** `<e.g. Warm golden-neutral sun (#FFF7E6) + cool mossy-teal sky ambient — zero dead black shadows>`
+- **Surface & Foliage Rendering Spec:** `<e.g. Photo-referenced matte semi-PBR botanical cards matching ArtResources venation & muted olive tones; PURE SOLID FLAT WHITE (#FFFFFF) cutout backdrop -> image_to_pbr.py --alpha-cutout --chroma-mode white --dilate-px 18 --seat-bottom (NEVER blue screen on green/natural foliage!).>`
+- **Negative Style Guardrails (STRICTLY FORBIDDEN):** `<e.g. NO cartoon/vector outlines, NO pastel/cyan bounce, NO drawn dirt mounds beneath grass stems, NO flat plastic shading.>`
+- **3-Tier Asset Sourcing Lock:** `Tier 1` Direct Read-Only Library → `Tier 2` Reference-Guided Upgrade (inspect/attach existing asset first!) → `Tier 3` Full Scratch Only when library has zero match.
 
 ## 4. Locked `STYLE_ANCHOR` (Paste Verbatim Into Every `image-generator` Prompt)
 
 ```text
 [STYLE_ANCHOR]
-Art direction: <concise blended art-direction summary matching the mix above>.
-Era & materials: <materials, patina level, brushwork level>.
-Lighting & neutral studio contract: Flat, even, overcast diffuse studio illumination; zero harsh directional sunlight, zero cast floor shadows, zero fog, zero bloom.
+Art direction: <concise blended art-direction summary + realism bar matching attached project Style Anchor assets>.
+Era, brushwork & materials: <materials, patina level, realistic venation/grain vs painterly brushwork, explicit forbidden cartoon/outline traits>.
+Lighting & cutout backdrop: Flat, even overcast diffuse studio illumination; zero harsh directional sunlight, zero cast floor shadows, zero fog, zero bloom. For alpha cutouts, use a PURE SOLID FLAT WHITE (#FFFFFF) background with zero ambient color bounce.
 Color discipline: Match locked palette swatches above without oversaturation.
 ```
