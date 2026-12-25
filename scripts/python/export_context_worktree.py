@@ -31,6 +31,10 @@ IGNORED_DIRS = {
     "Library", "Temp", "Logs", "obj", "Build", "Builds", "UserSettings", ".vs", ".idea",
 }
 
+# Multi-scene containers whose per-scene child folders stay collapsed to 1 summary line each
+# so PROJECT_WORKTREE.md remains compact (< 6 KB) even on 50-100+ scene production games!
+COLLAPSE_CHILDREN_PARENTS = {"Maps", "scenes"}
+
 KEY_UNITY_PACKAGES = (
     "com.unity.render-pipelines.universal",
     "com.unity.pipeline",
@@ -191,9 +195,10 @@ def render_tree_lines(
         if item.is_dir():
             sub_files = sum(
                 1 for x in item.rglob("*")
-                if x.is_file() and x.suffix.lower() not in hide_extensions and not (set(x.parts) & excl)
+                if x.is_file() and x.suffix.lower() not in hide_extensions and not (set(x.relative_to(item).parts) & excl)
             )
-            if depth + 1 >= max_depth:
+            collapse_here = (depth + 1 >= max_depth) or (base.name in COLLAPSE_CHILDREN_PARENTS)
+            if collapse_here:
                 lines.append(f"{prefix}{branch}{item.name}/ ({sub_files} files)")
             else:
                 lines.append(f"{prefix}{branch}{item.name}/")
@@ -363,19 +368,46 @@ def export_project_worktree(kit_root: Path, project_dir: Path, max_depth: int = 
     if build_scenes:
         lines.append("- **EditorBuildSettings Scenes:** " + ", ".join(f"`{s}`" for s in build_scenes))
 
+    # Multi-scene index summary (docs/SCENES_INDEX.json) so agents route directly to 1 scene box!
+    scenes_index_path = project_dir / "docs" / "SCENES_INDEX.json"
+    if scenes_index_path.is_file():
+        try:
+            sidx = json.loads(scenes_index_path.read_text(encoding="utf-8-sig"))
+            s_entries = sidx.get("scenes") or []
+            active_id = sidx.get("activeSceneId") or "(none)"
+            lines.extend([
+                "",
+                f"### Registered Multi-Scene Index (`docs/SCENES_INDEX.json` — `{len(s_entries)}` scenes, active: `{active_id}`)",
+                "",
+                "> To avoid context overflow, open ONLY the target scene's `docs/scenes/<sceneId>/SCENE_CONTEXT.md` and `production-plan.md`.",
+                "",
+            ])
+            if s_entries:
+                lines.append("| Scene ID | Stage | Scene Path | Context | Neighbors |")
+                lines.append("| --- | --- | --- | --- | --- |")
+                for se in s_entries:
+                    nbs = ", ".join(se.get("neighbors") or []) or "-"
+                    lines.append(
+                        f"| `{se.get('sceneId', '')}` | `{se.get('stage', '')}` | `{se.get('scenePath', '')}` | `{se.get('contextPath', '')}` | {nbs} |"
+                    )
+            else:
+                lines.append("*(No scenes registered yet — run `BootstrapAiSandbox.InitSceneJson` to create one)*")
+        except Exception:
+            pass
+
     json_files: List[Path] = []
     for drel in ("Assets/Data", "Assets/_AI_Generated/Data"):
         dp = project_dir / drel
         if dp.is_dir():
             json_files.extend(sorted(dp.rglob("*.json")))
-    lines.extend(["", "## 3. Data Catalogs (`Assets/Data/` & `Assets/_AI_Generated/Data/`)", ""])
+    lines.extend(["", "## 3. Shared Data Catalogs (`Assets/Data/` & `Assets/_AI_Generated/Data/`)", ""])
     if json_files:
         lines.append("| File | Summary |")
         lines.append("| --- | --- |")
         for jf in json_files:
             lines.append(f"| `{jf.relative_to(project_dir).as_posix()}` | {summarize_json_catalog(jf)} |")
     else:
-        lines.append("*(No JSON catalogs found yet)*")
+        lines.append("*(No shared JSON catalogs found yet)*")
 
     if (project_dir / "artifacts" / "ai-asset-report.md").is_file():
         lines.extend(["", "- **Unified AI Asset Report:** `artifacts/ai-asset-report.md` · `artifacts/ai-asset-report.json`"])
@@ -474,12 +506,28 @@ def self_test() -> None:
         assert not re.search(r"[A-Za-z]:[/\\]|/Users/|/home/|/tmp/", pr_txt), f"Absolute path leaked into project worktree:\n{pr_txt}"
         assert tmp_p.as_posix() not in pr_txt and tmp_p.as_posix() not in kit_txt
 
-        # Also test sample project nested inside kit (e.g., samples/demo-sample)
+        # Also test sample project nested inside kit with Multi-Scene SCENES_INDEX.json & Maps/ collapsing
         nested = kit / "samples" / "demo-sample"
-        (nested / "Assets").mkdir(parents=True)
+        (nested / "Assets" / "_AI_Generated" / "Maps" / "ba-lang-huyen" / "Data").mkdir(parents=True)
+        (nested / "Assets" / "_AI_Generated" / "Maps" / "ba-lang-huyen" / "Data" / "deep-secret.json").write_text("{}", encoding="utf-8")
+        (nested / "docs" / "scenes" / "ba-lang-huyen").mkdir(parents=True)
+        (nested / "docs" / "scenes" / "ba-lang-huyen" / "SCENE_CONTEXT.md").write_text("# Scene\n", encoding="utf-8")
+        (nested / "docs" / "SCENES_INDEX.json").write_text(json.dumps({
+            "schemaVersion": 1,
+            "activeSceneId": "ba-lang-huyen",
+            "scenes": [{
+                "sceneId": "ba-lang-huyen",
+                "stage": "HC-1_Pending",
+                "scenePath": "Assets/_AI_Generated/Maps/ba-lang-huyen/Scenes/BaLangHuyen.unity",
+                "contextPath": "docs/scenes/ba-lang-huyen/SCENE_CONTEXT.md",
+                "neighbors": ["lam-an"],
+            }],
+        }), encoding="utf-8")
         nested_md = export_project_worktree(kit, nested)
         nested_txt = nested_md.read_text(encoding="utf-8")
         assert "`samples/demo-sample`" in nested_txt and "`../..`" in nested_txt
+        assert "Registered Multi-Scene Index" in nested_txt and "`ba-lang-huyen`" in nested_txt
+        assert "ba-lang-huyen/ (1 files)" in nested_txt and "deep-secret.json" not in nested_txt
         assert not re.search(r"[A-Za-z]:[/\\]|/Users/|/home/|/tmp/", nested_txt), f"Absolute path leaked:\n{nested_txt}"
     print("PASS export_context_worktree self-test")
 

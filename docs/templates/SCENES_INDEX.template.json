@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "projectName": "<ProjectName>",
+  "activePipeline": "<URP | BIRP>",
+  "activeSceneId": "<scene-id>",
+  "sharedArtDirection": "docs/art-direction.md",
+  "sharedCatalogSummary": "Assets/_AI_Generated/Data/Catalogs/asset-library-summary.json",
+  "updatedUtc": "2026-01-01T00:00:00Z",
+  "scenes": [
+    {
+      "sceneId": "<scene-id>",
+      "displayName": "<Display Name>",
+      "stage": "HC-0_Pending",
+      "scenePath": "Assets/_AI_Generated/Maps/<scene-id>/Scenes/<SceneName>.unity",
+      "contextPath": "docs/scenes/<scene-id>/SCENE_CONTEXT.md",
+      "planPath": "docs/scenes/<scene-id>/production-plan.md",
+      "mapRoot": "Assets/_AI_Generated/Maps/<scene-id>",
+      "builderDir": "AgentBuilders/scenes/<scene-id>",
+      "referencesDir": "artifacts/references/<scene-id>",
+      "neighbors": [],
+      "updatedUtc": "2026-01-01T00:00:00Z"
+    }
+  ]
+}

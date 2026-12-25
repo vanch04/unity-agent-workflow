@@ -25,6 +25,7 @@ Chạy trực tiếp qua `unity command script run --project-path "<project>" --
 
 | Thư mục / File | Vai trò |
 | --- | --- |
+| `Checks/BootstrapAiSandbox.cs` | Khởi tạo nhanh sandbox đa scene cho **mọi dự án Unity 6 (URP/BIRP)** mà không sửa bản gốc (`InitProjectJson` tạo `Shared/` + `Data/Catalogs/` + `docs/SCENES_INDEX.json`; `InitSceneJson(sceneId, displayName)` tạo hộp cô lập `Maps/<sceneId>/` + `docs/scenes/<sceneId>/SCENE_CONTEXT.md` + `AgentBuilders/scenes/<sceneId>/`; `UpdateSceneStageJson` cập nhật tiến độ). |
 | `Checks/AuditMobileBudget.cs` | Kiểm toán tự nhận diện **URP / BIRP**: trần tam giác LOD0, Terrain `<= 4` layers & `drawInstanced`, shader hợp lệ, GPU Instancing, ASTC/mipmaps/`isReadable`, `LODGroup`, và `0` `MeshCollider` nặng. |
 | `Checks/IndexAssetLibrary.cs` | Đọc chỉ mục không phá hủy kho FBX/Prefab sẵn có (Type B) với **cache `GUID` + `Hash128` incremental** (`< 1 s` khi re-index), xuất **2 tầng** (`asset-library-summary.json` `< 6 KB` + `asset-library-catalog.json`), dọn RAM định kỳ và chụp contact sheet theo danh sách lọc (`RenderSpecificPathsJson`). |
 | `Checks/ExportAiAssetReport.cs` | Xuất báo cáo tài sản AI chung gồm bản tóm tắt gọn `artifacts/ai-asset-report.md` (`<= 8 KB` KPI + Subtree + Delta + Top 25) và DB đầy đủ `artifacts/ai-asset-report.json` kèm kiểm tra nguyên vẹn bản gốc (`allOriginalsIntact: true`). |
@@ -37,6 +38,13 @@ Chạy trực tiếp qua `unity command script run --project-path "<project>" --
 ### Lệnh chạy mẫu (từ mọi dự án Unity)
 
 ```bash
+# Khởi tạo khung dự án Unity mới + tạo hộp cô lập cho 1 scene mới (chạy từ ngoài dự án, 0 Domain Reload)
+unity command script run --project-path "<project>" --caller plugin --skill u3d-scene-director -- \
+  --file "<kit>/scripts/unity/Checks/BootstrapAiSandbox.cs" --entry BootstrapAiSandbox.InitProjectJson --args '[""]'
+
+unity command script run --project-path "<project>" --caller plugin --skill u3d-scene-director -- \
+  --file "<kit>/scripts/unity/Checks/BootstrapAiSandbox.cs" --entry BootstrapAiSandbox.InitSceneJson --args '["ba-lang-huyen", "Ba Lang Huyen"]'
+
 # Kiểm toán Mobile Budget trên Scene đang mở
 unity command script run --project-path "<project>" --caller plugin --skill u3d-qa-release -- \
   --file "<kit>/scripts/unity/Checks/AuditMobileBudget.cs" --entry AuditMobileBudget.RunJson

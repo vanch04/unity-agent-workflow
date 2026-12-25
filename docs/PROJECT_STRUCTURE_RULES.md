@@ -32,7 +32,7 @@ unity-agent-workflow/
 ├── scripts/                         # Bộ công cụ dùng chung (gọi thẳng với --project-path, KHÔNG copy sang project đích)
 │   ├── README.md
 │   ├── python/                      # 12 script Python 0 pip dependency (gồm query_asset_catalog.py)
-│   └── unity/{Checks,Templates}/    # 4 C# Checks + 2 C# Starter Templates + 2 URP Mobile Shaders (ngoài Assets/)
+│   └── unity/{Checks,Templates}/    # 5 C# Checks (gồm BootstrapAiSandbox.cs) + 2 C# Starter Templates + 2 URP Mobile Shaders (ngoài Assets/)
 └── docs/                            # 6 tài liệu đặc tả tinh gọn + templates/ mẫu khởi tạo dự án
     ├── PROJECT_STRUCTURE_RULES.md   # File này
     ├── WORKFLOW.md                  # Runbook Unity 6 CLI, HC-0..HC-3 & phân tách 4 lớp kiến trúc
@@ -47,28 +47,36 @@ unity-agent-workflow/
 
 ## 2. Cấu trúc Bắt buộc của Mọi Dự án Unity Đích (`<project>/`)
 
-### 2.1. Ngoài `Assets/` (chỉ chứa thứ đặc thù của riêng dự án)
+### 2.1. Ngoài `Assets/` (Hỗ trợ Dự án Nhiều Scene — Mỗi Scene 1 Hộp Context Riêng)
 
 ```text
 <project>/
-├── .agents/                 # (Tùy chọn) plugins/unity-agent-workflow/ HOẶC skills.json kế thừa + exclude pipeline không dùng
-├── Assets/                  # Cây Unity chuẩn (Mục 2.2)
-├── Packages/                # Unity managed (cấm sửa tay manifest.json)
-├── ProjectSettings/         # Unity managed (cấm sửa tay ProjectSettings.asset)
-├── AgentBuilders/           # CHỈ chứa C# Editor Builder đặc thù của dự án (ngoài Assets/ -> 0 domain reload)
-├── docs/                    # Tài liệu riêng của dự án
-│   ├── PROJECT_CONTEXT.md   # Tạo từ <kit>/docs/templates/PROJECT_CONTEXT.template.md
-│   ├── PROJECT_WORKTREE.md  # Tự xuất bởi <kit>/scripts/python/export_context_worktree.py --project <project>
-│   └── studies/             # Hồ sơ <map>-production-plan.md & Study từng công trình/vùng
-└── artifacts/               # Dữ liệu làm việc & kiểm chứng của riêng dự án
-    ├── compare.html         # Copy từ <kit>/docs/templates/compare.html
-    ├── game-progress.md     # Tạo từ <kit>/docs/templates/game-progress.template.md
-    ├── ai-asset-report.md   # ★ Báo cáo AI Asset chung (tự xuất sau MỌI thay đổi trong _AI_Generated/)
-    ├── ai-asset-report.json # ★ Machine-readable AI Asset Ledger & Change Delta
-    ├── catalog/             # Thumbnail contact sheets & báo cáo chỉ mục thư viện asset sẵn có
-    ├── references/          # Ảnh ref gốc, isolated/, multiview/
-    ├── qa-baseline/         # Ảnh chuẩn baseline (bảo vệ nguyên vẹn)
-    └── qa-runs/             # Ảnh chụp QA từng lượt chạy (gitignored)
+├── .agents/                    # (Tùy chọn) plugins/unity-agent-workflow/ HOẶC skills.json kế thừa + exclude pipeline không dùng
+├── Assets/                     # Cây Unity chuẩn (Mục 2.2)
+├── Packages/                   # Unity managed (cấm sửa tay manifest.json)
+├── ProjectSettings/            # Unity managed (cấm sửa tay ProjectSettings.asset)
+├── AgentBuilders/              # CHỈ chứa C# Editor Builder đặc thù của dự án (ngoài Assets/ -> 0 domain reload)
+│   ├── shared/                 # Helper đặc thù dùng chung nội bộ game này (chưa đưa ra <kit>/scripts/)
+│   └── scenes/<sceneId>/       # ★ Builder tách riêng cho từng map/scene (không quét sang map khác!)
+├── docs/                       # Tài liệu riêng của dự án
+│   ├── PROJECT_CONTEXT.md      # Cấu hình toàn game (~1.5 KB, tạo từ templates/PROJECT_CONTEXT.template.md)
+│   ├── PROJECT_WORKTREE.md     # Tự xuất bởi export_context_worktree.py (thu gọn Maps/<sceneId>/ thành 1 dòng/map)
+│   ├── SCENES_INDEX.json       # ★ Bảng định tuyến toàn bộ scene (< 3 KB, tạo/cập nhật bởi BootstrapAiSandbox.cs)
+│   ├── art-direction.md        # Art Direction chung toàn game (HC-0 global; scene riêng chỉ thêm art-override.md nếu đổi biome)
+│   └── scenes/<sceneId>/       # ★ HỘP CONTEXT RIÊNG TỪNG SCENE (Agent chỉ mở đúng 1 folder!)
+│       ├── SCENE_CONTEXT.md    # Context, spatial lock, tiến độ & handoff riêng scene (<= 4 KB)
+│       ├── production-plan.md  # Checklist HC-0..HC-3 riêng của scene
+│       ├── art-override.md     # (Tùy chọn) Ghi đè biome/mood riêng cho scene
+│       └── studies/            # Blueprint các Hero asset độc bản của scene này
+└── artifacts/                  # Dữ liệu làm việc & kiểm chứng của riêng dự án
+    ├── compare.html            # Copy từ <kit>/docs/templates/compare.html
+    ├── game-progress.md        # (Dự án 1 map / legacy; dự án nhiều map ghi thẳng vào docs/scenes/<sceneId>/SCENE_CONTEXT.md)
+    ├── ai-asset-report.md      # ★ Báo cáo AI Asset chung gọn (<= 8 KB KPI + Subtree + Delta + Top 25)
+    ├── ai-asset-report.json    # ★ Machine DB đầy đủ (truy vấn qua query_asset_catalog.py --mode report)
+    ├── catalog/                # Thumbnail contact sheets chung của thư viện gốc
+    ├── references/<sceneId>/   # Ảnh ref, turnaround tách riêng theo scene
+    ├── qa-baseline/<sceneId>/  # Ảnh chuẩn baseline tách riêng theo scene (bảo vệ nguyên vẹn)
+    └── qa-runs/<sceneId>/      # Ảnh chụp QA tạm theo scene (gitignored)
 ```
 
 ### 2.2. Bên trong `Assets/` — Chuẩn Cô lập `Assets/_AI_Generated/` cho CẢ HAI Loại Dự án
@@ -92,18 +100,24 @@ Assets/
     └── Terrain/
 ```
 
-#### B. Loại B — Dự án Production Có Sẵn Thư Viện Asset (`BIRP` hoặc `URP`)
-Giữ nguyên **100% READ-ONLY** toàn bộ thư mục gốc của team (`ArtResources/`, `Scenes/`, `Terrain_Data/`, `Prefabs/`, `Editor/`...) và gom **TOÀN BỘ** dữ liệu, asset tối ưu, asset tự gen, terrain, graybox và scene AI vào một sandbox duy nhất:
+#### B. Loại B — Dự án Production Có Sẵn Thư Viện Asset (`BIRP` hoặc `URP`, Hỗ trợ 1 → 100+ Scenes)
+Giữ nguyên **100% READ-ONLY** toàn bộ thư mục gốc của team (`ArtResources/`, `Scenes/`, `Terrain_Data/`, `Prefabs/`, `Editor/`...) và khởi tạo 2 tầng cô lập (**`Shared/`** tái sử dụng toàn game + **`Maps/<sceneId>/`** đóng hộp từng scene) bằng `<kit>/scripts/unity/Checks/BootstrapAiSandbox.cs`:
 
 ```text
 Assets/_AI_Generated/
-├── Data/{Catalogs,Layout,Contours}/           # asset-library-catalog.json, ai-asset-manifest.json, layout & contours
-├── Generated/{Meshes,Textures,Materials,Prefabs}/   # Asset AI tạo mới 100% cho hạng mục thiếu (Gap Assets)
-├── Optimized/{Meshes,Textures,Materials,Prefabs}/   # ★ Bản COPY & TỐI ƯU từ thư viện gốc (KHÔNG sửa bản gốc!)
-├── Terrain/<MapName>/                         # TerrainData & <= 4 TerrainLayer (hoặc clone layer) của AI
-├── Materials/Graybox/                         # Vật liệu Graybox dùng cho Direct-Overlay Verification Gate
-└── Scenes/{Regions,Studies,Legacy}/           # Scene AI hoàn chỉnh & Study/Graybox scenes
+├── Data/Catalogs/                             # ★ Dùng chung toàn game: asset-library-summary.json (< 6 KB), catalog.json, ai-asset-manifest.json
+├── Shared/                                    # ★ Tài sản AI dùng lại cho NHIỀU map (nhà phổ thông, cây, đá, tường, vật liệu)
+│   ├── Optimized/{Meshes,Textures,Materials,Prefabs}/   # Bản COPY & TỐI ƯU từ thư viện gốc (KHÔNG sửa bản gốc!)
+│   ├── Generated/{Meshes,Textures,Materials,Prefabs}/   # Asset AI tự tạo mới dùng lại đa map
+│   └── Materials/Graybox/                               # Vật liệu Graybox dùng cho Tri-View Overlay Gate
+└── Maps/<sceneId>/                            # ★ HỘP CÔ LẬP 100% CHO TỪNG SCENE (Agent chỉ đụng đúng 1 map!)
+    ├── Scenes/                                # <SceneName>.unity, <SceneName>_GrayboxGate.unity, Studies/
+    ├── Data/                                  # camera-calibration.json, ground-anchors.json, spatial-constraints.json, placement-catalog.json, terrain-mask.json
+    ├── Terrain/                               # TerrainData & <= 4 TerrainLayer riêng của map này
+    └── UniqueAssets/                          # Chỉ Landmark độc bản của riêng map này (nếu có)
 ```
+
+> **Quy tắc chống loãng Context cho Multi-Scene:** Khi làm việc trên scene `<sceneId>`, Agent chỉ đọc `docs/PROJECT_CONTEXT.md` + `docs/SCENES_INDEX.json` + đúng `docs/scenes/<sceneId>/{SCENE_CONTEXT.md,production-plan.md}` và chỉ thao tác trong `Assets/_AI_Generated/Maps/<sceneId>/` + `Shared/`. Tuyệt đối không quét chéo sang `docs/scenes/<map-khác>/` hay `Maps/<map-khác>/` (trừ khi ghép biên `neighbors` trong `u3d-world-expansion`).
 
 ---
 
