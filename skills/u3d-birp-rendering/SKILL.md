@@ -18,17 +18,16 @@ Never assume URP just because `com.unity.render-pipelines.universal` appears in 
   - Do **NOT** assign `Universal Render Pipeline/Lit` in a BIRP project (it renders magenta!).
   - Use `com.unity.postprocessing` (`PostProcessVolume` / `PostProcessLayer`) if installed, rather than URP `Volume` overrides.
 
-## 2. BIRP Optimization Rules (Strictly Non-Destructive!)
+## 2. BIRP Scene Lighting, Terrain & Deferred Material Optimization
 
-Never mutate original artist materials in `Assets/ArtResources/`. Clone materials into **`Assets/_AI_Generated/Optimized/Materials/`** first (see `u3d-asset-library-ops`), then apply:
-1. **GPU Instancing (`mat.enableInstancing = true`):** Enable on all cloned architecture, wall, rock, prop, and foliage materials to cut SetPass calls and batches dramatically in Forward BIRP.
-2. **BIRP Terrain Shaders & Instancing:**
-   - Always set `terrain.drawInstanced = true` and assign BIRP-compatible terrain shaders (`Nature/Terrain/Standard` for 1-pass `<= 4` layers, or `Custom/TerrainMacroNoise` / GTS / MicroSplat on PC/multi-layer scenes). Apply `u3d-mobile-optimization` caps (`<= 4` layers, `pixelError = 8..12`) when targeting Mobile!
-3. **Lighting & Camera Rig for Headless/Map-Only Scenes:**
-   - Many BIRP level-art scenes omit Cameras and Directional Lights. Mount a clean, clearly named removable `QA_PreviewRig` (Directional Sun Light with soft cascaded shadows, Ambient Trilight / Skybox, calibrated Isometric/Perspective Cameras, optional Fog) so lighting and captures are deterministic and reproducible without polluting downstream runtime scenes.
-4. **Texture & Shader Hygiene:**
-   - Keep `Read/Write = false` and `Mipmaps = ON` on all copied world textures.
-   - Avoid unexpected Cutout (`_ALPHATEST_ON`) on solid opaque rocks/walls unless the albedo actually requires alpha cutout (Cutout disables early-Z on mobile/tiled GPUs).
+- **Design-First Policy (Active Default):** During Level Design (`Stage 1–3`), **DO NOT** clone or optimize source artist materials into `Optimized/Materials/` — use source materials read-only as-is on placed library prefabs! Apply the material/texture optimization items (#1, #4) **ONLY** when the user explicitly requests an Optimization Pass (cloning into `Assets/_AI_Generated/Shared/Optimized/Materials/` first, never mutating originals).
+1. **GPU Instancing *(Opt-In Optimization Pass only)*:** Enable `mat.enableInstancing = true` on cloned materials to cut SetPass calls/batches in Forward BIRP.
+2. **BIRP Terrain Shaders & Instancing (Always):**
+   - Always set `terrain.drawInstanced = true` and assign BIRP-compatible terrain shaders (`Custom/BIRP_MobileTerrainAntiTile` from `scripts/unity/Templates/BIRP_MobileTerrainAntiTile.shader` for 1-pass `<= 4` layers with Hex-Grid Stochastic Anti-Tile + World Macro Painterly Tint, `Nature/Terrain/Standard`, or `Custom/TerrainMacroNoise`).
+3. **Lighting & Camera Rig for Headless/Map-Only Scenes (Always):**
+   - Many BIRP level-art scenes omit Cameras and Directional Lights. Mount a clean, clearly named removable `QA_PreviewRig` (Directional Sun Light with crisp contrast & soft cascaded shadows, Ambient Trilight / Skybox, calibrated Isometric/Perspective Cameras, optional Fog) so lighting and captures are deterministic and reproducible without polluting downstream runtime scenes.
+4. **Texture & Shader Hygiene *(Opt-In Optimization Pass only)*:**
+   - Keep `Read/Write = false` and `Mipmaps = ON` on copied world textures; avoid accidental Cutout (`_ALPHATEST_ON`) on solid opaque rocks/walls.
 
 ## 3. Safe BIRP → URP Migration Pathway (When Requested)
 

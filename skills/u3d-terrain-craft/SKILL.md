@@ -1,29 +1,29 @@
 ---
 name: u3d-terrain-craft
-description: "Specialized Stage 1/3 terrain skill (called by u3d-level-layout and u3d-world-expansion): style-aware terrain (art-direction.md), biome/palette pure-image terrain masks (rectified_to_terrain_mask.py), delegates Final 4-layer TerrainLayer baking to u3d-material-textures, enforces Sculpt->Paint order, cliff anti-stretching, URP_MobileTerrainAntiTile anti-tiling, water carving, and multi-region seam stitching."
+description: "Specialized Stage 1/3 terrain skill (called by u3d-level-layout and u3d-world-expansion): style-aware terrain (art-direction.md), Gaussian-smoothed organic coastlines, biome/palette pure-image masks, unified organic splatting + canopy-gap road bridges, cliff anti-stretching, URP/BIRP_MobileTerrainAntiTile, and multi-region seam stitching."
 ---
 
-# Unity 6 Terrain Craft, Pure-Image Masks & Anti-Stretching (Stage 1 / Stage 3)
+# Unity 6 Terrain Craft, Smooth Coastlines & Anti-Tiling (Stage 1 / Stage 3A)
 
-Build crisp, ref-matched, Mobile-ready Unity 6 Terrains (URP or BIRP) with **zero legacy 2D Tilemaps**, **zero bare vertical cliff UV stretching**, **zero Perlin-only texture downgrades**, and **strict `<= 4` `TerrainLayer` 1-pass splatting**.
+Build organic, ref-matched Unity 6 Terrains (URP or BIRP) with **zero legacy 2D Tilemaps**, **zero blocky pixel coastlines**, **zero bare vertical cliff UV stretching**, and **zero visible tiling grids**.
 
-Read `<project>/docs/studies/art-direction.md`, [terrain sculpting, painting & shader guide](references/terrain-sculpt-paint-and-shaders.md), and [terrain-lessons.md](../../lessons/terrain-lessons.md) (`L-TER-01..06`) before authoring any terrain builder.
+Read `<project>/docs/art-direction.md` (or `docs/studies/art-direction.md`), [terrain sculpting, painting & shader guide](references/terrain-sculpt-paint-and-shaders.md), and [terrain-lessons.md](../../lessons/terrain-lessons.md) (`L-TER-01..07`) before authoring terrain.
 
 ## 1. Style-Aware Terrain Mode (Driven by `art-direction.md`)
 
-- **`semi_realistic_pbr` / `wuxia_jx3d_signature` / `stylized_wuxia_painterly` / `handpainted_stylized` / `ink_wash_painterly`:** Native Unity `Terrain` (`TerrainData` + `<= 4` `TerrainLayer`s, `drawInstanced = true`, `heightmapPixelError = 8..12`) with **ref-extracted Low-Anchor Tileable Terrain PBR** delegated to [u3d-material-textures](../u3d-material-textures/SKILL.md) and rendered via [URP_MobileTerrainAntiTile.shader](../../scripts/unity/Templates/URP_MobileTerrainAntiTile.shader) (zero visible grid!).
-- **`anime_cel_toon`:** Native Unity `Terrain` with clean painterly/smooth albedo gradients (`--weathering 0.0`, subtle normals `0.0–0.8`), soft shadow tinting, and clean Stylized/Toon grass/dirt transitions.
-- **`lowpoly_flat_minimal`:** Author a **faceted flat-shaded Mesh Terrain** (with Vertex Color biomes/elevation bands, `<= 12k–20k tris` per region) instead of smooth Unity Terrain splatmaps!
+- **PBR / Wuxia / Hand-Painted / Ink-Wash:** Native Unity `Terrain` (`<= 4` `TerrainLayer`s, `drawInstanced = true`, `heightmapPixelError = 8..12`) rendered via [URP_MobileTerrainAntiTile.shader](../../scripts/unity/Templates/URP_MobileTerrainAntiTile.shader) (URP) or [BIRP_MobileTerrainAntiTile.shader](../../scripts/unity/Templates/BIRP_MobileTerrainAntiTile.shader) (BIRP). Visually inspect diffuse swatches before binding (dedicating all 4 slots to visible land, staggered `tileSize 4.7–13.1 m`, `basemapDistance > cameraDist`).
+- **`anime_cel_toon`:** Clean painterly gradients (`--weathering 0.0`, subtle normals `0.0–0.8`), soft shadow tinting.
+- **`lowpoly_flat_minimal`:** Faceted flat-shaded Mesh Terrain with Vertex Color elevation bands (`<= 12k–20k tris`).
 
-## 2. Six Mandatory Terrain Craft Laws (`L-TER-01..06`)
+## 2. Six Unified Terrain Craft Laws (`L-TER-01..07` — Zero Contradictions!)
 
-1. **Biome-Agnostic Pure-Image Mask + Vector Blend (`L-TER-03`):** Never read legacy 2D `*_Tilemap` prefabs. Run `<kit>/scripts/python/rectified_to_terrain_mask.py` with `--biome {temperate,autumn,snow,desert,urban}` or custom `--palette <palette.json>` sampled directly from `rectified-ground.png`. When painting splatmaps, blend raster mask classes with crisp **vector roads/plazas** from `placement-catalog.json` + organic edge noise so paths never show blocky raster stair-stepping!
-2. **Delegate Final 4-Layer `TerrainLayer` Surfaces to `u3d-material-textures` (`L-TER-01`):** Procedural C# Perlin layers (`SampleTerrainBuilder.cs`) are allowed ONLY for early Stage 1 Graybox! For Final builds, invoke [u3d-material-textures](../u3d-material-textures/SKILL.md) to bake `<= 4` Low-Anchor seamless `512²` `TerrainLayer` maps (`--make-seamless 0.14 --delight 0.48..0.65 --tile-preview`).
-3. **Strict `Sculpt FIRST → Paint SECOND` + Pad Elevation Lock (`L-TER-04`):**
-   - Flatten every plaza and building pad from `placement-catalog.json` (`padMargin = 1.5–2.5 m` using GLSL `SmoothStepEdge`, never `Mathf.SmoothStep`).
-   - Drop building/plaza pads by **`-0.02..-0.05 m`** below stone floor meshes (zero Z-fighting, relying on `-0.35..-0.50 m` skirts!), grade sloped stair ramps cleanly, keep walkable paths **`<= 28°`**, and sample the `Y = 0` mask via ray back-projection `(x0, z0) = (wx - Δy·sx, wz - Δy·sz)` on terraced maps.
-4. **Prevent Vertical Cliff UV Stretching (`L-TER-02`):** Unity Terrain projects UVs strictly top-down — any slope **`> 40°`** stretches vertically into ugly stripes!
-   - *Built terraces / canal quays:* Cover the terrain step completely with **3D Retaining Wall / Stone Quay Meshes**.
-   - *Natural cliffs / terraced ridges:* Keep terrain slope softer (`30°–48°`) and dress the cliff face with **Modular Cliff Rock Meshes** (true 3D triplanar UVs) while painting `Layer 2/3` moss/rock underneath as seam fill.
-5. **Water Basins, Wet Shorelines & True Anti-Tiling (`L-TER-05`):** Carve river/canal/pond basins **`-1.5..-2.5 m`** below `waterY` (in True-3D world coords inside quay walls!), paint damp cobble/mud (`Layer 3`) underwater + a `+0.35 m` wet bank rim above `waterY`, NEVER paint flat `100%` single-layer dirt expanses (mix `12%–25%` organic noise mottling!), bind **`Custom/URP_MobileTerrainAntiTile`** (Hex-Grid Stochastic UV + World Macro Painterly Tint, `basemapDistance > cameraDist` on ortho maps!), and stagger non-integer `tileSize` (`10–16 m`).
-6. **Multi-Region Seam Stitching & Mobile QA Gate (`L-TER-06`):** Across adjacent Additive Regions, lock shared boundary heightmap & splatmap rows identically and call `Terrain.SetNeighbors(...)`. Before `HC-1` & `HC-3`, visually verify `0` bare stretched cliffs `> 50°`, `0` pad Z-fighting, `0` floating skirts, `<= 4` layers/tile, and `AuditMobileBudget` PASS.
+1. **Smooth Organic Coastlines — Never Blocky `256×256` Stair-Steps (`LevelAssemblyTools.SmoothCoastlineTerrainJson`):**
+   - Extract the land/water/dirt/moss mask via `rectified_to_terrain_mask.py` (`--biome` or `--palette`, never legacy 2D Tilemaps).
+   - **MANDATORY Coastline Smoothing:** Before generating heightmaps from `terrain-mask.json`, convert `land/water` into a float field and run **4–8 passes of 3×3 Gaussian blur + subtle organic domain warp** (`LevelAssemblyTools.SmoothCoastlineTerrainJson`) so island shorelines and coves curve naturally with gentle slopes (`<= 35°`) instead of 2–3 m pixelated steps!
+2. **Unified Organic Splatting + Soft Canopy-Gap Bridges (`L-TER-03`, `L-TER-07`):**
+   - **Primary Shape (`~90%`):** Drive natural trails, clearings, and meadows directly from domain-warped 9-tap `SampleMaskClassSmooth` on `terrain-mask.json` + two-frequency interior breakup (`15–26%` grass/moss wisps inside wide dirt, never flat `100%` dirt slabs!).
+   - **Role of Vector `roads[]`:** Use `roads[]` from `placement-catalog.json` **ONLY** as heavily noise-warped, soft canopy-gap connectors inside the village core where overhanging ref trees hid the trail — **NEVER** paint rigid constant-width geometric racetrack loops across outer meadows, and protect fenced cottage yards from false roof/dirt bleed!
+3. **Final Surface Sourcing (`L-TER-01`):** C# Perlin textures are allowed ONLY in early Stage 1 Graybox. For Final terrain, either bind visually-audited source library `TerrainLayer`s directly read-only (Type B) or bake `<= 4` seamless `512²` Low-Anchor maps via [u3d-material-textures](../u3d-material-textures/SKILL.md) (`--make-seamless 0.14 --tile-preview`).
+4. **Strict `Sculpt FIRST → Paint SECOND` + Pad Drop (`L-TER-04`):** Flatten building/plaza pads to `floorY - 0.03 m` (`padMargin = 1.5–2.5 m` using GLSL `SmoothStepEdge`, never `Mathf.SmoothStep`), keep walkable slopes `<= 28°`, and paint **ground-contact woodland-moss AO** under placed trees, bushes, walls, and plinths (`0` extra draw calls!).
+5. **Prevent Vertical Cliff Stretching (`L-TER-02`):** Never expose bare Terrain slopes **`> 45°`**! Cover built terraces/quays with 3D Retaining Walls/Quays; soften natural cliffs (`30°–48°`) and dress with 3D Cliff Rocks.
+6. **Water Basins, Realistic Water Surface & Multi-Region Seams (`L-TER-05`, `L-TER-06`):** Carve basins `-1.5..-2.5 m` below `waterY` inside true-3D quay bounds, never ship a flat featureless monochrome water plane (use ripple/normal scroll + shoreline shallow/foam transition), and lock shared border heightmap/alphamap rows with `Terrain.SetNeighbors(...)` across adjacent regions. Pass `VerifySceneGeometry.cs` (`0` `STEEP_BARE_TERRAIN` / `STEEP_OR_JAGGED_COASTLINE` errors) before `HC-1` & `HC-3`.

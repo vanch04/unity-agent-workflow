@@ -25,15 +25,18 @@ Chạy trực tiếp qua `unity command script run --project-path "<project>" --
 
 | Thư mục / File | Vai trò |
 | --- | --- |
-| `Checks/BootstrapAiSandbox.cs` | Khởi tạo nhanh sandbox đa scene cho **mọi dự án Unity 6 (URP/BIRP)** mà không sửa bản gốc (`InitProjectJson` tạo `Shared/` + `Data/Catalogs/` + `docs/SCENES_INDEX.json`; `InitSceneJson(sceneId, displayName)` tạo hộp cô lập `Maps/<sceneId>/` + `docs/scenes/<sceneId>/SCENE_CONTEXT.md` + `AgentBuilders/scenes/<sceneId>/`; `UpdateSceneStageJson` cập nhật tiến độ). |
-| `Checks/AuditMobileBudget.cs` | Kiểm toán tự nhận diện **URP / BIRP**: trần tam giác LOD0, Terrain `<= 4` layers & `drawInstanced`, shader hợp lệ, GPU Instancing, ASTC/mipmaps/`isReadable`, `LODGroup`, và `0` `MeshCollider` nặng. |
+| `Checks/BootstrapAiSandbox.cs` | Khởi tạo nhanh sandbox đa scene cho **mọi dự án Unity 6 (URP/BIRP)** mà không sửa bản gốc (`InitProjectJson`, `InitSceneJson`, `UpdateSceneStageJson`). |
+| `Checks/VerifySceneGeometry.cs` | **★ Bộ tự QA hình học bắt buộc trước mọi `HC-1`/`HC-2`/`HC-3` (`L-CLI-05`):** tự động bắt lỗi lơ lửng (`FLOATING_OBJECT`), thuyền cắm sườn đồi/bay trên nước (`BOAT_ON_DRY_LAND`, `BOAT_FLOATING_ABOVE_WATER`), bến tàu hở bờ/nước (`DOCK_DISCONNECTED_FROM_SHORE`), cây đâm đường/nhà (`FOLIAGE_ON_ROAD`), khe tường/rào, vách dốc trơ `> 50°`, đường bờ răng cưa & shader hồng. |
+| `Tools/LevelAssemblyTools.cs` | **★ Bộ lắp ráp dữ liệu dùng chung cho mọi map (thay thế file C# 2,000 dòng cứng):** `PlaceDirectSlotsJson` (xếp thẳng source read-only có `Slot_*` giữ Z-up & `pivotMinY`, không copy/optimize), `BuildWallAndFenceChainsJson` (tường/rào khép kín `U`/`L` bám dốc địa hình + cổng), `SmoothCoastlineTerrainJson` (làm mượt đường bờ Gaussian chống răng cưa), `CaptureSelfQaViewsJson` (chụp `1280×720` 16:9). |
+| `Checks/AuditMobileBudget.cs` | Kiểm toán Mobile/PC (chạy trên Type A scratch hoặc khi User bật **Optimization Pass** — tạm bỏ qua trong giai đoạn Design-First). |
 | `Checks/IndexAssetLibrary.cs` | Đọc chỉ mục không phá hủy kho FBX/Prefab sẵn có (Type B) với **cache `GUID` + `Hash128` incremental** (`< 1 s` khi re-index), xuất **2 tầng** (`asset-library-summary.json` `< 6 KB` + `asset-library-catalog.json`), dọn RAM định kỳ và chụp contact sheet theo danh sách lọc (`RenderSpecificPathsJson`). |
 | `Checks/ExportAiAssetReport.cs` | Xuất báo cáo tài sản AI chung gồm bản tóm tắt gọn `artifacts/ai-asset-report.md` (`<= 8 KB` KPI + Subtree + Delta + Top 25) và DB đầy đủ `artifacts/ai-asset-report.json` kèm kiểm tra nguyên vẹn bản gốc (`allOriginalsIntact: true`). |
 | `Checks/SampleSceneProbe.cs` | Đọc `RuntimeMetrics` JSON trong Play Mode, chuyển preset camera và kiểm định khoảng hở tiếp xúc mặt đất `< 5 mm`. |
 | `Templates/SampleStudyBuilder.cs` | Mẫu C# Builder tạo Study Scene & Prefab GUID-safe (đặt bản đặc thù dự án tại `<project>/AgentBuilders/`). |
 | `Templates/SampleTerrainBuilder.cs` | Mẫu C# Builder sculpt & paint Unity Terrain 4 lớp chuẩn Mobile (Graybox/starter — bản Final dùng PBR trích từ ref theo `u3d-terrain-craft`). |
 | `Templates/URP_MobileFoliageCutout.shader` | Shader lá thực vật URP Mobile (`Cull Off`, `AlphaClip`, Soft Wrap Lighting, Backlit Subsurface Translucency & Vertex Wind) cho `u3d-foliage-craft`. |
-| `Templates/URP_MobileTerrainAntiTile.shader` | Shader địa hình URP 6 Mobile 1-Pass (`<= 4` layers, `drawInstanced`): **Heitz-Neyret Hex-Grid Stochastic UV** (offset + xoay ngẫu nhiên + `SAMPLE_TEXTURE2D_GRAD` + xoay ngược normal) kết hợp **World-Space Macro Painterly Tint** triệt hoàn toàn lỗi lộ tile (`u3d-terrain-craft`, `L-TER-05`). |
+| `Templates/URP_MobileTerrainAntiTile.shader` | Shader địa hình URP 6 Mobile 1-Pass (`<= 4` layers, `drawInstanced`): **Heitz-Neyret Hex-Grid Stochastic UV** + **World-Space Macro Painterly Tint** triệt lộ tile (`u3d-terrain-craft`, `L-TER-05`). |
+| `Templates/BIRP_MobileTerrainAntiTile.shader` | Bản cổng Built-in Render Pipeline (BIRP) của shader chống lộ tile 1-Pass `<= 4` layers (`drawInstanced = true`). |
 
 ### Lệnh chạy mẫu (từ mọi dự án Unity)
 
@@ -45,7 +48,17 @@ unity command script run --project-path "<project>" --caller plugin --skill u3d-
 unity command script run --project-path "<project>" --caller plugin --skill u3d-scene-director -- \
   --file "<kit>/scripts/unity/Checks/BootstrapAiSandbox.cs" --entry BootstrapAiSandbox.InitSceneJson --args '["ba-lang-huyen", "Ba Lang Huyen"]'
 
-# Kiểm toán Mobile Budget trên Scene đang mở
+# Tự QA hình học bắt buộc TRƯỚC khi trình user xem ảnh HC-1/HC-2/HC-3
+unity command script run --project-path "<project>" --caller plugin --skill u3d-qa-release -- \
+  --file "<kit>/scripts/unity/Checks/VerifySceneGeometry.cs" --entry VerifySceneGeometry.RunJson \
+  --args '["Assets/_AI_Generated/Maps/<sceneId>/Data/placement-catalog.json"]'
+
+# Xếp thẳng asset gốc read-only theo JSON slots (Design-First, 0 OPT_* copies)
+unity command script run --project-path "<project>" --caller plugin --skill u3d-world-expansion -- \
+  --file "<kit>/scripts/unity/Tools/LevelAssemblyTools.cs" --entry LevelAssemblyTools.PlaceDirectSlotsJson \
+  --args '["Assets/_AI_Generated/Maps/<sceneId>/Data/slots.json"]'
+
+# Kiểm toán Mobile Budget trên Scene đang mở (chỉ chạy trong Optimization Pass / Type A)
 unity command script run --project-path "<project>" --caller plugin --skill u3d-qa-release -- \
   --file "<kit>/scripts/unity/Checks/AuditMobileBudget.cs" --entry AuditMobileBudget.RunJson
 

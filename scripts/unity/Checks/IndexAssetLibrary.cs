@@ -594,7 +594,7 @@ public static class IndexAssetLibrary
                 GameObject inst = null;
                 try
                 {
-                    inst = UnityEngine.Object.Instantiate(prefab, stageOrigin, Quaternion.identity);
+                    inst = UnityEngine.Object.Instantiate(prefab, stageOrigin, prefab.transform.localRotation);
                     inst.hideFlags = HideFlags.HideAndDontSave;
                     SetLayerRecursive(inst, previewLayer);
 
@@ -717,7 +717,7 @@ public static class IndexAssetLibrary
         GameObject inst = null;
         try
         {
-            inst = UnityEngine.Object.Instantiate(go, Vector3.zero, Quaternion.identity);
+            inst = UnityEngine.Object.Instantiate(go, Vector3.zero, go.transform.localRotation);
             inst.hideFlags = HideFlags.HideAndDontSave;
 
             var secondaryLodRenderers = new HashSet<Renderer>();

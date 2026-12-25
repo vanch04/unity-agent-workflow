@@ -19,12 +19,13 @@ unity-agent-workflow/
 │   ├── skill-router.json            # Bộ định tuyến 3 tầng JSON (6 core + 14 specialized + lessons + styles)
 │   ├── README.md
 │   └── u3d-*/SKILL.md
-├── lessons/                         # Tầng 3: 6 bộ kinh nghiệm kỹ thuật + 3 arch-styles + 5 art-styles (<= 12 KB/file)
+├── lessons/                         # Tầng 3: 7 bộ kinh nghiệm kỹ thuật + 3 arch-styles + 5 art-styles (<= 12 KB/file)
 │   ├── README.md
 │   ├── mesh-and-roof-lessons.md
 │   ├── proportion-and-ref-lessons.md
 │   ├── pbr-and-weathering-lessons.md
-│   ├── layout-and-unity-cli-lessons.md
+│   ├── layout-spatial-lessons.md
+│   ├── unity-cli-and-ops-lessons.md
 │   ├── foliage-and-organic-lessons.md
 │   ├── terrain-lessons.md
 │   ├── arch-styles/{east-asian-classical,european-medieval-fantasy,modern-urban-scifi}.md
@@ -32,7 +33,7 @@ unity-agent-workflow/
 ├── scripts/                         # Bộ công cụ dùng chung (gọi thẳng với --project-path, KHÔNG copy sang project đích)
 │   ├── README.md
 │   ├── python/                      # 12 script Python 0 pip dependency (gồm query_asset_catalog.py)
-│   └── unity/{Checks,Templates}/    # 5 C# Checks (gồm BootstrapAiSandbox.cs) + 2 C# Starter Templates + 2 URP Mobile Shaders (ngoài Assets/)
+│   └── unity/{Checks,Tools,Templates}/ # 6 C# Checks (gồm VerifySceneGeometry, BootstrapAiSandbox) + LevelAssemblyTools.cs + Templates/Shaders
 └── docs/                            # 6 tài liệu đặc tả tinh gọn + templates/ mẫu khởi tạo dự án
     ├── PROJECT_STRUCTURE_RULES.md   # File này
     ├── WORKFLOW.md                  # Runbook Unity 6 CLI, HC-0..HC-3 & phân tách 4 lớp kiến trúc
@@ -81,9 +82,10 @@ unity-agent-workflow/
 
 ### 2.2. Bên trong `Assets/` — Chuẩn Cô lập `Assets/_AI_Generated/` cho CẢ HAI Loại Dự án
 
-**NGUYÊN TẮC VÀNG (BẤT DI BẤT DỊCH):**
-1. **Không bao giờ sửa trực tiếp tài sản gốc của artist** (`Assets/Art/`, `Assets/ArtResources/`, `Assets/Prefabs/`, `Assets/Terrain_Data/`). Mọi nhu cầu tối ưu/biên tập (bọc Prefab chuẩn pivot đáy `Y=0`, thêm `LODGroup`, thay `MeshCollider` bằng `BoxCollider`/`CapsuleCollider`, bật `GPU Instancing`, đổi shader BIRP↔URP, nén/resize texture, nhân bản `TerrainData`) **PHẢI copy/clone sang `Assets/_AI_Generated/Optimized/` (hoặc `Assets/_AI_Generated/Terrain/`) trước rồi mới sửa bản copy**.
-2. **Mọi thay đổi trong `Assets/_AI_Generated/` PHẢI xuất lại báo cáo chung** (`artifacts/ai-asset-report.md` & `.json`) qua `<kit>/scripts/unity/Checks/ExportAiAssetReport.cs`.
+**NGUYÊN TẮC VÀNG (DESIGN-FIRST & AGENT READ-ONLY):**
+1. **Agent KHÔNG bao giờ sửa trực tiếp tài sản gốc của artist** (`Assets/Art/`, `Assets/ArtResources/`, `Assets/Prefabs/`, `Assets/Terrain_Data/`). *(Các chỉnh sửa thủ công của chính người dùng như `Core.prefab` được giữ nguyên, Agent không can thiệp.)*
+2. **TẠM VÔ HIỆU HÓA BƯỚC OPTIMIZE / COPY-OPTIMIZE TRONG GIAI ĐOẠN LEVEL DESIGN (Design-First):** Khi làm Level Design (Stage 1–3) trên kho asset có sẵn, **xếp thẳng asset gốc từ source vào scene ở chế độ read-only** qua `<kit>/scripts/unity/Tools/LevelAssemblyTools.cs` (bọc `Slot_<Id>` giữ chuẩn Z-up & `pivotMinY`) — **KHÔNG copy, KHÔNG clone material, KHÔNG decimate/tạo `OPT_*`**. Chỉ tạo mới asset trong `Assets/_AI_Generated/` khi thật sự thiếu mẫu (`GAP`) và được duyệt. Bước Copy-Before-Optimize vào `Shared/Optimized/` chỉ mở lại khi người dùng chốt Level Design đẹp và yêu cầu chạy **Optimization Pass** riêng!
+3. **Bắt buộc tự QA trước khi trình User (`VerifySceneGeometry.cs` + 7-Point Visual Self-Audit):** Mọi thay đổi trong `Assets/_AI_Generated/` đều xuất lại `artifacts/ai-asset-report.md` & `.json`, và mọi checkpoint đều phải qua tự kiểm hình học + tự kiểm ảnh trước khi gửi feedback.
 
 #### A. Loại A — Dự án Greenfield / Tự gen từ đầu (URP Mobile)
 ```text

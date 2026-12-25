@@ -274,6 +274,114 @@ def analyze_catalog(
                     entry["impliedDeltaY"] = idy
                 suspect_split_axes.append(entry)
 
+    # 11. Level-Design Road-Graph Connectivity, Building Frontage & Carriageway Clearance (L-LAY-06)
+    road_segs = _iter_road_segments(catalog)
+    if road_segs:
+        plaza_boxes = [(pl["id"], entity_bounds(pl)) for pl in (catalog.get("plazas", []) or [])]
+        # 11A. Road-Graph Connectivity (group by road_id + plaza hubs)
+        road_ids = list(dict.fromkeys(s[0] for s in road_segs))
+        r_idx_map = {rid: i for i, rid in enumerate(road_ids)}
+        n_nodes = len(road_ids) + len(plaza_boxes)
+        adj: List[List[int]] = [[] for _ in range(n_nodes)]
+        for i in range(len(road_segs)):
+            r1, a1x, a1z, a2x, a2z, w1 = road_segs[i]
+            u = r_idx_map[r1]
+            for j in range(i + 1, len(road_segs)):
+                r2, b1x, b1z, b2x, b2z, w2 = road_segs[j]
+                if r1 == r2:
+                    continue
+                v = r_idx_map[r2]
+                if _seg_to_seg_dist(a1x, a1z, a2x, a2z, b1x, b1z, b2x, b2z) <= 0.55 * (w1 + w2) + 1.5:
+                    adj[u].append(v)
+                    adj[v].append(u)
+            for p_i, (_, pbox) in enumerate(plaza_boxes):
+                pv = len(road_ids) + p_i
+                if seg_dist_to_box(a1x, a1z, a2x, a2z, pbox) <= 0.55 * w1 + 1.5:
+                    adj[u].append(pv)
+                    adj[pv].append(u)
+        # Connect adjacent/flush plazas to each other
+        for p1 in range(len(plaza_boxes)):
+            for p2 in range(p1 + 1, len(plaza_boxes)):
+                b1, b2 = plaza_boxes[p1][1], plaza_boxes[p2][1]
+                gx = max(0.0, max(b1[0] - b2[1], b2[0] - b1[1]))
+                gz = max(0.0, max(b1[2] - b2[3], b2[2] - b1[3]))
+                if math.hypot(gx, gz) <= 2.5:
+                    adj[len(road_ids) + p1].append(len(road_ids) + p2)
+                    adj[len(road_ids) + p2].append(len(road_ids) + p1)
+
+        # BFS from largest connected component (or first road)
+        visited = [False] * n_nodes
+        comps: List[List[int]] = []
+        for start in range(len(road_ids)):
+            if visited[start]:
+                continue
+            comp: List[int] = []
+            q = [start]
+            visited[start] = True
+            while q:
+                cur = q.pop()
+                comp.append(cur)
+                for nb in adj[cur]:
+                    if not visited[nb]:
+                        visited[nb] = True
+                        q.append(nb)
+            comps.append(comp)
+        if len(comps) > 1:
+            comps.sort(key=len, reverse=True)
+            for iso in comps[1:]:
+                iso_roads = [road_ids[ni] for ni in iso if ni < len(road_ids)]
+                if not iso_roads:
+                    continue
+                first_seg = next(s for s in road_segs if s[0] == iso_roads[0])
+                errors.append({
+                    "code": "ROAD_NETWORK_DISCONNECTED",
+                    "ids": iso_roads,
+                    "posXZ": [round((first_seg[1] + first_seg[3]) * 0.5, 2), round((first_seg[2] + first_seg[4]) * 0.5, 2)],
+                    "message": f"Road group {iso_roads} is disconnected from the main village road/plaza network (L-LAY-06).",
+                })
+
+        # 11B. Building Frontage Connectivity (every building door connects to a road or plaza!)
+        max_road_access = float((constraints_doc or {}).get("maxRoadAccessMeters", 3.5))
+        for b in buildings:
+            fx, fz = entity_front_dir(b, canonical_front)
+            hx, hz = world_half_extents(b)
+            door_x = float(b["x"]) + fx * (hx * abs(fx) + hz * abs(fz) + 0.5)
+            door_z = float(b["z"]) + fz * (hx * abs(fx) + hz * abs(fz) + 0.5)
+            best_d = 1e9
+            for _, pbox in plaza_boxes:
+                best_d = min(best_d, _pt_to_box_dist(door_x, door_z, pbox))
+            for _, ax, az, bx, bz, rw in road_segs:
+                best_d = min(best_d, max(0.0, _pt_to_seg_dist(door_x, door_z, ax, az, bx, bz) - rw * 0.5))
+            if best_d > max_road_access:
+                errors.append({
+                    "code": "DOOR_DISCONNECTED_FROM_ROAD",
+                    "id": b["id"],
+                    "distanceMeters": round(best_d, 2),
+                    "limitMeters": max_road_access,
+                    "posXZ": [round(door_x, 2), round(door_z, 2)],
+                    "message": (
+                        f"Front entrance of {b['id']} is {best_d:.2f}m away from the nearest road or plaza (> {max_road_access:.1f}m). "
+                        f"Add a frontage feeder path or widen street setback (L-LAY-06)."
+                    ),
+                })
+
+        # 11C. Building Encroaching on Road Carriageway (skip gates/archways spanning roads)
+        for b in buildings:
+            is_gate = any(k in b["id"].lower() for k in ("gate", "arch", "paifang"))
+            if is_gate or float(b.get("yOffset", 0.0)) > 0.35:
+                continue
+            bb = entity_bounds(b)
+            for rid, ax, az, bx, bz, rw in road_segs:
+                if seg_dist_to_box(ax, az, bx, bz, bb) < max(0.35, rw * 0.32):
+                    errors.append({
+                        "code": "BUILDING_ON_ROAD",
+                        "ids": [b["id"], rid],
+                        "roadWidth": rw,
+                        "posXZ": [round(float(b["x"]), 2), round(float(b["z"]), 2)],
+                        "message": f"Building {b['id']} intrudes into carriageway of road '{rid}' (width {rw:.1f}m). Decompress lot setback or reroute road (L-LAY-06).",
+                    })
+                    break
+
     return {
         "suggestedAxes": axis_groups,
         "suggestedMirrorPairs": mirror_candidates,
@@ -617,13 +725,21 @@ def audit_catalog(
     walls = catalog.get("walls", []) or []
     idx = build_index(catalog)
 
-    # 1. Building-Building 2D AABB Overlap (same elevation tier)
+    # 1. Building-Building 2D AABB Overlap & Eave Pinch Check (same elevation tier)
+    min_bld_gap = float((constraints_doc or {}).get("minBuildingGapMeters", 1.2))
+    attached_pairs = set()
+    for pair in (constraints_doc or {}).get("allowedAttachedPairs", []) or []:
+        if isinstance(pair, (list, tuple)) and len(pair) == 2:
+            attached_pairs.add(tuple(sorted((str(pair[0]), str(pair[1])))))
+        elif isinstance(pair, dict) and "a" in pair and "b" in pair:
+            attached_pairs.add(tuple(sorted((str(pair["a"]), str(pair["b"])))))
     for i in range(len(buildings)):
         for j in range(i + 1, len(buildings)):
             a, b = buildings[i], buildings[j]
             if not same_elevation_tier(a, b, 2.2):
                 continue
-            ox, oz = box_overlap_2d(entity_bounds(a), entity_bounds(b))
+            ba, bb = entity_bounds(a), entity_bounds(b)
+            ox, oz = box_overlap_2d(ba, bb)
             if min(ox, oz) > 0.25:
                 errors.append({
                     "code": "OVERLAP_BUILDING",
@@ -632,6 +748,22 @@ def audit_catalog(
                     "posXZ": [round((a["x"] + b["x"]) * 0.5, 2), round((a["z"] + b["z"]) * 0.5, 2)],
                     "message": f"Buildings {a['id']} and {b['id']} overlap by {ox:.2f}x{oz:.2f}m.",
                 })
+            elif tuple(sorted((a["id"], b["id"]))) not in attached_pairs:
+                gx = max(0.0, max(ba[0] - bb[1], bb[0] - ba[1]))
+                gz = max(0.0, max(ba[2] - bb[3], bb[2] - ba[3]))
+                edge_gap = math.hypot(gx, gz)
+                if 0.0 <= edge_gap < min_bld_gap:
+                    warnings.append({
+                        "code": "BUILDING_TOO_CLOSE",
+                        "ids": [a["id"], b["id"]],
+                        "gapMeters": round(edge_gap, 2),
+                        "minGapMeters": min_bld_gap,
+                        "posXZ": [round((a["x"] + b["x"]) * 0.5, 2), round((a["z"] + b["z"]) * 0.5, 2)],
+                        "message": (
+                            f"Buildings {a['id']} and {b['id']} sit only {edge_gap:.2f}m apart (< {min_bld_gap:.2f}m eave/alley clearance; "
+                            f"verify high-res closeup ref or add to allowedAttachedPairs if intentionally joined)."
+                        ),
+                    })
 
     # 2. Building-Pond Overlap
     for b in buildings:
@@ -698,6 +830,40 @@ def audit_catalog(
                 "posXZ": [round(cx, 2), round(cz, 2)],
                 "message": f"Front entrance of {b['id']} is blocked within 2.0m by {', '.join(blocked_by)}.",
             })
+
+        # 3B. Hero Gate / Paifang Ceremonial Avenue Clearance (>= 4.5m open avenue in front of major gates/archways)
+        explicit_gates = set((constraints_doc or {}).get("heroGateIds", []) or [])
+        hero_gate_clear = float((constraints_doc or {}).get("heroGateClearanceMeters", 4.5))
+        if (is_gate or b["id"] in explicit_gates) and hero_gate_clear > 2.0:
+            span_w = 2.0 * (hz if abs(fx) > 0.5 else hx)
+            ave_half_w = max(1.5, min(span_w * 0.38, 3.6))
+            acx = float(b["x"]) + fx * (front_dist + hero_gate_clear * 0.5 + 0.15)
+            acz = float(b["z"]) + fz * (front_dist + hero_gate_clear * 0.5 + 0.15)
+            abox = (
+                acx - (hero_gate_clear * 0.5 if abs(fx) > 0.5 else ave_half_w),
+                acx + (hero_gate_clear * 0.5 if abs(fx) > 0.5 else ave_half_w),
+                acz - (hero_gate_clear * 0.5 if abs(fz) > 0.5 else ave_half_w),
+                acz + (hero_gate_clear * 0.5 if abs(fz) > 0.5 else ave_half_w),
+            )
+            choked_by: List[str] = []
+            for ob in buildings:
+                if ob["id"] == b["id"] or not same_elevation_tier(b, ob, 2.0):
+                    continue
+                ox, oz = box_overlap_2d(abox, entity_bounds(ob))
+                if min(ox, oz) > 0.35:
+                    choked_by.append(ob["id"])
+            if choked_by:
+                errors.append({
+                    "code": "HERO_GATE_AVENUE_CHOKED",
+                    "id": b["id"],
+                    "blockedBy": choked_by,
+                    "clearanceMeters": hero_gate_clear,
+                    "posXZ": [round(acx, 2), round(acz, 2)],
+                    "message": (
+                        f"Hero gate/archway {b['id']} front avenue (< {hero_gate_clear:.1f}m) is choked by {', '.join(choked_by)}. "
+                        f"Re-measure foreground buildings on high-res closeup refs (avoid low-res overview roof-pick parallax, L-LAY-05)."
+                    ),
+                })
 
     # 4. Wall Dangling Micro-Gap Check (0.18m .. 2.2m between wall endpoints unless allowed or bridged by a gate)
     allowed_gap_pairs = set()
@@ -947,6 +1113,114 @@ def audit_catalog(
                     "message": f"Stair {st['id']} slope rise/run={slope:.2f} ({rise:.2f}m/{length:.2f}m) falls outside plausible architectural range (0.16-0.78).",
                 })
 
+    # 11. Level-Design Road-Graph Connectivity, Building Frontage & Carriageway Clearance (L-LAY-06)
+    road_segs = _iter_road_segments(catalog)
+    if road_segs:
+        plaza_boxes = [(pl["id"], entity_bounds(pl)) for pl in (catalog.get("plazas", []) or [])]
+        # 11A. Road-Graph Connectivity (group by road_id + plaza hubs)
+        road_ids = list(dict.fromkeys(s[0] for s in road_segs))
+        r_idx_map = {rid: i for i, rid in enumerate(road_ids)}
+        n_nodes = len(road_ids) + len(plaza_boxes)
+        adj: List[List[int]] = [[] for _ in range(n_nodes)]
+        for i in range(len(road_segs)):
+            r1, a1x, a1z, a2x, a2z, w1 = road_segs[i]
+            u = r_idx_map[r1]
+            for j in range(i + 1, len(road_segs)):
+                r2, b1x, b1z, b2x, b2z, w2 = road_segs[j]
+                if r1 == r2:
+                    continue
+                v = r_idx_map[r2]
+                if _seg_to_seg_dist(a1x, a1z, a2x, a2z, b1x, b1z, b2x, b2z) <= 0.55 * (w1 + w2) + 1.5:
+                    adj[u].append(v)
+                    adj[v].append(u)
+            for p_i, (_, pbox) in enumerate(plaza_boxes):
+                pv = len(road_ids) + p_i
+                if seg_dist_to_box(a1x, a1z, a2x, a2z, pbox) <= 0.55 * w1 + 1.5:
+                    adj[u].append(pv)
+                    adj[pv].append(u)
+        # Connect adjacent/flush plazas to each other
+        for p1 in range(len(plaza_boxes)):
+            for p2 in range(p1 + 1, len(plaza_boxes)):
+                b1, b2 = plaza_boxes[p1][1], plaza_boxes[p2][1]
+                gx = max(0.0, max(b1[0] - b2[1], b2[0] - b1[1]))
+                gz = max(0.0, max(b1[2] - b2[3], b2[2] - b1[3]))
+                if math.hypot(gx, gz) <= 2.5:
+                    adj[len(road_ids) + p1].append(len(road_ids) + p2)
+                    adj[len(road_ids) + p2].append(len(road_ids) + p1)
+
+        # BFS from largest connected component (or first road)
+        visited = [False] * n_nodes
+        comps: List[List[int]] = []
+        for start in range(len(road_ids)):
+            if visited[start]:
+                continue
+            comp: List[int] = []
+            q = [start]
+            visited[start] = True
+            while q:
+                cur = q.pop()
+                comp.append(cur)
+                for nb in adj[cur]:
+                    if not visited[nb]:
+                        visited[nb] = True
+                        q.append(nb)
+            comps.append(comp)
+        if len(comps) > 1:
+            comps.sort(key=len, reverse=True)
+            for iso in comps[1:]:
+                iso_roads = [road_ids[ni] for ni in iso if ni < len(road_ids)]
+                if not iso_roads:
+                    continue
+                first_seg = next(s for s in road_segs if s[0] == iso_roads[0])
+                errors.append({
+                    "code": "ROAD_NETWORK_DISCONNECTED",
+                    "ids": iso_roads,
+                    "posXZ": [round((first_seg[1] + first_seg[3]) * 0.5, 2), round((first_seg[2] + first_seg[4]) * 0.5, 2)],
+                    "message": f"Road group {iso_roads} is disconnected from the main village road/plaza network (L-LAY-06).",
+                })
+
+        # 11B. Building Frontage Connectivity (every building door connects to a road or plaza!)
+        max_road_access = float((constraints_doc or {}).get("maxRoadAccessMeters", 3.5))
+        for b in buildings:
+            fx, fz = entity_front_dir(b, canonical_front)
+            hx, hz = world_half_extents(b)
+            door_x = float(b["x"]) + fx * (hx * abs(fx) + hz * abs(fz) + 0.5)
+            door_z = float(b["z"]) + fz * (hx * abs(fx) + hz * abs(fz) + 0.5)
+            best_d = 1e9
+            for _, pbox in plaza_boxes:
+                best_d = min(best_d, _pt_to_box_dist(door_x, door_z, pbox))
+            for _, ax, az, bx, bz, rw in road_segs:
+                best_d = min(best_d, max(0.0, _pt_to_seg_dist(door_x, door_z, ax, az, bx, bz) - rw * 0.5))
+            if best_d > max_road_access:
+                errors.append({
+                    "code": "DOOR_DISCONNECTED_FROM_ROAD",
+                    "id": b["id"],
+                    "distanceMeters": round(best_d, 2),
+                    "limitMeters": max_road_access,
+                    "posXZ": [round(door_x, 2), round(door_z, 2)],
+                    "message": (
+                        f"Front entrance of {b['id']} is {best_d:.2f}m away from the nearest road or plaza (> {max_road_access:.1f}m). "
+                        f"Add a frontage feeder path or widen street setback (L-LAY-06)."
+                    ),
+                })
+
+        # 11C. Building Encroaching on Road Carriageway (skip gates/archways spanning roads)
+        for b in buildings:
+            is_gate = any(k in b["id"].lower() for k in ("gate", "arch", "paifang"))
+            if is_gate or float(b.get("yOffset", 0.0)) > 0.35:
+                continue
+            bb = entity_bounds(b)
+            for rid, ax, az, bx, bz, rw in road_segs:
+                if seg_dist_to_box(ax, az, bx, bz, bb) < max(0.35, rw * 0.32):
+                    errors.append({
+                        "code": "BUILDING_ON_ROAD",
+                        "ids": [b["id"], rid],
+                        "roadWidth": rw,
+                        "posXZ": [round(float(b["x"]), 2), round(float(b["z"]), 2)],
+                        "message": f"Building {b['id']} intrudes into carriageway of road '{rid}' (width {rw:.1f}m). Decompress lot setback or reroute road (L-LAY-06).",
+                    })
+                    break
+
     return {
         "passed": len(errors) == 0,
         "errorCount": len(errors),
@@ -961,6 +1235,51 @@ def audit_catalog(
 # ---------------------------------------------------------------------------
 # 4. DIAGNOSTIC BLUEPRINT RENDERER (spatial-audit.png)
 # ---------------------------------------------------------------------------
+
+def _iter_road_segments(catalog: Dict[str, Any]) -> List[Tuple[str, float, float, float, float, float]]:
+    """Yields (road_id, ax, az, bx, bz, width) for both 2-pt segments and multi-point polylines."""
+    segs: List[Tuple[str, float, float, float, float, float]] = []
+    for idx_r, rd in enumerate(catalog.get("roads", []) or []):
+        rid = str(rd.get("id", f"Road_{idx_r}"))
+        w = float(rd.get("width", 4.0))
+        pts = rd.get("points")
+        if isinstance(pts, list) and len(pts) >= 2:
+            for k in range(len(pts) - 1):
+                segs.append((rid, float(pts[k][0]), float(pts[k][1]), float(pts[k + 1][0]), float(pts[k + 1][1]), w))
+        elif all(k in rd for k in ("ax", "az", "bx", "bz")):
+            segs.append((rid, float(rd["ax"]), float(rd["az"]), float(rd["bx"]), float(rd["bz"]), w))
+    return segs
+
+
+def _pt_to_seg_dist(px: float, pz: float, ax: float, az: float, bx: float, bz: float) -> float:
+    dx, dz = bx - ax, bz - az
+    l2 = dx * dx + dz * dz
+    if l2 < 1e-9:
+        return math.hypot(px - ax, pz - az)
+    t = max(0.0, min(1.0, ((px - ax) * dx + (pz - az) * dz) / l2))
+    return math.hypot(px - (ax + t * dx), pz - (az + t * dz))
+
+
+def _seg_to_seg_dist(a1x: float, a1z: float, a2x: float, a2z: float, b1x: float, b1z: float, b2x: float, b2z: float) -> float:
+    # Check segment intersection first
+    def ccw(p1, p2, p3):
+        return (p3[1] - p1[1]) * (p2[0] - p1[0]) > (p2[1] - p1[1]) * (p3[0] - p1[0])
+    p1, p2, p3, p4 = (a1x, a1z), (a2x, a2z), (b1x, b1z), (b2x, b2z)
+    if (ccw(p1, p3, p4) != ccw(p2, p3, p4)) and (ccw(p1, p2, p3) != ccw(p1, p2, p4)):
+        return 0.0
+    return min(
+        _pt_to_seg_dist(a1x, a1z, b1x, b1z, b2x, b2z),
+        _pt_to_seg_dist(a2x, a2z, b1x, b1z, b2x, b2z),
+        _pt_to_seg_dist(b1x, b1z, a1x, a1z, a2x, a2z),
+        _pt_to_seg_dist(b2x, b2z, a1x, a1z, a2x, a2z),
+    )
+
+
+def _pt_to_box_dist(px: float, pz: float, box: Tuple[float, float, float, float]) -> float:
+    dx = max(0.0, box[0] - px, px - box[1])
+    dz = max(0.0, box[2] - pz, pz - box[3])
+    return math.hypot(dx, dz)
+
 
 def render_audit_png(
     catalog: Dict[str, Any],
@@ -981,6 +1300,10 @@ def render_audit_png(
     for w in catalog.get("walls", []) or []:
         xs.extend([float(w["ax"]), float(w["bx"])])
         zs.extend([float(w["az"]), float(w["bz"])])
+    road_segs = _iter_road_segments(catalog)
+    for _, ax, az, bx, bz, _ in road_segs:
+        xs.extend([ax, bx])
+        zs.extend([az, bz])
     if not xs:
         return
 
@@ -1014,6 +1337,18 @@ def render_audit_png(
         p0 = to_px(box[0], box[3])
         p1 = to_px(box[1], box[2])
         dr.rectangle([min(p0[0], p1[0]), min(p0[1], p1[1]), max(p0[0], p1[0]), max(p0[1], p1[1])], fill=fill, outline=outline, width=width)
+
+    # 0. Vector Road Network (warm ochre dirt corridors + centerlines, L-LAY-06)
+    px_per_m = (size - 40) / max(1e-5, span)
+    for _, ax, az, bx, bz, rw in road_segs:
+        p0, p1 = to_px(ax, az), to_px(bx, bz)
+        w_px = max(3, int(round(rw * px_per_m)))
+        dr.line([p0, p1], fill=(116, 98, 66), width=w_px)
+        r_cap = max(1, w_px // 2)
+        dr.ellipse([p0[0] - r_cap, p0[1] - r_cap, p0[0] + r_cap, p0[1] + r_cap], fill=(116, 98, 66))
+        dr.ellipse([p1[0] - r_cap, p1[1] - r_cap, p1[0] + r_cap, p1[1] + r_cap], fill=(116, 98, 66))
+    for _, ax, az, bx, bz, _ in road_segs:
+        dr.line([to_px(ax, az), to_px(bx, bz)], fill=(186, 158, 104), width=1)
 
     # 1. Plazas, Ponds, Stairs, Bridges
     for pl in catalog.get("plazas", []) or []:
@@ -1089,7 +1424,7 @@ def render_audit_png(
     # Header banner
     status = "PASS (0 ERRORS)" if audit["passed"] else f"FAIL ({audit['errorCount']} ERRORS)"
     dr.rectangle([0, 0, size, 28], fill=(14, 18, 22))
-    dr.text((12, 8), f"SPATIAL ARCHITECTURE AUDIT | {status} | WARNINGS: {audit['warningCount']} | GOLD=AXIS  MAGENTA=MIRROR  CYAN=FRONT  GREEN=CLEARANCE", fill=(100, 240, 175) if audit["passed"] else (255, 110, 110))
+    dr.text((12, 8), f"SPATIAL ARCHITECTURE AUDIT | {status} | WARNINGS: {audit['warningCount']} | TAN=ROAD  GOLD=AXIS  MAGENTA=MIRROR  CYAN=FRONT  GREEN=CLEAR", fill=(100, 240, 175) if audit["passed"] else (255, 110, 110))
 
     out_png.parent.mkdir(parents=True, exist_ok=True)
     img.save(out_png)
@@ -1173,6 +1508,28 @@ def self_test() -> None:
     bad_rules["primaryAxes"][-1]["intentionalAxisShiftReason"] = "Verified Zhaobi screen wall dog-leg"
     ok_split = audit_catalog(solved, bad_rules, bad_calib)
     assert "SUSPECT_SPLIT_AXIS" not in {e["code"] for e in ok_split["errors"]}
+
+    # L-LAY-05 Regression Tests: HERO_GATE_AVENUE_CHOKED & BUILDING_TOO_CLOSE
+    pinch_cat = copy.deepcopy(solved)
+    pinch_cat["buildings"].append({"id": "ChokingShop", "x": 10.0, "z": -16.5, "width": 6.0, "depth": 4.0, "height": 4.2, "yawDeg": 0.0})
+    pinch_cat["buildings"].append({"id": "PinchedInn", "x": 2.6, "z": -16.5, "width": 8.0, "depth": 4.0, "height": 5.5, "yawDeg": 0.0})
+    pinch_audit = audit_catalog(pinch_cat, rules)
+    assert "HERO_GATE_AVENUE_CHOKED" in {e["code"] for e in pinch_audit["errors"]}, pinch_audit["errors"]
+    assert "BUILDING_TOO_CLOSE" in {w["code"] for w in pinch_audit["warnings"]}, pinch_audit["warnings"]
+
+    # L-LAY-06 Regression Tests: ROAD_NETWORK_DISCONNECTED, DOOR_DISCONNECTED_FROM_ROAD & BUILDING_ON_ROAD
+    road_cat = copy.deepcopy(solved)
+    road_cat["roads"] = [
+        {"id": "MainSpine", "width": 5.0, "points": [[10.0, 2.0], [10.0, -25.0]]},
+        {"id": "OrphanTrail", "width": 3.0, "points": [[-40.0, -40.0], [-55.0, -40.0]]},
+    ]
+    road_cat["buildings"].append({"id": "StrandedHut", "x": 40.0, "z": -15.0, "width": 4.0, "depth": 4.0, "height": 3.5, "yawDeg": 0.0})
+    road_cat["buildings"].append({"id": "RoadBlocker", "x": 10.0, "z": -22.0, "width": 4.0, "depth": 4.0, "height": 3.5, "yawDeg": 0.0})
+    road_audit = audit_catalog(road_cat, rules)
+    r_codes = {e["code"] for e in road_audit["errors"]}
+    assert "ROAD_NETWORK_DISCONNECTED" in r_codes, r_codes
+    assert "DOOR_DISCONNECTED_FROM_ROAD" in r_codes, r_codes
+    assert "BUILDING_ON_ROAD" in r_codes, r_codes
 
     with tempfile.TemporaryDirectory(prefix="u3d-spatial-test-") as tmp:
         out_png = Path(tmp) / "audit.png"

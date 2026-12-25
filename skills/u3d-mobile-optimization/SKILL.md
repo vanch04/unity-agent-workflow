@@ -5,6 +5,8 @@ description: "Platform-axis Unity 6 Mobile optimization skill (pipeline-agnostic
 
 # Unity 6 Mobile Platform Standards & Optimization (URP + BIRP Agnostic)
 
+> **⏸ STATUS — DEFERRED / OPT-IN DURING DESIGN-FIRST LEVEL DESIGN:** When building Type B (Existing Library) scenes in **Design-First Mode**, **DO NOT** run Copy-Before-Optimize, LOD welding, material cloning, or `AuditMobileBudget` hard blocks until the Level Design looks great and the user explicitly enables an Optimization Pass! Apply these budgets strictly on **Type A scratch assets** or when the user explicitly requests **Mobile Optimization**.
+
 Enforce **Android / iOS Mobile hardware budgets** completely independently of the Render Pipeline (**applies equally to Mobile URP AND Mobile BIRP**!). Render pipeline mechanics live in [u3d-urp-rendering](../u3d-urp-rendering/SKILL.md) or [u3d-birp-rendering](../u3d-birp-rendering/SKILL.md); non-Mobile PC/Console projects simply exclude `u3d-mobile-optimization` in `.agents/skills.json`.
 
 Read [MOBILE_ASSET_STANDARDS.md](../../docs/MOBILE_ASSET_STANDARDS.md) for the full triangle-budget formula and [mobile hardware checklist](references/mobile-hardware-checklist.md) for platform-specific ASTC, fill-rate, and thermal rules.

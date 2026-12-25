@@ -1,30 +1,31 @@
 ---
 name: u3d-world-expansion
-description: "Extend a Unity 6 world across adjacent compounds or regions using Additive Scenes, Addressables, Terrain.SetNeighbors seam stitching, LODGroups, and occlusion culling. (For single-region terrain sculpting/painting/shaders, use u3d-terrain-craft.)"
+description: "Stage 3 incremental world assembly (Vertical Slice 3A-3D) and multi-region expansion: drives shared data-driven LevelAssemblyTools.cs + compact JSON specs (forbidding 2,000-line hardcoded per-map C#), enforces VerifySceneGeometry.cs Pre-HC Self-QA, Additive Scenes, Terrain.SetNeighbors, and occlusion culling."
 ---
 
-# Unity World Expansion
+# Unity World Assembly (Stage 3A–3D Vertical Slice) & Multi-Region Expansion
 
-Expand the world one coherent region at a time while preserving scale, reachability, culling efficiency, and clean resource unloading.
+Assemble each map **incrementally in 4 focused slices** (never dump an entire island + 600 objects in one pass!) and scale seamlessly across adjacent regions while keeping every scene clean, data-driven, and self-verified.
 
-Read [project context](../../docs/templates/PROJECT_CONTEXT.template.md), [ref-to-level pipeline](../../docs/REF_TO_LEVEL_PIPELINE.md), [mobile asset standards](../../docs/MOBILE_ASSET_STANDARDS.md), and [region integration](references/region-integration.md). Inspect current camera limits, shadow coverage, NavMesh surfaces, and neighboring Additive Scenes before assuming a new area is reachable or properly lit.
+Read [project structure rules](../../docs/PROJECT_STRUCTURE_RULES.md), [region integration](references/region-integration.md), and [layout-spatial-lessons.md](../../lessons/layout-spatial-lessons.md) (`L-LAY-07..09`).
 
-## Multi-Region Terrain Seam Stitching
+## 1. Stage 3 Incremental Vertical Slice Workflow (`3A → 3B → 3C → 3D`)
 
-- Delegate single-region terrain sculpting, 4-layer ref-extracted PBR painting, cliff anti-stretching, and water carving to [u3d-terrain-craft](../u3d-terrain-craft/SKILL.md) (`L-TER-01..06`).
-- Across adjacent Additive Regions, lock shared border heightmap & alphamap rows identically, bind `Terrain.SetNeighbors(...)` + `Flush()`, and ground prefabs via `Terrain.SampleHeight` (relying on `-0.35..-0.50 m` plinth skirts).
+**NEVER write a monolithic 2,000-line hardcoded C# builder per map!** Drive `<kit>/scripts/unity/Tools/LevelAssemblyTools.cs` with small declarative JSON specs in `Assets/_AI_Generated/Maps/<sceneId>/Data/` (`terrain-spec.json`, `slots.json`, `walls-fences.json`, `dressing.json`):
 
-## Enforce the Region Contract from Region #1
+1. **Slice `3A` — Smooth-Coastline Terrain, Water & Organic Trails (`u3d-terrain-craft`):** Run `SmoothCoastlineTerrainJson` (multi-pass Gaussian shoreline smoothing — zero blocky coastlines!), tune realistic water ripples/shore tint, paint organic splatmaps (`L-TER-07`), and verify `TopDown90` + `OverviewIso` BEFORE placing buildings.
+2. **Slice `3B` — 1 Hero Vertical Slice (Core Landmark Quarter, e.g. Hero Compound + Main Plaza):** Place direct read-only source prefabs (`PlaceDirectSlotsJson`), lock 4-angle turntable orientations (`L-LAY-07`), snap solid-core modular walls (`BuildWallAndFenceChainsJson`, `L-LAY-08`), tune lighting/shadow contrast & `_MainTex_ST` / world-UV slabs (`L-PBR-05`), and verify close-ups match Ref quality before multiplying across the rest of the map!
+3. **Slice `3C` — Remaining Quarters, Fenced Yards & Waterfronts/Docks:** Assemble outer quarters, closed `U`/`L` fence-and-gate circuits (`L-LAY-09`), and docks/boats (verifying docks bridge land↔water cleanly and boats sit strictly in water — flag poor library matches as `GAP` instead of ugly kitbashing!).
+4. **Slice `3D` — Natural Multi-Hue Forest & 4-Zone Ecological Ground Dressing (`u3d-environment-life` / `L-FOL-07`):** Scatter multi-silhouette tilted trees, wall-hugging shrubs, wildflowers/grass tufts, and story props anchored to tree roots, wall/fence footings, and yard corners; repaint ground-contact moss AO under placed objects.
 
-- Author every region in its own **Additive Scene** (`Assets/Scenes/Regions/<Region>.unity` or `Assets/_AI_Generated/Scenes/Regions/<Region>.unity` in Type B repos) with a root `IRegionController` exposing `RegionId`, `WorldBounds`, `LocalOrigin`, `IndependentSeed`, `CameraPresets`, and explicit load/unload hooks.
-- Author new regions in real world coordinates (metres, Y up, Left-Handed). Reserve pixel-to-world projection (`CoordBridge.At`) solely for matching historical reference images.
-- Build one finished representative section (real materials, colliders, LODs, ground seams) before multiplying compounds across the region.
-- Use **independent deterministic seeds per region and compound** so editing one neighborhood never shifts trees, rocks, or props in another.
+## 2. Mandatory Pre-`HC-3` Self-QA Loop (`L-CLI-05`)
 
-## Scale culling, memory, and navigation
+Before presenting `HC-3` to the user:
+1. Run `<kit>/scripts/unity/Checks/VerifySceneGeometry.cs` (`VerifySceneGeometry.RunJson("<placement-catalog.json>")`) — MUST pass with **`errorCount == 0`** (`0` floating props, `0` boats on dry land / hovering, `0` broken docks, `0` trees on roads/buildings, `0` pink shaders) + **`0` new console errors/warnings**.
+2. Capture `OverviewIso`, `TopDown90`, every zone `Ref ↔ 3D`, and zoomed seam/dock/shoreline close-ups via `LevelAssemblyTools.CaptureSelfQaViewsJson`. Inspect EVERY image via `read_file` and self-fix obvious flaws internally (up to 2–3 passes) BEFORE requesting user feedback!
 
-- Keep static architecture and grouped foliage spatially partitioned for **Occlusion Culling**, **SRP Batcher / GPU Resident Drawer**, and **`LODGroup`** transitions. Avoid giant world-wide static meshes that defeat frustum culling.
-- Use **Addressables** when world size warrants async streaming; verify repeated load/unload cycles release region-owned textures/meshes without destroying shared kits.
-- Update camera pan/zoom bounds, named landmark presets, directional shadow distance/cascades, wildlife exclusion zones, and `NavMeshSurface` bounds together whenever world extents expand.
+## 3. Multi-Region Contract (`Additive Scenes` & `Terrain.SetNeighbors`)
 
-Use [u3d-mesh-architecture](../u3d-mesh-architecture/SKILL.md) for new buildings and external imports, [u3d-environment-life](../u3d-environment-life/SKILL.md) for planting and inhabitants, and [u3d-qa-release](../u3d-qa-release/SKILL.md) for integration captures (including away-facing culling evidence).
+- Author every region in its own isolated box (`Assets/_AI_Generated/Maps/<sceneId>/Scenes/<SceneName>.unity` registered in `docs/SCENES_INDEX.json`) with an `IRegionController` (`RegionId`, `WorldBounds`, `LocalOrigin`, `IndependentSeed`, `CameraPresets`, load/unload hooks).
+- Across adjacent Additive Regions, lock shared border heightmap/alphamap rows identically, call `Terrain.SetNeighbors(...)` + `Flush()`, and keep shared kits under `Assets/_AI_Generated/Shared/` (never destroyed on single-region unload).
+- Use `Addressables`, Occlusion Culling, and `NavMeshSurface` bounds updates as world extents expand; delegate runtime fauna/weather to [u3d-environment-life](../u3d-environment-life/SKILL.md) and Play Mode release checks to [u3d-qa-release](../u3d-qa-release/SKILL.md).

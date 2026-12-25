@@ -11,7 +11,7 @@ Read [inhabitants and weather](references/inhabitants-and-weather.md) and [proje
 
 ## Foliage and weather
 
-- Place pre-authored `Hero` and `Grove` tree prefabs (crafted via [u3d-foliage-craft](../u3d-foliage-craft/SKILL.md)) for silhouette, composition, and dappled light while managing alpha overdraw. Partition vegetation by region for frustum/occlusion culling and GPU instancing rather than building a single global foliage mesh.
+- Place pre-authored foliage prefabs (**directly read-only from the source library in Design-First Mode**, or crafted via [u3d-foliage-craft](../u3d-foliage-craft/SKILL.md)) with **multi-hue canopy palettes, 3-tier scale hierarchy (`Mother -> Mid -> Sapling`), organic trunk lean (`±4–5.5°`), and 4-zone ecological ground dressing** (`L-FOL-07` in [foliage-and-organic-lessons.md](../../lessons/foliage-and-organic-lessons.md) — anchoring shrubs, grass tufts, wildflowers, and stepping stones to tree roots, wall/fence footings, plaza rims, and sunlit meadow pockets). Verify `0` `FOLIAGE_ON_ROAD` / `FOLIAGE_IN_BUILDING` via `VerifySceneGeometry.cs`. Partition vegetation by region for frustum/occlusion culling rather than building a single global foliage mesh.
 - Check actual trunk roots, colliders, and shadows against building footprints and walkways.
 - Drive wind sway, storm gusts, rain runoff, and snow coverage from shared global shader properties updated by the Weather controller (`QualityProfile`-aware). Keep vertex wind synchronized with the `ShadowCaster` pass.
 

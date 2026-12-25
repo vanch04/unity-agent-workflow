@@ -26,9 +26,9 @@ Never build an entire map, region, or multi-asset set in one uninterrupted promp
 | --- | --- | --- |
 | **Phase 0 (`HC-0`)** | Analyze refs, detect 3 axes (**Archetype × URP/BIRP × Mobile/PC** via `u3d-mobile-optimization`), lock 2-axis Art Direction (`u3d-art-direction` → `art-direction.md`), init scene box (`BootstrapAiSandbox.InitSceneJson`), list asset kit & decision branches | Write `production-plan.md` + `art-direction.md` (`STYLE_ANCHOR`) → **⏸ STOP for user confirmation** |
 | **Stage 1 (`HC-1`)** | Ref Clarification (Template 1) → Math Calib (`u3d-camera-calib`, `rectify_ground_plane.py` + `elevationTiers` `world3d`) → Spatial Solve (`u3d-spatial-architecture`, Gate 2.5) → 4-Layer Terrain (`u3d-terrain-craft`, `rectified_to_terrain_mask.py --biome/--palette`) + Graybox | `0` Spatial Audit errors + Tri-View (`OverviewIso` + `TopDown90` + Junction) `overlay_compare.py` locked → **⏸ STOP for layout approval** |
-| **Stage 2 (`HC-2`, max `1–2` assets/batch)** | **NO SILENT DOWNGRADE:** Full 8-step `u3d-asset-generation` OR Type B Library-First (`u3d-asset-library-ops`: `IndexAssetLibrary.cs` `Hash128` → `asset-library-summary.json` → `query_asset_catalog.py` Top-K → 1 contact sheet → Copy-Before-Optimize into `Shared/Optimized/`) | `AuditMobileBudget` PASS + `ExportAiAssetReport` PASS + `0` junction/rim/proportion defects → **⏸ STOP per batch** |
-| **Stage 3 (`HC-3`)** | Mount ONLY approved Prefabs into Region Scene (`0` post-gate `(x, z)`/`yawDeg` drift), tune lighting/Volume/water/foliage | Macro + Micro + Ref-matched Closeups verified → **⏸ STOP before final QA** |
-| **Stage 4 (QA)** | `AuditMobileBudget` + Play Mode loop (`SampleSceneProbe` + `compare_captures.py`) + `ExportAiAssetReport` + `PROJECT_WORKTREE.md` refresh | `0` console errors, `allOriginalsIntact: true`, Editor clean |
+| **Stage 2 (`HC-2`, Design-First Direct Source / Gap Gen)** | **Type B (Optimization DISABLED by Default!):** `IndexAssetLibrary.cs` `Hash128` → `asset-library-summary.json` → `query_asset_catalog.py` → 1 contact sheet + Asset Match Gate (`>= 60%`) → map **direct read-only source paths** in `slots.json` (flag `< 60%` as `GAP` — **NO `OPT_*` copying/optimizing!**). **Type A / Approved Gaps:** full 8-step `u3d-asset-generation` (`max 1–2`/batch, `NO SILENT DOWNGRADE`) | Source mapping & 4-angle orientations locked (or Gap Study PASS) + `ExportAiAssetReport` → **⏸ STOP at `HC-2`** |
+| **Stage 3 (`HC-3`, Vertical Slices `3A→3B→3C→3D`)** | Drive shared `<kit>/scripts/unity/Tools/LevelAssemblyTools.cs` + compact JSON specs (forbid 2,000-line hardcoded C#): **`3A`** Smooth-Coastline Terrain + Water + Organic Trails → **`3B`** 1 Hero Vertical Slice → **`3C`** Quarters + Fences + Docks → **`3D`** Multi-Hue Forest + Ecological Ground Dressing | **Mandatory Pre-HC Self-QA Loop:** `VerifySceneGeometry.cs` **`passed: true` (`0` errors)** + `0` console warnings + 7-Point Visual Self-Audit & internal auto-fix (`2–3` passes) → **⏸ STOP at `HC-3`** |
+| **Stage 4 (Play Mode QA & Opt-In Optimization)** | Play Mode loop (`SampleSceneProbe` + `compare_captures.py`) + `ExportAiAssetReport` + `PROJECT_WORKTREE.md`. *(Run `u3d-mobile-optimization` + `AuditMobileBudget` Copy-Before-Optimize ONLY when explicitly requested!)* | `0` console errors, `VerifySceneGeometry` PASS, Editor clean |
 
 ### Four-Layer Architectural Separation (Data ≠ Builder ≠ Region ≠ Probe)
 
@@ -65,13 +65,17 @@ Change **only one variable** per capture on a fixed camera preset, `WorldClock`,
 
 See [VERIFICATION_CONTRACTS.md](VERIFICATION_CONTRACTS.md) for `RuntimeMetrics`, `ScenarioRunner`, and quantitative tolerances.
 
-### Tier 1 — Compile, Console, Budget Audit & Unit Tests (Always)
+### Tier 1 — Mandatory Pre-HC Self-QA (`VerifySceneGeometry.cs`), Console & Unit Tests (Always)
 ```bash
 unity command console get --project-path "<project>" --caller plugin --skill u3d-qa-release -- --since <cursor> --level error
 unity command script run --project-path "<project>" --caller plugin --skill u3d-qa-release -- \
-  --file "<kit>/scripts/unity/Checks/AuditMobileBudget.cs" --entry AuditMobileBudget.RunJson
+  --file "<kit>/scripts/unity/Checks/VerifySceneGeometry.cs" --entry VerifySceneGeometry.RunJson \
+  --args '["Assets/_AI_Generated/Maps/<sceneId>/Data/placement-catalog.json"]'
 unity command script run --project-path "<project>" --caller plugin --skill u3d-asset-library-ops -- \
   --file "<kit>/scripts/unity/Checks/ExportAiAssetReport.cs" --entry ExportAiAssetReport.RunJson
+# Run AuditMobileBudget ONLY on Type A scratch or when user explicitly enables an Optimization Pass:
+# unity command script run --project-path "<project>" --caller plugin --skill u3d-qa-release -- \
+#   --file "<kit>/scripts/unity/Checks/AuditMobileBudget.cs" --entry AuditMobileBudget.RunJson
 unity command test run --project-path "<project>" --caller plugin --skill u3d-qa-release --mode editor
 unity command test run --project-path "<project>" --caller plugin --skill u3d-qa-release --mode playmode --async-tests true
 ```

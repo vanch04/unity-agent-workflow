@@ -1,47 +1,42 @@
 ---
 name: u3d-scene-director
-description: "Master coordinator for Unity 6 scenes, studies, regions, and handoffs. Detects 3 orthogonal axes — Archetype (Type A Scratch vs Type B Library) x Render Pipeline (URP vs BIRP) x Target Platform (Mobile via u3d-mobile-optimization vs PC) — enforces HC-0..HC-3, and routes cleanly via skill-router.json."
+description: "Master coordinator for Unity 6 multi-scene projects: enforces Design-First Direct Source Placement (optimization disabled by default), 3 orthogonal axes (Archetype x URP/BIRP x Platform), HC-0..HC-3 + Stage 3A-3D vertical slices, mandatory Pre-HC Self-QA (VerifySceneGeometry.cs), and skill-router.json."
 ---
 
 # Unity Scene Director (Master Orchestrator)
 
-Coordinate broad multi-system Unity 6 requests without overloading context: inspect state, lock Phase 0 scope, then load **only** the stage-specific skill(s) listed in [skill-router.json](../skill-router.json).
+Coordinate multi-system Unity 6 requests cleanly without context bloat: isolate per-scene state, enforce **Design-First** & **Pre-HC Self-QA**, and load **only** the active stage skills from [skill-router.json](../skill-router.json).
 
-## 1. Scope, Multi-Scene Isolation & 3-Axis Detection
+## 1. Scope, Multi-Scene Isolation & Design-First Policy
 
 - Read [rules/AGENTS.md](../../rules/AGENTS.md), [project structure rules](../../docs/PROJECT_STRUCTURE_RULES.md), `<project>/docs/PROJECT_CONTEXT.md`, and `<project>/docs/PROJECT_WORKTREE.md`.
-- **Multi-Scene Isolation (`1 → 100+` Scenes):** If `<project>/docs/SCENES_INDEX.json` exists, open **ONLY** the target `<sceneId>`'s `docs/scenes/<sceneId>/{SCENE_CONTEXT.md,production-plan.md}` — NEVER scan other `docs/scenes/`, `Maps/`, or `AgentBuilders/scenes/` (except declared `neighbors` in `u3d-world-expansion`). Bootstrap new projects/scenes from outside `Assets/` via `<kit>/scripts/unity/Checks/BootstrapAiSandbox.cs` (`InitProjectJson` / `InitSceneJson`). Legacy single-map projects use `artifacts/game-progress.md` + `docs/studies/`.
-- Check `git status`, `unity status --project-path <project> --format json` (rule out Safe Mode), and save a console cursor (`console status`) without clearing logs.
-- **Detect 3 Orthogonal Axes FIRST (Archetype × Render Pipeline × Target Platform):**
-  - **Render Pipeline:** Inspect `GraphicsSettings.defaultRenderPipeline` / `QualitySettings.renderPipeline` → load [u3d-urp-rendering](../u3d-urp-rendering/SKILL.md) (**URP**) OR [u3d-birp-rendering](../u3d-birp-rendering/SKILL.md) (**BIRP**).
-  - **Target Platform:** Load [u3d-mobile-optimization](../u3d-mobile-optimization/SKILL.md) whenever targeting Android/iOS/Web Mobile (works on both URP & BIRP); skip on PC-only.
-  - **Archetype:** **Type A (Scratch)** uses [u3d-asset-generation](../u3d-asset-generation/SKILL.md); **Type B (Existing Library, read-only originals)** uses [u3d-asset-library-ops](../u3d-asset-library-ops/SKILL.md) (Copy-Before-Optimize into `Assets/_AI_Generated/Shared/Optimized/`).
-- Never copy `<kit>/scripts/` into target projects; place project builders in `<project>/AgentBuilders/`. After EVERY edit in `Assets/_AI_Generated/`, run `<kit>/scripts/unity/Checks/ExportAiAssetReport.cs`.
+- **Multi-Scene Isolation (`1 → 100+` Scenes):** If `<project>/docs/SCENES_INDEX.json` exists, open **ONLY** the target `<sceneId>`'s `docs/scenes/<sceneId>/{SCENE_CONTEXT.md,production-plan.md}` — NEVER scan other `docs/scenes/`, `Maps/`, or `AgentBuilders/scenes/` (except declared `neighbors`). Bootstrap new projects/scenes via `<kit>/scripts/unity/Checks/BootstrapAiSandbox.cs` (`InitProjectJson` / `InitSceneJson`).
+- **Design-First Rule (Optimization Disabled by Default):** On Type B (Existing Library) projects, **place original artist FBX/Prefabs directly read-only** via `<kit>/scripts/unity/Tools/LevelAssemblyTools.cs` — **DO NOT** run Copy-Before-Optimize, LOD welding, material cloning, or `OPT_*` generation unless the user explicitly requests a later Optimization Pass! Only generate genuinely missing Gap Assets when approved. *(Never touch source folders; human manual edits like `Core.prefab` are ignored/preserved.)*
+- **Detect 3 Axes:** Inspect `GraphicsSettings.defaultRenderPipeline` → [u3d-urp-rendering](../u3d-urp-rendering/SKILL.md) (**URP**) OR [u3d-birp-rendering](../u3d-birp-rendering/SKILL.md) (**BIRP**); **Archetype** Type A (`u3d-asset-generation`) vs Type B (`u3d-asset-library-ops`); **Platform** ([u3d-mobile-optimization](../u3d-mobile-optimization/SKILL.md) active on Type A scratch or Opt-In Optimization Pass). Check `unity status --project-path <project> --format json` & save console cursor (`console status`).
 
-## 2. Mandatory Phase 0 & 4 Human Checkpoints (`HC-0` → `HC-3`)
+## 2. Stage-Gated Checkpoints (`HC-0` → `HC-3`), Vertical Slices & Pre-HC Self-QA
 
-Never build an entire map + 10+ assets in one prompt. Track progress in `production-plan.md` ([production-plan.template.md](../../docs/templates/production-plan.template.md)):
+Never dump an entire map in one prompt or one 2,000-line C# file. Persist state in `production-plan.md`:
 
-1. **`HC-0` (Art Direction & Plan):** Run [u3d-art-direction](../u3d-art-direction/SKILL.md) to lock 2-axis `visualStyleMix` × `architecturalStyle` into `docs/art-direction.md` (or `docs/studies/art-direction.md`), draft `production-plan.md`, and **STOP for user approval**.
-2. **`HC-1` (Layout Graybox & Spatial Audit):** Route to [u3d-level-layout](../u3d-level-layout/SKILL.md); **STOP for layout approval**.
-3. **`HC-2` (Max 1–2 Assets/Batch, `NO SILENT DOWNGRADE`):** Route to [u3d-asset-generation](../u3d-asset-generation/SKILL.md) (Type A / gap) or [u3d-asset-library-ops](../u3d-asset-library-ops/SKILL.md) (Type B); **STOP per batch** after Study Ref-vs-3D passes.
-4. **`HC-3` (Final Assembly & QA):** Mount approved prefabs via [u3d-world-expansion](../u3d-world-expansion/SKILL.md), confirm visuals, then run [u3d-qa-release](../u3d-qa-release/SKILL.md).
+1. **`HC-0` (Art Direction & Plan):** Run [u3d-art-direction](../u3d-art-direction/SKILL.md) (`docs/art-direction.md`), draft `production-plan.md`, and **STOP for user approval**.
+2. **`HC-1` (Layout Graybox & Spatial Audit):** Route to [u3d-level-layout](../u3d-level-layout/SKILL.md); pass Self-QA → **STOP for layout approval**.
+3. **`HC-2` (Asset Match Gate / Gap Assets):** Type B routes to [u3d-asset-library-ops](../u3d-asset-library-ops/SKILL.md) (Direct Source Mapping + flag `< 60%` gaps — **no optimization!**); Type A / approved gaps route to [u3d-asset-generation](../u3d-asset-generation/SKILL.md) (`max 1–2`/batch, `NO SILENT DOWNGRADE`) → **STOP per batch**.
+4. **`HC-3` (Incremental Vertical Slice `3A → 3B → 3C → 3D`):** Route to [u3d-world-expansion](../u3d-world-expansion/SKILL.md) driving shared `LevelAssemblyTools.cs` + compact JSON specs: **`3A`** Smooth-Coastline Terrain + Water + Organic Trails → **`3B`** 1 Hero Vertical Slice (lock lighting/walls/contrast) → **`3C`** Remaining Quarters + Docks → **`3D`** Natural Forest + Ground Dressing.
+5. **MANDATORY PRE-HC SELF-QA LOOP (Before EVERY User Review!):** Run `<kit>/scripts/unity/Checks/VerifySceneGeometry.cs` (`0` errors) + `console status` (`0` new errors/warnings), inspect ALL zone `Ref ↔ 3D` + seam/dock/shore close-ups via `read_file` against the 7-Point Defect Audit, and **self-fix up to 2–3 internal passes BEFORE asking the user for feedback**!
 
 ## 3. Route Dynamically via `skill-router.json`
 
-Read [skill-router.json](../skill-router.json) to load **only** the narrow skills for the active step (delegate core Unity APIs to `using-unity`):
-
 | Stage / Need | Core Skill | Specialized Delegates (On-Demand Only) |
 | --- | --- | --- |
-| Phase 0 Art & Plan | [u3d-scene-director](SKILL.md) | `u3d-art-direction`, `u3d-mobile-optimization` (if Mobile) |
+| Phase 0 Art & Plan | [u3d-scene-director](SKILL.md) | `u3d-art-direction` |
 | Stage 1 Layout & Terrain | [u3d-level-layout](../u3d-level-layout/SKILL.md) | `u3d-camera-calib`, `u3d-spatial-architecture`, `u3d-terrain-craft` |
-| Stage 2 Scratch Assets | [u3d-asset-generation](../u3d-asset-generation/SKILL.md) | `u3d-ref-blueprint`, `u3d-material-textures`, `u3d-mesh-architecture`, `u3d-foliage-craft`, `u3d-study-verification`, `u3d-mobile-optimization` |
-| Stage 2 Existing Library | [u3d-asset-library-ops](../u3d-asset-library-ops/SKILL.md) | `u3d-material-textures`, `u3d-mesh-architecture`, `u3d-foliage-craft`, `u3d-mobile-optimization` |
-| Stage 3 World / Visuals | [u3d-world-expansion](../u3d-world-expansion/SKILL.md) | `u3d-terrain-craft`, `u3d-material-textures`, `u3d-urp-rendering` *or* `u3d-birp-rendering`, `u3d-mobile-optimization`, `u3d-environment-life`, `u3d-interaction` |
-| Stage 4 QA & Release | [u3d-qa-release](../u3d-qa-release/SKILL.md) | `u3d-mobile-optimization` (if Mobile) |
+| Stage 2 Scratch / Gaps | [u3d-asset-generation](../u3d-asset-generation/SKILL.md) | `u3d-ref-blueprint`, `u3d-material-textures`, `u3d-mesh-architecture`, `u3d-foliage-craft`, `u3d-study-verification` |
+| Stage 2 Existing Library | [u3d-asset-library-ops](../u3d-asset-library-ops/SKILL.md) | Direct Source Read-Only (`LevelAssemblyTools.cs`), `u3d-asset-generation` (gaps only) |
+| Stage 3 World `3A–3D` | [u3d-world-expansion](../u3d-world-expansion/SKILL.md) | `u3d-terrain-craft`, `u3d-urp-rendering` *or* `u3d-birp-rendering`, `u3d-environment-life`, `u3d-interaction` |
+| Stage 4 QA / Opt-In Opt | [u3d-qa-release](../u3d-qa-release/SKILL.md) | `u3d-mobile-optimization` (only when Optimization Pass explicitly enabled) |
 
 ## 4. Handoff & Context-Flush Discipline
 
 - One Editor per Git worktree (`--project-path`). Respect human gates (Editor install, license, push, publish).
-- Before handoff, run `python -B <kit>/scripts/python/export_context_worktree.py --project <project>` and update `docs/scenes/<sceneId>/{SCENE_CONTEXT.md,production-plan.md}` + `docs/SCENES_INDEX.json` (or `artifacts/game-progress.md` on legacy single-map repos).
-- **Flush Bloat:** After `HC-1` and every `1–2` `HC-2` batches, recommend `/compact` or a fresh session. Read overview/audit PNGs at `medium`, slice large `docs/` (`> 15 KB`), and never `read_file` full `asset-library-catalog.json` / `ai-asset-report.json`.
+- Before handoff, run `export_context_worktree.py --project <project>`, `ExportAiAssetReport.cs`, and update `docs/scenes/<sceneId>/{SCENE_CONTEXT.md,production-plan.md}` + `docs/SCENES_INDEX.json`.
+- **Flush Bloat:** Recommend `/compact` after `HC-1` and every `1–2` slices/batches; read overview PNGs at `medium`; never `read_file` full `asset-library-catalog.json` / `ai-asset-report.json`.

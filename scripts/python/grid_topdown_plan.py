@@ -191,16 +191,27 @@ def render_metric_grid(
         cat = json.loads(catalog_path.read_text(encoding="utf-8"))
         # Draw roads/plazas/buildings/walls/trees clearly color-coded
         for pl in cat.get("plazas", []):
-            x0, x1, z0, z1 = pl["xMin"], pl["xMax"], pl["zMin"], pl["zMax"]
+            if "xMin" in pl:
+                x0, x1, z0, z1 = pl["xMin"], pl["xMax"], pl["zMin"], pl["zMax"]
+            else:
+                hw, hd = pl["width"] * 0.5, pl["depth"] * 0.5
+                x0, x1, z0, z1 = pl["x"] - hw, pl["x"] + hw, pl["z"] - hd, pl["z"] + hd
             corners = [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
             ppts = [world_to_px(cx, cz, ou, ov, m_per_px) for cx, cz in corners]
             for i in range(4):
                 draw_line(buf, w, h, ppts[i][0], ppts[i][1], ppts[(i + 1) % 4][0], ppts[(i + 1) % 4][1], (255, 220, 40), 0.95, 2)
 
         for rd in cat.get("roads", []):
-            p0 = world_to_px(rd["ax"], rd["az"], ou, ov, m_per_px)
-            p1 = world_to_px(rd["bx"], rd["bz"], ou, ov, m_per_px)
-            draw_line(buf, w, h, p0[0], p0[1], p1[0], p1[1], (255, 165, 50), 0.90, 3)
+            pts = rd.get("points")
+            if isinstance(pts, list) and len(pts) >= 2:
+                for k in range(len(pts) - 1):
+                    p0 = world_to_px(pts[k][0], pts[k][1], ou, ov, m_per_px)
+                    p1 = world_to_px(pts[k + 1][0], pts[k + 1][1], ou, ov, m_per_px)
+                    draw_line(buf, w, h, p0[0], p0[1], p1[0], p1[1], (255, 165, 50), 0.90, 3)
+            elif all(k in rd for k in ("ax", "az", "bx", "bz")):
+                p0 = world_to_px(rd["ax"], rd["az"], ou, ov, m_per_px)
+                p1 = world_to_px(rd["bx"], rd["bz"], ou, ov, m_per_px)
+                draw_line(buf, w, h, p0[0], p0[1], p1[0], p1[1], (255, 165, 50), 0.90, 3)
 
         for wl in cat.get("walls", []):
             p0 = world_to_px(wl["ax"], wl["az"], ou, ov, m_per_px)

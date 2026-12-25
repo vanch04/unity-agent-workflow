@@ -1,4 +1,6 @@
-# Copy-Before-Optimize & Unified AI Asset Report Contract
+# Library Placement, Deferred Copy-Optimize & Unified AI Asset Report Contract
+
+> **DESIGN-FIRST POLICY (ACTIVE DEFAULT):** During Level Design (`Stage 1–3`), **DO NOT run Copy-Before-Optimize (`Assets/_AI_Generated/Shared/Optimized/`)**! Place original source FBX/Prefabs **directly read-only** via `<kit>/scripts/unity/Tools/LevelAssemblyTools.cs` (`PlaceDirectSlotsJson` / `BuildWallAndFenceChainsJson`). Only create new assets for approved missing **Gap Assets** (`Maps/<sceneId>/UniqueAssets/` or `Shared/Generated/`). The Copy-Before-Optimize section below is **OPT-IN ONLY** when the user explicitly requests an Optimization Pass after Level Design is finalized!
 
 ## 1. Unified `Assets/_AI_Generated/` Taxonomy (Both Project Archetypes)
 

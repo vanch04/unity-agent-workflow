@@ -21,10 +21,11 @@ unity-agent-workflow/
 │   ├── README.md
 │   ├── mesh-and-roof-lessons.md # L-MESH-01..09 (mái đa khối, UV song song, bevel rim 2.5D, rồng góc)
 │   ├── proportion-and-ref-lessons.md # L-REF-01..05 (5 góc 2A+2B, Overlay 50/50 khóa bệ đá, 16:9 RT)
-│   ├── pbr-and-weathering-lessons.md # L-PBR-01..03 (weathering tự nhiên, wa dang, ASTC/Instancing)
-│   ├── layout-and-unity-cli-lessons.md # L-LAY-01..04 (elevationTiers world3d, plausibility), L-CLI-01..04 (Hash128, Multi-Scene)
-│   ├── foliage-and-organic-lessons.md # L-FOL-01..06 (#0848D8 atlas, S-curve, volumetric crown, Hero+Grove)
-│   ├── terrain-lessons.md       # L-TER-01..06 (ref PBR terrain, chống kéo giãn vách > 40°, biome mask, water basin)
+│   ├── pbr-and-weathering-lessons.md # L-PBR-01..05 (weathering, wa dang, _MainTex_ST, world-UV, sink-don't-squish)
+│   ├── layout-spatial-lessons.md     # L-LAY-01..09 (world3d, plausibility, road-graph, 4-angle turntable, wall/fence seams)
+│   ├── unity-cli-and-ops-lessons.md  # L-CLI-01..05 (Design-First Direct Source, Hash128, Multi-Scene, Pre-HC Self-QA)
+│   ├── foliage-and-organic-lessons.md # L-FOL-01..07 (#0848D8 atlas, S-curve, 5-hue woodland & 4-zone ground dressing)
+│   ├── terrain-lessons.md       # L-TER-01..07 (Gaussian coast smoothing, ref PBR, cliff > 40°, organic splatting, anti-tile)
 │   ├── arch-styles/             # Thể loại kiến trúc (chỉ nạp đúng 1 style đang làm!)
 │   │   ├── east-asian-classical.md
 │   │   ├── european-medieval-fantasy.md
@@ -39,8 +40,9 @@ unity-agent-workflow/
 │   ├── README.md
 │   ├── python/                  # 12 công cụ Python (validate_pack, query_asset_catalog, rectify, spatial_solver, terrain_mask, image_to_pbr, ...)
 │   └── unity/
-│       ├── Checks/              # 5 C# ngoài Assets/ (BootstrapAiSandbox, AuditMobileBudget, IndexAssetLibrary, ExportAiAssetReport, SampleSceneProbe)
-│       └── Templates/           # 2 C# Builders + URP_MobileFoliageCutout.shader + URP_MobileTerrainAntiTile.shader
+│       ├── Checks/              # 6 C# ngoài Assets/ (BootstrapAiSandbox, VerifySceneGeometry, IndexAssetLibrary, ExportAiAssetReport, AuditMobileBudget, SampleSceneProbe)
+│       ├── Tools/               # LevelAssemblyTools.cs (xếp trực tiếp source read-only, tường/rào JSON, mượt bờ biển Gaussian, chụp Self-QA)
+│       └── Templates/           # 2 C# Builders + URP_MobileFoliageCutout.shader + URP/BIRP_MobileTerrainAntiTile.shader
 └── docs/                        # Đặc tả kỹ thuật tinh gọn + mẫu khởi tạo dự án
     ├── PROJECT_STRUCTURE_RULES.md
     ├── MOBILE_ASSET_STANDARDS.md
