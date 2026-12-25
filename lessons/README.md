@@ -5,7 +5,7 @@ This directory is **Tier 3** of the portable 3-tier knowledge architecture:
 | Tier | Location | Purpose & Size Discipline | When Agents Read It |
 | :--- | :--- | :--- | :--- |
 | **Tier 1 (Core Orchestrators)** | `skills/u3d-*/` (`6` core in `skill-router.json`) | Stage flow, `HC-0..HC-3` human gates, delegation (`<= 6 KB` / skill) | At stage kickoff |
-| **Tier 2 (Specialized Skills)** | `skills/u3d-*/` (`13` specialized in `skill-router.json`) | Domain procedures, Art Direction, blueprint, textures/materials, terrain, foliage (`<= 6 KB` / skill) | Only for active sub-step via `skills/skill-router.json` |
+| **Tier 2 (Specialized Skills)** | `skills/u3d-*/` (`14` specialized in `skill-router.json`) | Domain procedures, Art Direction, blueprint, textures/materials, terrain, foliage, Mobile platform (`<= 6 KB` / skill) | Only for active sub-step via `skills/skill-router.json` |
 | **Tier 3 (Lessons & Styles)** | `lessons/` (`6` domain files + `3` arch-styles + `5` art-styles) | Cross-project bug fixes, visual pitfalls, style grammar, shading presets (`<= 12 KB` / file) | Mapped in `skills/skill-router.json`; `art-styles/` are blended ONCE at `HC-0` into `<project>/docs/studies/art-direction.md`! |
 
 > **Why Tier 3 Exists (Anti-Bloat + Cross-Project Memory):**

@@ -78,13 +78,19 @@ public static class AuditMobileBudget
 
     public static string RunJson()
     {
-        // Default mid-range Android 60 FPS ceiling with auto pipeline detection.
-        return RunWithProfileJson("auto", 150000, 12000, 2048, 4);
+        // Default mid-range Mobile 60 FPS ceiling (pipeline-agnostic: URP_Mobile or BIRP_Mobile!).
+        return RunWithProfileJson("auto_mobile", 150000, 12000, 2048, 4);
+    }
+
+    public static string RunPcJson()
+    {
+        // Desktop/PC profile (pipeline-agnostic: URP_PC or BIRP_PC).
+        return RunWithProfileJson("auto_pc", 500000, 35000, 2048, 8);
     }
 
     public static string RunWithLimitsJson(int maxSceneLod0Tris, int maxSingleAssetTris, int maxTextureSize)
     {
-        return RunWithProfileJson("auto", maxSceneLod0Tris, maxSingleAssetTris, maxTextureSize, 4);
+        return RunWithProfileJson("auto_mobile", maxSceneLod0Tris, maxSingleAssetTris, maxTextureSize, 4);
     }
 
     public static string RunWithProfileJson(
@@ -95,9 +101,13 @@ public static class AuditMobileBudget
         int maxTerrainLayers)
     {
         string detectedPipeline = DetectActivePipeline();
-        string effectiveProfile = string.IsNullOrEmpty(profile) || profile.Equals("auto", StringComparison.OrdinalIgnoreCase)
-            ? (detectedPipeline == "BIRP" ? "BIRP_Standard" : "URP_Mobile")
-            : profile;
+        string effectiveProfile;
+        if (string.IsNullOrEmpty(profile) || profile.Equals("auto", StringComparison.OrdinalIgnoreCase) || profile.Equals("auto_mobile", StringComparison.OrdinalIgnoreCase))
+            effectiveProfile = detectedPipeline == "BIRP" ? "BIRP_Mobile" : "URP_Mobile";
+        else if (profile.Equals("auto_pc", StringComparison.OrdinalIgnoreCase))
+            effectiveProfile = detectedPipeline == "BIRP" ? "BIRP_PC" : "URP_PC";
+        else
+            effectiveProfile = profile;
         bool isUrp = effectiveProfile.StartsWith("URP", StringComparison.OrdinalIgnoreCase);
 
         var errors = new List<string>();

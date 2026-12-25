@@ -13,9 +13,9 @@ unity-agent-workflow/
 ├── plugin.json                  # Manifest Antigravity Plugin gốc (tự nhận skills + rules)
 ├── .agents/skills.json          # Đăng ký auto-discovery 1 cấp cho workspace/inherits
 ├── rules/AGENTS.md              # Bộ luật cốt lõi tự nạp khi bật Plugin
-├── skills/                      # 19 skills phẳng 1 cấp (6 Core + 13 Specialized, <= 6 KB/skill)
+├── skills/                      # 20 skills phẳng 1 cấp (6 Core + 14 Specialized, <= 6 KB/skill)
 │   ├── skill-router.json        # Bộ định tuyến 3 tầng JSON (Core -> Specialized -> Lessons & Styles)
-│   ├── README.md                # Mục lục 19 skills & kiến trúc 3 tầng
+│   ├── README.md                # Mục lục 20 skills & kiến trúc 3 tầng
 │   └── u3d-*/SKILL.md
 ├── lessons/                     # Tầng 3: Kinh nghiệm thực chiến xuyên dự án (<= 12 KB/file)
 │   ├── README.md
@@ -61,7 +61,7 @@ Copy hoặc `git clone` kho này vào thư mục plugin toàn cục của Antigr
 ```powershell
 git clone https://github.com/vanch04/unity-agent-workflow.git "$env:USERPROFILE\.gemini\config\plugins\unity-agent-workflow"
 ```
-→ Mở bất kỳ dự án Unity nào, Agent tự động nạp `rules/AGENTS.md` + 19 skills `u3d-*` ngay lập tức.
+→ Mở bất kỳ dự án Unity nào, Agent tự động nạp `rules/AGENTS.md` + 20 skills `u3d-*` ngay lập tức.
 
 ### Cách B — Thả trực tiếp vào 1 Dự án Unity cụ thể (Team VCS / Git Submodule)
 Đặt vào `.agents/plugins/unity-agent-workflow/` ở thư mục gốc dự án Unity của team:

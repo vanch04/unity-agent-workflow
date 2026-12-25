@@ -1,6 +1,6 @@
-# Mobile Asset Standards, Scale Contract & Triangle Budgets (Android Mid-Range · Unity 6 URP)
+# Mobile Asset Standards, Scale Contract & Triangle Budgets (Android/iOS Mid-Range · Unity 6 URP & BIRP)
 
-Tài liệu này quy chuẩn hóa **tiêu chuẩn chung cho mọi loại asset**, **thước đo tỷ lệ toàn cục** và **công thức ước lượng số lượng tam giác (Triangle Budget) cố định** cho các dự án Unity 6 URP hướng tới **Mobile Android tầm trung**.
+Tài liệu này quy chuẩn hóa **tiêu chuẩn chung cho mọi loại asset**, **thước đo tỷ lệ toàn cục** và **công thức ước lượng số lượng tam giác (Triangle Budget) cố định** cho các dự án Unity 6 (**cả URP lẫn BIRP** — xem skill nền tảng độc lập [u3d-mobile-optimization](../skills/u3d-mobile-optimization/SKILL.md)) hướng tới **Mobile Android/iOS tầm trung**.
 
 ---
 

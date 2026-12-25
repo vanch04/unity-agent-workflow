@@ -1,6 +1,6 @@
 ---
 name: u3d-scene-director
-description: "Master coordinator for Unity 6 scenes, studies, regions, and handoffs. Detects Type A (Greenfield URP) vs Type B (Library-First BIRP/URP), enforces Phase 0 production-plan.md and 4 Human Checkpoints (HC-0..HC-3), and routes work cleanly via skill-router.json."
+description: "Master coordinator for Unity 6 scenes, studies, regions, and handoffs. Detects 3 orthogonal axes — Archetype (Type A Scratch vs Type B Library) x Render Pipeline (URP vs BIRP) x Target Platform (Mobile via u3d-mobile-optimization vs PC) — enforces HC-0..HC-3, and routes cleanly via skill-router.json."
 ---
 
 # Unity Scene Director (Master Orchestrator)
@@ -11,10 +11,10 @@ Coordinate broad multi-system Unity 6 requests without overloading context: insp
 
 - Read [rules/AGENTS.md](../../rules/AGENTS.md), [project structure rules](../../docs/PROJECT_STRUCTURE_RULES.md), and for the active target Unity project `<project>/docs/PROJECT_CONTEXT.md` + `<project>/docs/PROJECT_WORKTREE.md` + `<project>/artifacts/game-progress.md`.
 - Check `git status`, `unity status --project-path <project> --format json` (rule out Safe Mode), and save a console cursor (`unity command console status`) without clearing the console.
-- **Detect Active Render Pipeline & Archetype FIRST:**
-  - Inspect `GraphicsSettings.defaultRenderPipeline` & `QualitySettings.renderPipeline` (**URP** vs **BIRP**) and check for an existing artist library (`Assets/ArtResources/`).
-  - **Type A (Greenfield URP Mobile):** Scratch assets in `Assets/_AI_Generated/` via [u3d-asset-generation](../u3d-asset-generation/SKILL.md) + [u3d-urp-rendering](../u3d-urp-rendering/SKILL.md).
-  - **Type B (Existing Library-First BIRP/URP):** Original team folders are **strictly READ-ONLY**; index & Copy-Before-Optimize into `Assets/_AI_Generated/Optimized/` via [u3d-asset-library-ops](../u3d-asset-library-ops/SKILL.md) + active pipeline skill ([u3d-birp-rendering](../u3d-birp-rendering/SKILL.md) or [u3d-urp-rendering](../u3d-urp-rendering/SKILL.md)).
+- **Detect 3 Orthogonal Axes FIRST (Archetype × Render Pipeline × Target Platform):**
+  - **Render Pipeline (independent of Mobile/PC!):** Inspect `GraphicsSettings.defaultRenderPipeline` & `QualitySettings.renderPipeline` → load [u3d-urp-rendering](../u3d-urp-rendering/SKILL.md) (**URP**) OR [u3d-birp-rendering](../u3d-birp-rendering/SKILL.md) (**BIRP**).
+  - **Target Platform (independent of URP/BIRP!):** Load [u3d-mobile-optimization](../u3d-mobile-optimization/SKILL.md) whenever targeting Android/iOS/Web Mobile (works identically on Mobile URP AND Mobile BIRP!); skip on PC-only targets.
+  - **Archetype:** **Type A (Scratch Assets)** uses [u3d-asset-generation](../u3d-asset-generation/SKILL.md); **Type B (Existing Library, e.g. `Assets/ArtResources/` strictly READ-ONLY)** uses [u3d-asset-library-ops](../u3d-asset-library-ops/SKILL.md) (Copy-Before-Optimize into `Assets/_AI_Generated/Optimized/`).
 - Never copy shared `<kit>/scripts/` into target Unity projects; put project builders in `<project>/AgentBuilders/`. After EVERY edit inside `Assets/_AI_Generated/`, run `<kit>/scripts/unity/Checks/ExportAiAssetReport.cs`.
 
 ## 2. Mandatory Phase 0 & 4 Human Checkpoints (`HC-0` → `HC-3`)
@@ -32,12 +32,12 @@ Read [skill-router.json](../skill-router.json) to pick **only** the narrow core 
 
 | Stage / Need | Core Skill | Specialized Delegates (Read On-Demand Only) |
 | --- | --- | --- |
-| Phase 0 Art Direction & Plan | [u3d-scene-director](SKILL.md) | `u3d-art-direction` (locks `art-direction.md` once for Stages 1–4) |
+| Phase 0 Art Direction & Plan | [u3d-scene-director](SKILL.md) | `u3d-art-direction` (locks `art-direction.md`), `u3d-mobile-optimization` (if Mobile target) |
 | Stage 1 Layout & Terrain | [u3d-level-layout](../u3d-level-layout/SKILL.md) | `u3d-camera-calib`, `u3d-spatial-architecture`, `u3d-terrain-craft` |
-| Stage 2 Scratch Assets | [u3d-asset-generation](../u3d-asset-generation/SKILL.md) | `u3d-ref-blueprint`, `u3d-material-textures`, `u3d-mesh-architecture`, `u3d-foliage-craft`, `u3d-study-verification` |
-| Stage 2 Existing Library | [u3d-asset-library-ops](../u3d-asset-library-ops/SKILL.md) | `u3d-material-textures`, `u3d-mesh-architecture`, `u3d-foliage-craft` |
-| Stage 3 World / Visuals / UI | [u3d-world-expansion](../u3d-world-expansion/SKILL.md) | `u3d-terrain-craft`, `u3d-material-textures`, `u3d-urp-rendering` *or* `u3d-birp-rendering`, `u3d-environment-life`, `u3d-interaction` |
-| Stage 4 Verification & Release | [u3d-qa-release](../u3d-qa-release/SKILL.md) | *(self-contained)* |
+| Stage 2 Scratch Assets | [u3d-asset-generation](../u3d-asset-generation/SKILL.md) | `u3d-ref-blueprint`, `u3d-material-textures`, `u3d-mesh-architecture`, `u3d-foliage-craft`, `u3d-study-verification`, `u3d-mobile-optimization` |
+| Stage 2 Existing Library | [u3d-asset-library-ops](../u3d-asset-library-ops/SKILL.md) | `u3d-material-textures`, `u3d-mesh-architecture`, `u3d-foliage-craft`, `u3d-mobile-optimization` |
+| Stage 3 World / Visuals / UI | [u3d-world-expansion](../u3d-world-expansion/SKILL.md) | `u3d-terrain-craft`, `u3d-material-textures`, `u3d-urp-rendering` *or* `u3d-birp-rendering`, `u3d-mobile-optimization`, `u3d-environment-life`, `u3d-interaction` |
+| Stage 4 Verification & Release | [u3d-qa-release](../u3d-qa-release/SKILL.md) | `u3d-mobile-optimization` (when Mobile target) |
 
 ## 4. Handoff & Context-Flush Discipline
 

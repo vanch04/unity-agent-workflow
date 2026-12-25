@@ -1,6 +1,6 @@
 ---
 name: u3d-urp-rendering
-description: "Implement, validate, and optimize Unity 6 URP Render Graph passes, Shader Graph materials, lighting, Volumes, and quality tiers. Use for shader failures, weather render passes, color pipeline issues, and measured CPU/GPU profiling."
+description: "Pure Render Pipeline skill for Unity 6 URP (platform-agnostic: Desktop, Mobile, or Web): Render Graph passes, Shader Graph materials, Rendering Layer Masks, lighting, Volumes, and URP quality tiers. Pair with u3d-mobile-optimization when targeting Android/iOS."
 ---
 
 # Unity URP 6 Rendering
@@ -22,4 +22,4 @@ Before signing off any custom Render Graph pass (such as static rain height catc
 
 Diagnose rendering failures in order: zero console/shader errors (`console status`), direct scene view vs. Volume/Feature isolation, Rendering Layer mask verification, then profiling (CPU main thread, SRP Batcher compatibility, alpha overdraw, shadow cost, render target memory). Never guess bottlenecks from triangle count alone.
 
-Use [u3d-environment-life](../u3d-environment-life/SKILL.md) for foliage/weather behavior and [u3d-qa-release](../u3d-qa-release/SKILL.md) for capture proof.
+Use [u3d-mobile-optimization](../u3d-mobile-optimization/SKILL.md) when enforcing Android/iOS Mobile hardware budgets (ASTC, triangle/batch caps, Early-Z overdraw), [u3d-environment-life](../u3d-environment-life/SKILL.md) for foliage/weather behavior, and [u3d-qa-release](../u3d-qa-release/SKILL.md) for capture proof.

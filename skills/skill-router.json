@@ -1,11 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "version": "3.4",
-  "description": "3-tier Unity 6 router (19 skills <= 6KB + Tier-3 lessons/arch-styles/art-styles <= 12KB). Lock visualStyleMix into art-direction.md at HC-0.",
+  "version": "3.5",
+  "description": "3-tier, 3-axis Unity 6 router (20 skills <= 6KB): Archetype x Render Pipeline (URP/BIRP) x Platform (u3d-mobile-optimization).",
   "maxCoreSkillBytes": 6000,
   "maxSpecializedSkillBytes": 6000,
   "maxLessonFileBytes": 12000,
-  "maxRouterBytes": 10400,
+  "maxRouterBytes": 11400,
   "contextHygiene": {
     "flushAfterCheckpoints": ["HC-1", "HC-2"],
     "flushAction": "Save plan/worktree/progress, then suggest /compact or fresh session.",
@@ -32,18 +32,24 @@
     "european_medieval": {"path": "lessons/arch-styles/european-medieval-fantasy.md", "keywords": ["medieval", "tudor", "gothic", "castle", "keep", "tavern", "fantasy"]},
     "modern_urban_scifi": {"path": "lessons/arch-styles/modern-urban-scifi.md", "keywords": ["modern", "urban", "city", "industrial", "cyberpunk", "scifi", "warehouse"]}
   },
+  "platformProfiles": {
+    "mobile_android_ios": {"skill": "u3d-mobile-optimization", "auditProfileSuffix": "Mobile", "maxSceneLod0Tris": 150000, "maxTerrainLayers": 4},
+    "pc_desktop": {"skill": null, "recommendedProjectExclude": ["u3d-mobile-optimization"], "auditProfileSuffix": "PC", "maxSceneLod0Tris": 500000, "maxTerrainLayers": 8},
+    "web_webgl_webgpu": {"skill": "u3d-mobile-optimization", "auditProfileSuffix": "Mobile", "maxSceneLod0Tris": 150000, "maxTerrainLayers": 4}
+  },
   "archetypes": {
-    "type_a_urp_scratch": {"renderingSkill": "u3d-urp-rendering", "stage2Skill": "u3d-asset-generation", "recommendedProjectExclude": ["u3d-birp-rendering"]},
+    "type_a_scratch_urp": {"renderingSkill": "u3d-urp-rendering", "stage2Skill": "u3d-asset-generation", "recommendedProjectExclude": ["u3d-birp-rendering"]},
+    "type_a_scratch_birp": {"renderingSkill": "u3d-birp-rendering", "stage2Skill": "u3d-asset-generation", "recommendedProjectExclude": ["u3d-urp-rendering"]},
     "type_b_library_birp": {"renderingSkill": "u3d-birp-rendering", "stage2Skill": "u3d-asset-library-ops", "recommendedProjectExclude": ["u3d-urp-rendering"]},
     "type_b_library_urp": {"renderingSkill": "u3d-urp-rendering", "stage2Skill": "u3d-asset-library-ops", "recommendedProjectExclude": ["u3d-birp-rendering"]}
   },
   "stages": {
-    "phase_0_plan": {"checkpoint": "HC-0", "core": ["u3d-scene-director"], "specialized": ["u3d-art-direction"]},
+    "phase_0_plan": {"checkpoint": "HC-0", "core": ["u3d-scene-director"], "specialized": ["u3d-art-direction", "u3d-mobile-optimization"]},
     "stage_1_layout": {"checkpoint": "HC-1", "core": ["u3d-level-layout"], "specialized": ["u3d-camera-calib", "u3d-spatial-architecture", "u3d-terrain-craft"]},
-    "stage_2_asset_scratch": {"checkpoint": "HC-2", "core": ["u3d-asset-generation"], "specialized": ["u3d-ref-blueprint", "u3d-material-textures", "u3d-mesh-architecture", "u3d-foliage-craft", "u3d-study-verification"]},
-    "stage_2_asset_library": {"checkpoint": "HC-2", "core": ["u3d-asset-library-ops"], "specialized": ["u3d-material-textures", "u3d-mesh-architecture", "u3d-foliage-craft"]},
-    "stage_3_world": {"checkpoint": "HC-3", "core": ["u3d-world-expansion"], "specialized": ["u3d-terrain-craft", "u3d-material-textures", "u3d-urp-rendering", "u3d-birp-rendering", "u3d-environment-life", "u3d-interaction"]},
-    "stage_4_qa": {"checkpoint": null, "core": ["u3d-qa-release"], "specialized": []}
+    "stage_2_asset_scratch": {"checkpoint": "HC-2", "core": ["u3d-asset-generation"], "specialized": ["u3d-ref-blueprint", "u3d-material-textures", "u3d-mesh-architecture", "u3d-foliage-craft", "u3d-study-verification", "u3d-mobile-optimization"]},
+    "stage_2_asset_library": {"checkpoint": "HC-2", "core": ["u3d-asset-library-ops"], "specialized": ["u3d-material-textures", "u3d-mesh-architecture", "u3d-foliage-craft", "u3d-mobile-optimization"]},
+    "stage_3_world": {"checkpoint": "HC-3", "core": ["u3d-world-expansion"], "specialized": ["u3d-terrain-craft", "u3d-material-textures", "u3d-urp-rendering", "u3d-birp-rendering", "u3d-mobile-optimization", "u3d-environment-life", "u3d-interaction"]},
+    "stage_4_qa": {"checkpoint": null, "core": ["u3d-qa-release"], "specialized": ["u3d-mobile-optimization"]}
   },
   "skills": {
     "u3d-scene-director": {"tier": "core", "path": "u3d-scene-director/SKILL.md", "stage": "phase_0_plan", "checkpoint": "HC-0", "delegates": {"art": "u3d-art-direction", "s1": "u3d-level-layout", "s2a": "u3d-asset-generation", "s2b": "u3d-asset-library-ops", "s3": "u3d-world-expansion", "s4": "u3d-qa-release"}, "scripts": ["scripts/python/export_context_worktree.py", "scripts/unity/Checks/ExportAiAssetReport.cs"], "lessons": ["lessons/layout-and-unity-cli-lessons.md"]},
@@ -63,6 +69,7 @@
     "u3d-study-verification": {"tier": "specialized", "parent": "u3d-asset-generation", "path": "u3d-study-verification/SKILL.md", "stage": "stage_2_asset_scratch", "scripts": ["scripts/python/build_contact_sheet.py", "scripts/unity/Checks/AuditMobileBudget.cs"], "lessons": ["lessons/proportion-and-ref-lessons.md", "lessons/mesh-and-roof-lessons.md", "lessons/foliage-and-organic-lessons.md"]},
     "u3d-urp-rendering": {"tier": "specialized", "parent": "u3d-scene-director", "path": "u3d-urp-rendering/SKILL.md", "stage": "stage_3_world", "pipeline": "URP", "lessons": ["lessons/pbr-and-weathering-lessons.md"]},
     "u3d-birp-rendering": {"tier": "specialized", "parent": "u3d-scene-director", "path": "u3d-birp-rendering/SKILL.md", "stage": "stage_3_world", "pipeline": "BIRP", "lessons": ["lessons/pbr-and-weathering-lessons.md"]},
+    "u3d-mobile-optimization": {"tier": "specialized", "parent": "u3d-scene-director", "path": "u3d-mobile-optimization/SKILL.md", "stage": "stage_3_world", "platform": "Mobile", "scripts": ["scripts/unity/Checks/AuditMobileBudget.cs"], "lessons": ["lessons/pbr-and-weathering-lessons.md", "lessons/terrain-lessons.md", "lessons/foliage-and-organic-lessons.md"]},
     "u3d-environment-life": {"tier": "specialized", "parent": "u3d-world-expansion", "path": "u3d-environment-life/SKILL.md", "stage": "stage_3_world"},
     "u3d-interaction": {"tier": "specialized", "parent": "u3d-scene-director", "path": "u3d-interaction/SKILL.md", "stage": "stage_3_world"}
   }

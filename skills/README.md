@@ -1,6 +1,6 @@
 # Unity 6 Portable Skill Pack (`skills/`)
 
-Bộ **19 skill tổ chức phẳng 1 cấp (`skills/u3d-*/SKILL.md`)** để tương thích nguyên bản với cả **Antigravity Plugin (`plugin.json`)** lẫn **`.agents/skills.json`**, nhưng được **phân tầng logic 3 lớp** qua [`skill-router.json`](skill-router.json) (mỗi `SKILL.md <= 6 KB`, `0` file `.yaml` thừa) để **chống bội thực context**.
+Bộ **20 skill tổ chức phẳng 1 cấp (`skills/u3d-*/SKILL.md`)** để tương thích nguyên bản với cả **Antigravity Plugin (`plugin.json`)** lẫn **`.agents/skills.json`**, nhưng được **phân tầng logic 3 lớp & tách 3 trục độc lập (Archetype × Render Pipeline URP/BIRP × Platform Mobile)** qua [`skill-router.json`](skill-router.json) (mỗi `SKILL.md <= 6 KB`, `0` file `.yaml` thừa).
 
 ## Tầng 1 — Core Orchestrators (`6` skills)
 
@@ -13,7 +13,7 @@ Bộ **19 skill tổ chức phẳng 1 cấp (`skills/u3d-*/SKILL.md`)** để t�
 | [u3d-world-expansion](u3d-world-expansion/SKILL.md) | `Stage 3` (`HC-3`) | Additive Scenes, Addressables, nối ranh giới địa hình đa vùng (`Terrain.SetNeighbors`), Occlusion Culling và vòng đời region |
 | [u3d-qa-release](u3d-qa-release/SKILL.md) | `Stage 4` | Kiểm thử 3 tầng (`AuditMobileBudget`, `ExportAiAssetReport`, Play-mode loop, `compare_captures.py`), build Web/Mobile & Git release |
 
-## Tầng 2 — Specialized Leaf Skills (`13` skills)
+## Tầng 2 — Specialized Leaf Skills (`14` skills)
 
 | Skill | Gọi từ | Chuyên trách (chỉ đọc đúng khi vào bước này) |
 | --- | --- | --- |
@@ -26,8 +26,9 @@ Bộ **19 skill tổ chức phẳng 1 cấp (`skills/u3d-*/SKILL.md`)** để t�
 | [u3d-mesh-architecture](u3d-mesh-architecture/SKILL.md) | `u3d-asset-generation` / `u3d-world-expansion` | Bước 5–7 & Import ngoài: Mobile `50–85%`, **10 luật chống lỗi mái đa khối, UV song song, bevel rim 2.5D & Concave-Safe Simplify**, Unity 6 `existing.Clear()`, LOD Tier A–D, Primitive Colliders, `CoordBridge` & FBX/glTF |
 | [u3d-foliage-craft](u3d-foliage-craft/SKILL.md) | `u3d-asset-generation` | Cây & thực vật theo phong cách: cutout atlas 2×2 nền xanh `#0848D8` (`Template 4D`), thân S-curve liền ngọn, cụm tán đa trục, normal cầu, shader `URP_MobileFoliageCutout` & ngân sách 2 tầng Hero + Grove |
 | [u3d-study-verification](u3d-study-verification/SKILL.md) | `u3d-asset-generation` | Bước 8: Study Scene cạnh `1.70 m`, **`1280×720` (`16:9`) `RenderTexture`**, **Overlay 50/50 khóa bệ đá 3 mặt (`<= 2–3%`)**, Lineup 4 mặt, **Tự kiểm Cận cảnh 4 Khớp nối**, Reject/Redo trước `HC-2` |
-| [u3d-urp-rendering](u3d-urp-rendering/SKILL.md) | `u3d-scene-director` | URP 6 Render Graph, Shader Graph, Rendering Layers, Volumes & profiling |
-| [u3d-birp-rendering](u3d-birp-rendering/SKILL.md) | `u3d-scene-director` | BIRP Standard/Cutout, GPU Instancing, BIRP Terrain, Post-Processing v2 & clone chuyển đổi BIRP→URP |
+| [u3d-urp-rendering](u3d-urp-rendering/SKILL.md) | `u3d-scene-director` | **Render Pipeline thuần URP** (mọi nền tảng): Render Graph, Shader Graph, Rendering Layers, Volumes & URP tiers |
+| [u3d-birp-rendering](u3d-birp-rendering/SKILL.md) | `u3d-scene-director` | **Render Pipeline thuần BIRP** (mọi nền tảng): Standard/Cutout, GPU Instancing, BIRP Terrain, Post-Processing v2 & clone BIRP→URP |
+| [u3d-mobile-optimization](u3d-mobile-optimization/SKILL.md) | `u3d-scene-director` | **Chuẩn nền tảng Mobile độc lập (dùng chung CẢ URP & BIRP):** trần tris/batch Android/iOS `60/30 FPS`, ASTC `6×6`/`5×5`, Tier A–D LOD, `<= 4` TerrainLayer 1-pass, Early-Z/overdraw, Primitive Colliders & `AuditMobileBudget` (`URP_Mobile`/`BIRP_Mobile`) |
 | [u3d-environment-life](u3d-environment-life/SKILL.md) | `u3d-world-expansion` | Hệ thống động ngoài trời (KHÔNG model thân/tán cây — gọi `u3d-foliage-craft`): mật độ rải rừng, gió, mưa/tuyết, Jobs/Burst wildlife & NPC footing/IK |
 | [u3d-interaction](u3d-interaction/SKILL.md) | `u3d-scene-director` | Reference camera, Cinemachine, Input System, UI Toolkit & gameplay |
 
