@@ -8,15 +8,17 @@
 - **Target mode:** `<Interactive 3D Environment | Playable Game with Craft Floors>`
 - **Target platforms:** `<Desktop (Windows/macOS) | Mobile (iOS/Android) | Web (WebGL/WebGPU)>`
 - **Unity version:** `<6000.x>` (read authoritative value from `ProjectSettings/ProjectVersion.txt`; avoid `6000.5.0`–`6000.5.2` due to `com.unity.pipeline` incompatibility)
-- **Render pipeline:** Universal Render Pipeline (URP) with **Render Graph API** enabled.
+- **Render pipeline:** `<Universal Render Pipeline (URP, Render Graph) | Built-in Render Pipeline (BIRP)>`
+- **Multi-Scene Index:** `docs/SCENES_INDEX.json` (routes each map to its isolated `docs/scenes/<sceneId>/SCENE_CONTEXT.md` & `Assets/_AI_Generated/Maps/<sceneId>/` — never scan unrelated scenes!)
 
 ## Repository layout and module ownership
 
 | Area | Path | Ownership |
 | --- | --- | --- |
-| Data catalogs | `Assets/Data/` *(or `Assets/_AI_Generated/Data/` in Type B)* | `ScriptableObject` / JSON catalogs (anchor coordinates, dimensions, NPC statures, weather & camera presets) — kept separate from geometry builders |
-| Editor procedural builders | `AgentBuilders/` *(outside `Assets/`)* | Code-first Mesh/Prefab generators executed via `unity command script run` (0 domain reload, GUID-stable `.asset` updates into `Assets/_AI_Generated/`) |
-| Shared QA probes & Python tools | `<kit>/scripts/unity/Checks/`, `<kit>/scripts/python/` | Shared read-only checks (`AuditMobileBudget`, `IndexAssetLibrary`, `ExportAiAssetReport`, `SampleSceneProbe`) and zero-dep Python tools — NEVER copy into project |
+| Multi-Scene Context Boxes | `docs/SCENES_INDEX.json`, `docs/scenes/<sceneId>/` | Per-scene `SCENE_CONTEXT.md` (`<= 4 KB`), `production-plan.md`, `studies/` (created via `BootstrapAiSandbox.InitSceneJson`) |
+| Data & Shared Asset Catalogs | `Assets/_AI_Generated/Data/Catalogs/`, `Maps/<sceneId>/Data/` | `asset-library-summary.json` (`< 6 KB`), `asset-library-catalog.json` (query offline via `query_asset_catalog.py` — NEVER `read_file` raw!), per-scene calibrations & placement catalogs |
+| Editor procedural builders | `AgentBuilders/{shared,scenes/<sceneId>}/` *(outside `Assets/`)* | Code-first Mesh/Prefab/Level builders executed via `unity command script run` (0 domain reload, GUID-stable `.asset` updates into `Assets/_AI_Generated/`) |
+| Shared Kit Checks & Python tools | `<kit>/scripts/unity/Checks/`, `<kit>/scripts/python/` | Shared read-only checks (`BootstrapAiSandbox`, `AuditMobileBudget`, `IndexAssetLibrary`, `ExportAiAssetReport`, `SampleSceneProbe`) and 12 zero-dep Python tools (`query_asset_catalog.py`, etc.) — NEVER copy into project |
 | Core runtime | `Assets/Scripts/Runtime/Core/` | `WorldClock`, `CoordBridge`, `IRegionController`, `RuntimeMetrics`, quality tier sync |
 | Camera & input | `Assets/Scripts/Runtime/Interaction/` | Reference `OrthographicCamera`, preset system, portrait framing, optional Cinemachine/Input System gameplay mode |
 | Rendering & weather | `Assets/Art/Shaders/`, `Assets/Scripts/Runtime/Rendering/` | URP Render Graph `ScriptableRendererFeature` (or BIRP Standard materials in Type B BIRP), Shader Graph weathering/wind/snow, Volume profiles |

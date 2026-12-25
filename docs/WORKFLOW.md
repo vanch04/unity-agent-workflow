@@ -12,7 +12,7 @@
    unity open "<project>"
    unity status --until-ready --project-path "<project>" --format json
    ```
-4. Read `<kit>/rules/AGENTS.md`, `<kit>/docs/PROJECT_STRUCTURE_RULES.md`, `<project>/docs/PROJECT_CONTEXT.md`, `<project>/docs/PROJECT_WORKTREE.md` (generate via `<kit>/scripts/python/export_context_worktree.py --project "<project>"`), and `<project>/artifacts/game-progress.md`. Check `git status` and create a feature branch before editing.
+4. Bootstrap the project's Multi-Scene AI sandbox (`Shared/` + `Maps/<sceneId>/` + `docs/SCENES_INDEX.json`) directly from `<kit>/scripts/unity/Checks/BootstrapAiSandbox.cs` (`InitProjectJson` + `InitSceneJson`), then read `<kit>/rules/AGENTS.md`, `<kit>/docs/PROJECT_STRUCTURE_RULES.md`, `<project>/docs/PROJECT_CONTEXT.md`, `<project>/docs/SCENES_INDEX.json`, and **ONLY** the target scene's `docs/scenes/<sceneId>/{SCENE_CONTEXT.md,production-plan.md}` (or `artifacts/game-progress.md` on legacy single-map projects). Check `git status` and create a feature branch before editing.
 5. Whenever modifying `<kit>/`, validate the portable pack:
    ```bash
    python -B "<kit>/scripts/python/validate_pack.py" --self-test
@@ -24,9 +24,9 @@ Never build an entire map, region, or multi-asset set in one uninterrupted promp
 
 | Stage | Smallest Verifiable Slice | Hard Exit Gate |
 | --- | --- | --- |
-| **Phase 0 (`HC-0`)** | Analyze refs, detect Type A/B & URP/BIRP, lock 2-axis Art Direction (`u3d-art-direction` → `art-direction.md`), list unique asset kit & decision branches | Write `<map>-production-plan.md` + `art-direction.md` (`STYLE_ANCHOR`) → **⏸ STOP for user confirmation** |
+| **Phase 0 (`HC-0`)** | Analyze refs, detect 3 axes (**Archetype × URP/BIRP × Mobile/PC** via `u3d-mobile-optimization`), lock 2-axis Art Direction (`u3d-art-direction` → `art-direction.md`), init scene box (`BootstrapAiSandbox.InitSceneJson`), list asset kit & decision branches | Write `production-plan.md` + `art-direction.md` (`STYLE_ANCHOR`) → **⏸ STOP for user confirmation** |
 | **Stage 1 (`HC-1`)** | Ref Clarification (Template 1) → Math Calib (`u3d-camera-calib`, `rectify_ground_plane.py` + `elevationTiers` `world3d`) → Spatial Solve (`u3d-spatial-architecture`, Gate 2.5) → 4-Layer Terrain (`u3d-terrain-craft`, `rectified_to_terrain_mask.py --biome/--palette`) + Graybox | `0` Spatial Audit errors + Tri-View (`OverviewIso` + `TopDown90` + Junction) `overlay_compare.py` locked → **⏸ STOP for layout approval** |
-| **Stage 2 (`HC-2`, max `1–2` assets/batch)** | **NO SILENT DOWNGRADE:** Full 8-step `u3d-asset-generation` (5-View `2A+2B` Turnaround → Crop Blueprint → `image_to_pbr.py --weathering` & 2.5D Contours → Part Mesh `50–85%` budget → Tier A–D LODs → Nested Prefab → `16:9` Study Scene + Plinth-Anchored 50/50 Overlay + 4-Junction Zoom Audit) OR Type B Copy-Before-Optimize (`u3d-asset-library-ops`) | `AuditMobileBudget` PASS + `ExportAiAssetReport` PASS + `0` junction/rim/proportion defects → **⏸ STOP per batch** |
+| **Stage 2 (`HC-2`, max `1–2` assets/batch)** | **NO SILENT DOWNGRADE:** Full 8-step `u3d-asset-generation` OR Type B Library-First (`u3d-asset-library-ops`: `IndexAssetLibrary.cs` `Hash128` → `asset-library-summary.json` → `query_asset_catalog.py` Top-K → 1 contact sheet → Copy-Before-Optimize into `Shared/Optimized/`) | `AuditMobileBudget` PASS + `ExportAiAssetReport` PASS + `0` junction/rim/proportion defects → **⏸ STOP per batch** |
 | **Stage 3 (`HC-3`)** | Mount ONLY approved Prefabs into Region Scene (`0` post-gate `(x, z)`/`yawDeg` drift), tune lighting/Volume/water/foliage | Macro + Micro + Ref-matched Closeups verified → **⏸ STOP before final QA** |
 | **Stage 4 (QA)** | `AuditMobileBudget` + Play Mode loop (`SampleSceneProbe` + `compare_captures.py`) + `ExportAiAssetReport` + `PROJECT_WORKTREE.md` refresh | `0` console errors, `allOriginalsIntact: true`, Editor clean |
 
@@ -98,6 +98,6 @@ unity command test run --project-path "<project>" --caller plugin --skill u3d-qa
 ## 4. Handoff & Git Discipline
 
 1. Refresh `<project>/docs/PROJECT_WORKTREE.md` via `python -B "<kit>/scripts/python/export_context_worktree.py" --project "<project>"`.
-2. Update `<project>/docs/PROJECT_CONTEXT.md` (if contracts changed) and `<project>/artifacts/game-progress.md`.
+2. Update `<project>/docs/scenes/<sceneId>/{SCENE_CONTEXT.md,production-plan.md}` + `docs/SCENES_INDEX.json` (`BootstrapAiSandbox.UpdateSceneStageJson`), plus `PROJECT_CONTEXT.md` (if global contracts changed) or `artifacts/game-progress.md` on legacy single-map projects.
 3. Verify `git status`: every added/moved Unity asset includes its `.meta`; `Library/`, `Temp/`, `obj/`, `Build/`, and `artifacts/qa-runs/` are excluded.
 4. Keep build verification, Git push, and live deployment as separate explicit statements; ask user approval before pushing or publishing.

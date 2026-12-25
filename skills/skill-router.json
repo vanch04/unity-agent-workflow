@@ -1,14 +1,16 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "version": "3.5",
+  "version": "3.6",
   "description": "3-tier, 3-axis Unity 6 router (20 skills <= 6KB): Archetype x Render Pipeline (URP/BIRP) x Platform (u3d-mobile-optimization).",
   "maxCoreSkillBytes": 6000,
   "maxSpecializedSkillBytes": 6000,
   "maxLessonFileBytes": 12000,
-  "maxRouterBytes": 11400,
+  "maxRouterBytes": 12000,
   "contextHygiene": {
     "flushAfterCheckpoints": ["HC-1", "HC-2"],
-    "flushAction": "Save plan/worktree/progress, then suggest /compact or fresh session.",
+    "flushAction": "Save SCENE_CONTEXT/plan/worktree, then suggest /compact or fresh session.",
+    "multiSceneIndex": "docs/SCENES_INDEX.json",
+    "neverReadRaw": ["asset-library-catalog.json", "artifacts/ai-asset-report.json"],
     "imageReadResolution": {"default": "medium", "zoomedAudit": "high"},
     "sliceDocsOverBytes": 15000
   },
@@ -52,11 +54,11 @@
     "stage_4_qa": {"checkpoint": null, "core": ["u3d-qa-release"], "specialized": ["u3d-mobile-optimization"]}
   },
   "skills": {
-    "u3d-scene-director": {"tier": "core", "path": "u3d-scene-director/SKILL.md", "stage": "phase_0_plan", "checkpoint": "HC-0", "delegates": {"art": "u3d-art-direction", "s1": "u3d-level-layout", "s2a": "u3d-asset-generation", "s2b": "u3d-asset-library-ops", "s3": "u3d-world-expansion", "s4": "u3d-qa-release"}, "scripts": ["scripts/python/export_context_worktree.py", "scripts/unity/Checks/ExportAiAssetReport.cs"], "lessons": ["lessons/layout-and-unity-cli-lessons.md"]},
+    "u3d-scene-director": {"tier": "core", "path": "u3d-scene-director/SKILL.md", "stage": "phase_0_plan", "checkpoint": "HC-0", "delegates": {"art": "u3d-art-direction", "s1": "u3d-level-layout", "s2a": "u3d-asset-generation", "s2b": "u3d-asset-library-ops", "s3": "u3d-world-expansion", "s4": "u3d-qa-release"}, "scripts": ["scripts/unity/Checks/BootstrapAiSandbox.cs", "scripts/python/export_context_worktree.py", "scripts/unity/Checks/ExportAiAssetReport.cs"], "lessons": ["lessons/layout-and-unity-cli-lessons.md"]},
     "u3d-art-direction": {"tier": "specialized", "parent": "u3d-scene-director", "path": "u3d-art-direction/SKILL.md", "stage": "phase_0_plan"},
     "u3d-level-layout": {"tier": "core", "path": "u3d-level-layout/SKILL.md", "stage": "stage_1_layout", "checkpoint": "HC-1", "delegates": {"calib": "u3d-camera-calib", "gate_2_5": "u3d-spatial-architecture", "terrain": "u3d-terrain-craft"}, "scripts": ["scripts/python/overlay_compare.py"], "lessons": ["lessons/layout-and-unity-cli-lessons.md"]},
     "u3d-asset-generation": {"tier": "core", "path": "u3d-asset-generation/SKILL.md", "stage": "stage_2_asset_scratch", "checkpoint": "HC-2", "delegates": {"s1_3_ref": "u3d-ref-blueprint", "s4_mat": "u3d-material-textures", "s5_7_arch": "u3d-mesh-architecture", "s5_7_foliage": "u3d-foliage-craft", "s8": "u3d-study-verification"}, "scripts": ["scripts/unity/Checks/ExportAiAssetReport.cs"], "lessons": ["lessons/proportion-and-ref-lessons.md", "lessons/mesh-and-roof-lessons.md"]},
-    "u3d-asset-library-ops": {"tier": "core", "path": "u3d-asset-library-ops/SKILL.md", "stage": "stage_2_asset_library", "checkpoint": "HC-2", "delegates": {"gap_asset": "u3d-asset-generation", "fbx_lod": "u3d-mesh-architecture"}, "scripts": ["scripts/unity/Checks/IndexAssetLibrary.cs", "scripts/unity/Checks/ExportAiAssetReport.cs"], "lessons": ["lessons/mesh-and-roof-lessons.md", "lessons/layout-and-unity-cli-lessons.md"]},
+    "u3d-asset-library-ops": {"tier": "core", "path": "u3d-asset-library-ops/SKILL.md", "stage": "stage_2_asset_library", "checkpoint": "HC-2", "delegates": {"gap_asset": "u3d-asset-generation", "fbx_lod": "u3d-mesh-architecture"}, "scripts": ["scripts/unity/Checks/IndexAssetLibrary.cs", "scripts/python/query_asset_catalog.py", "scripts/unity/Checks/ExportAiAssetReport.cs"], "lessons": ["lessons/mesh-and-roof-lessons.md", "lessons/layout-and-unity-cli-lessons.md"]},
     "u3d-world-expansion": {"tier": "core", "path": "u3d-world-expansion/SKILL.md", "stage": "stage_3_world", "checkpoint": "HC-3", "delegates": {"terrain": "u3d-terrain-craft", "mesh": "u3d-mesh-architecture", "life": "u3d-environment-life", "qa": "u3d-qa-release"}},
     "u3d-qa-release": {"tier": "core", "path": "u3d-qa-release/SKILL.md", "stage": "stage_4_qa", "scripts": ["scripts/python/validate_pack.py", "scripts/python/compare_captures.py", "scripts/python/build_contact_sheet.py", "scripts/python/export_context_worktree.py", "scripts/unity/Checks/AuditMobileBudget.cs", "scripts/unity/Checks/ExportAiAssetReport.cs", "scripts/unity/Checks/SampleSceneProbe.cs"], "lessons": ["lessons/layout-and-unity-cli-lessons.md"]},
     "u3d-camera-calib": {"tier": "specialized", "parent": "u3d-level-layout", "path": "u3d-camera-calib/SKILL.md", "stage": "stage_1_layout", "scripts": ["scripts/python/crop_ref.py", "scripts/python/rectify_ground_plane.py", "scripts/python/overlay_compare.py"], "lessons": ["lessons/layout-and-unity-cli-lessons.md"]},

@@ -22,7 +22,7 @@ unity-agent-workflow/
 │   ├── mesh-and-roof-lessons.md # L-MESH-01..09 (mái đa khối, UV song song, bevel rim 2.5D, rồng góc)
 │   ├── proportion-and-ref-lessons.md # L-REF-01..05 (5 góc 2A+2B, Overlay 50/50 khóa bệ đá, 16:9 RT)
 │   ├── pbr-and-weathering-lessons.md # L-PBR-01..03 (weathering tự nhiên, wa dang, ASTC/Instancing)
-│   ├── layout-and-unity-cli-lessons.md # L-LAY-01..04 (elevationTiers world3d, plausibility), L-CLI-01..02
+│   ├── layout-and-unity-cli-lessons.md # L-LAY-01..04 (elevationTiers world3d, plausibility), L-CLI-01..04 (Hash128, Multi-Scene)
 │   ├── foliage-and-organic-lessons.md # L-FOL-01..06 (#0848D8 atlas, S-curve, volumetric crown, Hero+Grove)
 │   ├── terrain-lessons.md       # L-TER-01..06 (ref PBR terrain, chống kéo giãn vách > 40°, biome mask, water basin)
 │   ├── arch-styles/             # Thể loại kiến trúc (chỉ nạp đúng 1 style đang làm!)
@@ -37,9 +37,9 @@ unity-agent-workflow/
 │       └── ink-wash-painterly.md
 ├── scripts/                     # Script dùng chung 0 pip dependency (chạy với mọi --project-path)
 │   ├── README.md
-│   ├── python/                  # 11 công cụ Python (validate_pack, rectify, spatial_solver, terrain_mask, image_to_pbr, ...)
+│   ├── python/                  # 12 công cụ Python (validate_pack, query_asset_catalog, rectify, spatial_solver, terrain_mask, image_to_pbr, ...)
 │   └── unity/
-│       ├── Checks/              # 4 C# kiểm định ngoài Assets/ (AuditMobileBudget, IndexAssetLibrary, ExportAiAssetReport, SampleSceneProbe)
+│       ├── Checks/              # 5 C# ngoài Assets/ (BootstrapAiSandbox, AuditMobileBudget, IndexAssetLibrary, ExportAiAssetReport, SampleSceneProbe)
 │       └── Templates/           # 2 C# Builders + URP_MobileFoliageCutout.shader + URP_MobileTerrainAntiTile.shader
 └── docs/                        # Đặc tả kỹ thuật tinh gọn + mẫu khởi tạo dự án
     ├── PROJECT_STRUCTURE_RULES.md
@@ -48,7 +48,7 @@ unity-agent-workflow/
     ├── REF_TO_LEVEL_PIPELINE.md
     ├── WORKFLOW.md
     ├── VERIFICATION_CONTRACTS.md
-    └── templates/               # Copy sang dự án Unity mới (.gitignore.unity, art-direction, production-plan, ...)
+    └── templates/               # Copy sang dự án Unity mới (.gitignore.unity, SCENE_CONTEXT, SCENES_INDEX, art-direction, production-plan, ...)
 └── samples/                     # 2 dự án Unity 6 mẫu: jx3d-urp-sample (URP) & jx3d-birp-sample (BIRP) — xem samples/README.md
 ```
 
@@ -81,25 +81,28 @@ Giữ kho này ở bất kỳ đâu trên máy, rồi tạo `<YourUnityProject>/
   ]
 }
 ```
-*(Đổi `"exclude"` sang `["u3d-urp-rendering"]` nếu dự án dùng Built-in Render Pipeline).*
+*(Đổi `"exclude"` sang `["u3d-urp-rendering"]` nếu dự án dùng Built-in Render Pipeline; thêm `"u3d-mobile-optimization"` vào `"exclude"` chỉ khi dự án thuần PC Desktop).*
 
 ---
 
-## 3. Khởi tạo nhanh trên Dự án Unity Đích
+## 3. Khởi tạo nhanh trên Dự án Unity Đích (Multi-Scene Ready)
 
 1. Cài `com.unity.pipeline` vào dự án Unity đích:
    ```bash
    unity pipeline install --project-path "<YourUnityProject>"
    ```
-2. *(Tùy chọn)* Copy các file mẫu từ `docs/templates/` sang `<YourUnityProject>`:
-   - `PROJECT_CONTEXT.template.md` → `<YourUnityProject>/docs/PROJECT_CONTEXT.md`
-   - `game-progress.template.md` → `<YourUnityProject>/artifacts/game-progress.md`
-   - `compare.html` → `<YourUnityProject>/artifacts/compare.html`
-3. Xuất snapshot worktree lần đầu cho dự án đích:
+2. Khởi tạo khung sandbox 2 tầng (`Shared/` + `Maps/<sceneId>/` + `docs/SCENES_INDEX.json`) trực tiếp từ ngoài dự án (`0` Domain Reload):
+   ```bash
+   unity command script run --project-path "<YourUnityProject>" --caller plugin --skill u3d-scene-director -- \
+     --file "<kit>/scripts/unity/Checks/BootstrapAiSandbox.cs" --entry BootstrapAiSandbox.InitProjectJson --args '[""]'
+   unity command script run --project-path "<YourUnityProject>" --caller plugin --skill u3d-scene-director -- \
+     --file "<kit>/scripts/unity/Checks/BootstrapAiSandbox.cs" --entry BootstrapAiSandbox.InitSceneJson --args '["map-01","Map\u002001"]'
+   ```
+3. *(Tùy chọn)* Copy `docs/templates/{PROJECT_CONTEXT.template.md,compare.html,.gitignore.unity}` sang dự án đích và xuất worktree lần đầu:
    ```bash
    python -B "<kit>/scripts/python/export_context_worktree.py" --project "<YourUnityProject>"
    ```
-4. **Không copy** `<kit>/scripts/` vào dự án đích — gọi trực tiếp qua `--project-path "<YourUnityProject>"`. Mọi asset AI tạo hoặc clone tối ưu luôn nằm cô lập trong `Assets/_AI_Generated/`.
+4. **Không copy** `<kit>/scripts/` vào dự án đích — gọi trực tiếp qua `--project-path "<YourUnityProject>"`. Với dự án có thư viện gốc, luôn đọc `asset-library-summary.json` (`< 6 KB`) và lọc ứng viên bằng `scripts/python/query_asset_catalog.py` (không đọc trực tiếp toàn bộ catalog JSON).
 
 ---
 
@@ -110,6 +113,7 @@ Chạy tại thư mục gốc của kit sau mọi chỉnh sửa:
 ```bash
 python -B scripts/python/validate_pack.py --self-test
 python -B scripts/python/export_context_worktree.py --self-test
+python -B scripts/python/query_asset_catalog.py --self-test
 python -B scripts/python/rectify_ground_plane.py --self-test
 python -B scripts/python/spatial_layout_solver.py --self-test
 python -B scripts/python/rectified_to_terrain_mask.py --self-test

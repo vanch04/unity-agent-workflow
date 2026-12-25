@@ -7,7 +7,7 @@ description: "Stage 1 level-layout orchestrator for both Mode A (Greenfield URP)
 
 Convert oblique scene references OR large-map isometric minimaps into mathematically calibrated Unity 6 layouts and 4-layer Terrains — **NEVER rely on legacy 2D `*_Tilemap` prefabs** and **NEVER let an image generator redraw the visible core top-down for measurement**.
 
-Read [project structure rules](../../docs/PROJECT_STRUCTURE_RULES.md) and [ref-to-level pipeline](../../docs/REF_TO_LEVEL_PIPELINE.md) as needed. Keep layout JSONs in `Assets/Data/Layout/`, Terrain & Graybox assets in `Assets/_AI_Generated/`, builders in `AgentBuilders/`, and **load each specialized child skill ONLY when executing its gate**.
+Read [project structure rules](../../docs/PROJECT_STRUCTURE_RULES.md) and [ref-to-level pipeline](../../docs/REF_TO_LEVEL_PIPELINE.md) as needed. Keep per-scene layout JSONs in `Assets/_AI_Generated/Maps/<sceneId>/Data/` (or `Assets/Data/Layout/` in single-map greenfield), builders in `AgentBuilders/scenes/<sceneId>/`, and **load each specialized child skill ONLY when executing its gate**.
 
 ## Delegated Stage 1 Pipeline (Mode A & Mode B)
 
@@ -21,6 +21,6 @@ Read [project structure rules](../../docs/PROJECT_STRUCTURE_RULES.md) and [ref-t
 
 ## Mode B Additions & Zero Post-Gate Drift
 
-- **Mode B (Existing Library-First):** Pair Gate 3/5 with [u3d-asset-library-ops](../u3d-asset-library-ops/SKILL.md) to index assets (`IndexAssetLibrary.cs`) and clone into `Assets/_AI_Generated/Optimized/` with unified bottom-center `Y=0` pivot and canonical front axis before mounting.
+- **Mode B (Existing Library-First):** Pair Gate 3/5 with [u3d-asset-library-ops](../u3d-asset-library-ops/SKILL.md) to index assets (`IndexAssetLibrary.cs` → `asset-library-summary.json`), filter candidates offline via `query_asset_catalog.py`, and clone into `Assets/_AI_Generated/Shared/Optimized/` with unified bottom-center `Y=0` pivot and canonical front axis before mounting.
 - **Zero Post-Gate Drift Rule:** Fix all footprint `(x, z)` and `yawDeg` errors inside the Graybox loop. **NEVER** alter coordinates or rotations when swapping Graybox to Final Prefabs without re-running BOTH Macro & Micro `overlay_compare.py`!
-- **Mandatory `HC-1` Stop:** Present Macro + Micro overlay sheets and `spatial-audit.png`, update `docs/studies/<map>-production-plan.md`, and **WAIT for explicit user approval** before starting Stage 2 assets or Stage 3 assembly.
+- **Mandatory `HC-1` Stop:** Present Macro + Micro overlay sheets and `spatial-audit.png`, update `docs/scenes/<sceneId>/production-plan.md` (or `docs/studies/<map>-production-plan.md`), and **WAIT for explicit user approval** before starting Stage 2 assets or Stage 3 assembly.

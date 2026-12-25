@@ -6,10 +6,10 @@ Bộ **20 skill tổ chức phẳng 1 cấp (`skills/u3d-*/SKILL.md`)** để t�
 
 | Skill | Giai đoạn / Checkpoint | Vai trò & Ủy quyền |
 | --- | --- | --- |
-| [u3d-scene-director](u3d-scene-director/SKILL.md) | `Phase 0` (`HC-0`) | Nhận diện Type A/B & URP/BIRP, chốt Art Direction (`u3d-art-direction`), lập `production-plan.md`, khóa `HC-0..HC-3`, điều phối qua `skill-router.json` |
+| [u3d-scene-director](u3d-scene-director/SKILL.md) | `Phase 0` (`HC-0`) | Nhận diện 3 trục (Archetype × URP/BIRP × Mobile/PC), khởi tạo Multi-Scene (`BootstrapAiSandbox.cs` + `SCENES_INDEX.json`), chốt Art Direction, khóa `HC-0..HC-3`, điều phối qua `skill-router.json` |
 | [u3d-level-layout](u3d-level-layout/SKILL.md) | `Stage 1` (`HC-1`) | Khung bố cục thuần ảnh Ref (Mode A & Mode B, cấm 2D Tilemap) → gọi `u3d-camera-calib`, `u3d-spatial-architecture` & `u3d-terrain-craft` |
 | [u3d-asset-generation](u3d-asset-generation/SKILL.md) | `Stage 2` Type A (`HC-2`) | Khóa `No Silent Downgrade` + tối đa `1–2 assets/batch` → gọi tuần tự `u3d-ref-blueprint` → `u3d-material-textures` → `u3d-mesh-architecture` (hoặc `u3d-foliage-craft`) → `u3d-study-verification` |
-| [u3d-asset-library-ops](u3d-asset-library-ops/SKILL.md) | `Stage 2` Type B (`HC-2`) | Index kho FBX/Prefab sẵn (`IndexAssetLibrary.cs`), Copy-Before-Optimize vào `Assets/_AI_Generated/Optimized/`, xuất `ExportAiAssetReport.cs` |
+| [u3d-asset-library-ops](u3d-asset-library-ops/SKILL.md) | `Stage 2` Type B (`HC-2`) | Index `Hash128` incremental (`IndexAssetLibrary.cs` → `asset-library-summary.json`), lọc offline qua `query_asset_catalog.py`, Copy-Before-Optimize vào `Shared/Optimized/`, xuất `ExportAiAssetReport.cs` |
 | [u3d-world-expansion](u3d-world-expansion/SKILL.md) | `Stage 3` (`HC-3`) | Additive Scenes, Addressables, nối ranh giới địa hình đa vùng (`Terrain.SetNeighbors`), Occlusion Culling và vòng đời region |
 | [u3d-qa-release](u3d-qa-release/SKILL.md) | `Stage 4` | Kiểm thử 3 tầng (`AuditMobileBudget`, `ExportAiAssetReport`, Play-mode loop, `compare_captures.py`), build Web/Mobile & Git release |
 
