@@ -19,6 +19,7 @@ Usage:
 import argparse
 import colorsys
 import json
+import re
 import tempfile
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -165,6 +166,24 @@ def load_palette_json(palette_path: Path) -> Tuple[Optional[Tuple[int, int, int]
     return bg, bg_tol, protos
 
 
+def _portable_project_path(path: Optional[Path]) -> str:
+    """Serialize a path relative to the Unity project without leaking absolute machine directories."""
+    if path is None:
+        return ""
+    if not path.is_absolute():
+        return path.as_posix()
+    resolved = path.resolve()
+    for anc in resolved.parents:
+        if (anc / "Assets").is_dir():
+            return resolved.relative_to(anc).as_posix()
+    parts = resolved.parts
+    for marker in ("Assets", "artifacts", "docs"):
+        if marker in parts:
+            idx = parts.index(marker)
+            return Path(*parts[idx:]).as_posix()
+    return resolved.name
+
+
 def extract_terrain_mask(
     image_path: Path,
     world_width: float,
@@ -221,8 +240,8 @@ def extract_terrain_mask(
     half = world_width * 0.5
     cx, cz = center_xz
     return {
-        "sourceImage": image_path.as_posix(),
-        "calibrationJson": calib_path.as_posix() if calib_path else "",
+        "sourceImage": _portable_project_path(image_path),
+        "calibrationJson": _portable_project_path(calib_path),
         "biome": biome if palette_path is None else f"custom:{palette_path.name}",
         "gridSize": grid_size,
         "worldWidthMeters": round(world_width, 3),
@@ -293,6 +312,7 @@ def self_test() -> None:
         assert m["classCounts"].get("W", 0) > 100
         assert m["classCounts"].get("D", 0) > 50
         assert m["classCounts"].get("G", 0) > 300
+        assert not re.search(r"[A-Za-z]:[/\\]|^/", m["sourceImage"]), f"Absolute path leaked: {m['sourceImage']}"
         prev = Path(tmp) / "prev.png"
         render_mask_preview(m, prev, scale=2)
         assert prev.is_file() and prev.stat().st_size > 100

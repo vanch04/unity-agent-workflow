@@ -40,7 +40,24 @@ sysinfo.txt
 *.unitypackage
 *.app
 
-# QA runs and repeatable visual evidence (keep artifacts/qa-baseline/ tracked)
+# Explicitly protect AI agent workspace, docs, skills, lessons & persistent artifacts
+!AGENTS.md
+!.agents/
+!AgentBuilders/
+!docs/
+!skills/
+!skills/*/references/
+!lessons/
+!Assets/_AI_Generated/
+!artifacts/
+!artifacts/ai-asset-report.*
+!artifacts/game-progress.md
+!artifacts/compare.html
+!artifacts/catalog/
+!artifacts/references/
+!artifacts/qa-baseline/
+
+# Ephemeral QA runs & raw screen recordings (keep all persistent artifacts above tracked)
 /artifacts/qa-runs/
 /Screenshots/
 *.mp4

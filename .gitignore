@@ -2,6 +2,18 @@
 /projects/
 /references/
 
+# Explicitly protect AI agent kit, docs, skills, lessons, references, scripts & samples
+!AGENTS.md
+!plugin.json
+!.agents/
+!rules/
+!skills/
+!skills/*/references/
+!lessons/
+!docs/
+!scripts/
+!samples/
+
 # Python & OS caches
 **/__pycache__/
 *.py[cod]

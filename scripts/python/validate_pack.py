@@ -10,6 +10,7 @@ from urllib.parse import unquote
 NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 LINK = re.compile(r"(?<!!)\[[^\]\n]+\]\(([^)\n]+)\)")
 FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
+MACHINE_PATH = re.compile(r"(?:[A-Za-z]:[/\\](?:Users|Work|Projects|Documents|Desktop)[/\\]|/Users/[A-Za-z0-9_.-]+/|/home/[A-Za-z0-9_.-]+/)", re.I)
 ALLOWED_PLUGIN_FIELDS = {
     "name", "displayName", "version", "description", "logo",
     "suggestedPrompts", "author", "homepage", "repository", "disabled",
@@ -50,6 +51,14 @@ def check_markdown_links(files, errors):
                 target = unquote(raw.split("#", 1)[0])
                 if not target or not (path.parent / target).exists():
                     errors.append(f"Broken link in {path}: {raw}")
+
+
+def check_hardcoded_machine_paths(files, errors):
+    for path in files:
+        for idx, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            m = MACHINE_PATH.search(line)
+            if m:
+                errors.append(f"Hardcoded machine path in {path}:{idx}: {m.group(0)}")
 
 
 def check_pack(pack: Path, kit_root: Path = None):
@@ -253,7 +262,9 @@ def check_pack(pack: Path, kit_root: Path = None):
             sd = kit_root / sub
             if sd.is_dir():
                 md_files.extend(sd.rglob("*.md"))
-    check_markdown_links(sorted(set(md_files)), errors)
+    sorted_md = sorted(set(md_files))
+    check_markdown_links(sorted_md, errors)
+    check_hardcoded_machine_paths(sorted_md, errors)
 
     return errors, len(disk_skills)
 
@@ -318,6 +329,11 @@ def self_test():
         # Detect broken link
         (spec_skill / "fixture.md").unlink()
         assert any("Broken link" in e for e in check_pack(pack, kit)[0]), "Broken link undetected"
+        (spec_skill / "fixture.md").write_text("Fixture", encoding="utf-8")
+
+        # Detect hardcoded machine path
+        (spec_skill / "fixture.md").write_text("Bad path: C:/Users/Alice/Desktop/proj\n", encoding="utf-8")
+        assert any("Hardcoded machine path" in e for e in check_pack(pack, kit)[0]), "Machine path undetected"
         (spec_skill / "fixture.md").write_text("Fixture", encoding="utf-8")
 
         # Detect skill bloat
