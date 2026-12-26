@@ -30,10 +30,11 @@ unity-agent-workflow/
 │   ├── terrain-lessons.md
 │   ├── arch-styles/{east-asian-classical,european-medieval-fantasy,modern-urban-scifi}.md
 │   └── art-styles/{semi-realistic-pbr,handpainted-stylized,anime-cel-toon,lowpoly-flat-minimal,ink-wash-painterly}.md
-├── scripts/                         # Bộ công cụ dùng chung (gọi thẳng với --project-path, KHÔNG copy sang project đích)
+├── packages/                        # 3 Unity 6 UPM Packages (Single Source of Truth: core math/IRegionController/Samples~ + 3 URP + 3 BIRP shaders)
+├── scripts/                         # Out-of-Assets CLI tools (gọi thẳng với --project-path, 0 Domain Reload, KHÔNG copy sang project đích)
 │   ├── README.md
-│   ├── python/                      # 12 script Python 0 pip dependency (gồm query_asset_catalog.py)
-│   └── unity/{Checks,Tools,Templates}/ # 6 C# Checks (gồm VerifySceneGeometry, BootstrapAiSandbox) + LevelAssemblyTools.cs + Templates/Shaders
+│   ├── python/                      # 13 script Python 0 pip dependency (validate_pack, query_asset_catalog, image_to_pbr, verify_terrain_grass_blend, ...)
+│   └── unity/{Checks,Tools}/        # 6 C# Checks (BootstrapAiSandbox, VerifySceneGeometry, ...) + 2 C# Tools (AssetStudyTools, LevelAssemblyTools)
 └── docs/                            # 6 tài liệu đặc tả tinh gọn + templates/ mẫu khởi tạo dự án
     ├── PROJECT_STRUCTURE_RULES.md   # File này
     ├── WORKFLOW.md                  # Runbook Unity 6 CLI, HC-0..HC-3 & phân tách 4 lớp kiến trúc
@@ -130,4 +131,4 @@ Assets/_AI_Generated/
 3. **KHÔNG đặt Editor Builder hay Verification Probe bên trong `Assets/`:** Builder đặc thù đặt ở `<project>/AgentBuilders/`; Check dùng chung nằm ở `<kit>/scripts/unity/Checks/`.
 4. **Di chuyển file trong `Assets/` BẮT BUỘC bảo toàn GUID:** Luôn dùng `AssetDatabase.MoveAsset` trong Unity Editor (không move thủ công ngoài OS làm rách `.meta`).
 5. **Thay thế dần bằng Art thật (AI → Artist Handoff):** Đặt model artist mới vào `Assets/Art/` + `Assets/Prefabs/` rồi đổi trường `"prefab"` trong `placement-catalog.json` — không đụng code bố cục. Luôn chạy `ExportAiAssetReport.cs` sau mọi thay đổi trong `Assets/_AI_Generated/`.
-6. **Thăng hạng Script Dùng chung ra `<kit>/scripts/` sau khi User xác nhận:** Sau khi thử nghiệm một script trong `<project>/AgentBuilders/` (hoặc script tiện ích) thành công và **người dùng xác nhận cách làm đó là ổn**, kiểm tra tính tái sử dụng đa dự án — nếu dùng chung được, tách bỏ hardcode riêng của map/dự án rồi **lưu ra `<kit>/scripts/{python,unity/Checks,unity/Templates}/`**, ghi vào `<kit>/scripts/README.md` và skill tương ứng để mọi dự án sau dùng lại trực tiếp (không viết lại từ đầu).
+6. **Thăng hạng Script/Shader Dùng chung ra `<kit>/scripts/` hoặc `<kit>/packages/` sau khi User xác nhận:** Sau khi thử nghiệm thành công trong `<project>/AgentBuilders/` và **người dùng xác nhận ổn**, tách bỏ hardcode riêng của dự án rồi lưu công cụ CLI ngoài `Assets/` vào `<kit>/scripts/{python,unity/Checks,unity/Tools}/`, hoặc lưu Runtime C#/Shader/Builder mẫu vào `<kit>/packages/com.vanch.u3d-workflow.{core,birp,urp}/` (nguồn duy nhất, không tạo bản copy mirror).

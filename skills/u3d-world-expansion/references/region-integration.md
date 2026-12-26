@@ -21,7 +21,7 @@ public interface IRegionController
 
 ## Integration checklist when adding a new region
 
-1. **Unity Terrain (Sculpt first -> Paint second):** Author the region ground as a Unity `Terrain` (`<= 4` `TerrainLayer` assets per tile for 1-pass Android splatting, `drawInstanced = true`, `heightmapPixelError = 8..12`). Flatten building/plaza plateaus and match border heights FIRST, then paint splatmap layers (Base Grass -> Dirt Roads -> Gravel Edge -> Damp Border) SECOND. See [SampleTerrainBuilder.cs](../../../scripts/unity/Templates/SampleTerrainBuilder.cs).
+1. **Unity Terrain (Sculpt first -> Paint second):** Author the region ground as a Unity `Terrain` (`<= 4` `TerrainLayer` assets per tile for 1-pass Android splatting, `drawInstanced = true`, `heightmapPixelError = 8..12`). Flatten building/plaza plateaus and match border heights FIRST, then paint splatmap layers (Base Grass -> Dirt Roads -> Gravel Edge -> Damp Border) SECOND. See [SampleTerrainBuilder.cs](../../../packages/com.vanch.u3d-workflow.core/Samples~/Builders/SampleTerrainBuilder.cs).
 2. **Scale-verified Placement & Plinth Grounding:** Place Prefabs from `PlacementCatalog` with exact world position & yaw, grounded via `Terrain.SampleHeight` (relying on `-0.35 m` foundation skirts so slopes never expose floating gaps).
 3. **Camera & presets:** Extend camera movement bounds (`WorldBounds`) and add named landmark presets without altering the calibrated `Home` reference framing.
 4. **Shadows & lighting:** Re-evaluate URP directional shadow distance, cascade splits, Baked Lightmaps, Light Probes, and reflection probes across the expanded extents.

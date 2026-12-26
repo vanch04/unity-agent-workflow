@@ -185,6 +185,10 @@ def check_pack(pack: Path, kit_root: Path = None):
                 for sc in entry.get("scripts", []):
                     if not (kit_root / sc).exists():
                         errors.append(f"Missing script '{sc}' referenced by {name} in skill-router.json")
+                for pkg in entry.get("packages", []):
+                    pp = kit_root / pkg
+                    if not pp.is_dir() or not (pp / "package.json").is_file():
+                        errors.append(f"Missing UPM package '{pkg}' referenced by {name} in skill-router.json")
                 for ls in entry.get("lessons", []):
                     lp = kit_root / ls
                     if not lp.is_file():
@@ -251,8 +255,12 @@ def check_pack(pack: Path, kit_root: Path = None):
             except (ValueError, TypeError) as exc:
                 errors.append(f"Invalid JSON in {skills_json}: {exc}")
 
-    # 6. Validate shared Unity 6 UPM packages under packages/ if present.
+    # 6. Validate shared Unity 6 UPM packages under packages/ & enforce Single Source of Truth.
     if kit_root is not None:
+        if (kit_root / "scripts/unity/Templates").exists():
+            errors.append(
+                "Duplicate mirror directory 'scripts/unity/Templates/' is forbidden; keep shared shaders & sample builders strictly in packages/"
+            )
         packages_dir = kit_root / "packages"
         if packages_dir.is_dir():
             local_pkg_names = set()
@@ -386,6 +394,11 @@ def self_test():
         assert any("Unpublished sibling UPM dependency" in e for e in check_pack(pack, kit)[0]), "Sibling UPM dep undetected"
         (pbirp / "package.json").write_text(json.dumps({"name": "com.example.birp", "version": "1.0.0"}), encoding="utf-8")
         assert not check_pack(pack, kit)[0], "Valid UPM packages rejected"
+
+        # Detect forbidden duplicate scripts/unity/Templates mirror
+        (kit / "scripts/unity/Templates").mkdir(parents=True)
+        assert any("scripts/unity/Templates" in e for e in check_pack(pack, kit)[0]), "Duplicate Templates dir undetected"
+        (kit / "scripts/unity/Templates").rmdir()
 
         # Detect skill bloat
         (spec_skill / "SKILL.md").write_text(

@@ -12,8 +12,7 @@ Read [Render Graph checklist](references/render-graph-checklist.md) before writi
 ## Shared URP UPM Package (`packages/com.vanch.u3d-workflow.urp`)
 
 Install the reusable URP shaders (`URP_MobileTerrainAntiTile`, `URP_MobileTerrainGrassBlended`, `URP_MobileFoliageCutout`) and pipeline-agnostic core (`com.vanch.u3d-workflow.core`) via Unity Package Manager UI or `unity command package add` (never hand-edit `Packages/manifest.json`; see [packages/README.md](../../packages/README.md)):
-- Local relative/disk path: `unity command package add --project-path <project> --name "file:<relPathToKit>/packages/com.vanch.u3d-workflow.core" --confirm true --wait true` and `.../com.vanch.u3d-workflow.urp` (or Git URL `?path=/packages/com.vanch.u3d-workflow.urp`).
-- Fallback mirror: `<kit>/scripts/unity/Templates/` retains identical shader copies when UPM package install is unavailable.
+- Local relative/disk path: `unity command package add --project-path <project> --name "file:<relPathToKit>/packages/com.vanch.u3d-workflow.core" --confirm true --wait true` and `.../com.vanch.u3d-workflow.urp` (or Git URL `?path=/packages/com.vanch.u3d-workflow.urp`). Single Source of Truth — never copy duplicate shaders into `Assets/_AI_Generated/` once the UPM package is installed.
 
 ## Keep rendering contracts explicit
 

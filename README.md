@@ -36,13 +36,16 @@ unity-agent-workflow/
 │       ├── anime-cel-toon.md
 │       ├── lowpoly-flat-minimal.md
 │       └── ink-wash-painterly.md
-├── scripts/                     # Script dùng chung 0 pip dependency (chạy với mọi --project-path)
+├── packages/                    # 3 Unity 6 UPM Packages (Single Source of Truth: core math/interface/samples + 6 shaders 1:1 URP/BIRP)
+│   ├── com.vanch.u3d-workflow.core/ # WorkflowMath, IRegionController, Samples~/Builders/{SampleStudyBuilder,SampleTerrainBuilder}.cs
+│   ├── com.vanch.u3d-workflow.birp/ # 3 shaders BIRP: TerrainAntiTile, TerrainGrassBlended, FoliageCutout
+│   └── com.vanch.u3d-workflow.urp/  # 3 shaders URP 6: TerrainAntiTile, TerrainGrassBlended, FoliageCutout
+├── scripts/                     # Out-of-Assets CLI tools (0 pip dependency, 0 Domain Reload, chạy với mọi --project-path)
 │   ├── README.md
 │   ├── python/                  # 13 công cụ Python (validate_pack, query_asset_catalog, rectify, spatial_solver, terrain_mask, image_to_pbr, verify_terrain_grass_blend, ...)
 │   └── unity/
-│       ├── Checks/              # 6 C# ngoài Assets/ (BootstrapAiSandbox, VerifySceneGeometry, IndexAssetLibrary, ExportAiAssetReport, AuditMobileBudget, SampleSceneProbe)
-│       ├── Tools/               # AssetStudyTools.cs (audit mesh/winding, ASTC, chụp Study 16:9 + turntable 4 góc) & LevelAssemblyTools.cs (xếp source read-only, tường/rào JSON, mượt bờ biển)
-│       └── Templates/           # 2 C# Builders + 6 shaders 1:1 URP/BIRP (FoliageCutout, TerrainAntiTile, TerrainGrassBlended)
+│       ├── Checks/              # 6 C# Checks ngoài Assets/ (BootstrapAiSandbox, VerifySceneGeometry, IndexAssetLibrary, ExportAiAssetReport, AuditMobileBudget, SampleSceneProbe)
+│       └── Tools/               # 2 C# Tools ngoài Assets/: AssetStudyTools.cs (audit mesh/winding, ASTC, Study 16:9, turntable 4 góc) & LevelAssemblyTools.cs (xếp source read-only, tường/rào JSON, mượt bờ biển)
 └── docs/                        # Đặc tả kỹ thuật tinh gọn + mẫu khởi tạo dự án
     ├── PROJECT_STRUCTURE_RULES.md
     ├── MOBILE_ASSET_STANDARDS.md

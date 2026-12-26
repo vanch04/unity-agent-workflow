@@ -133,7 +133,7 @@ Thay vì tạo lưới tĩnh phẳng hoặc shader đường hardcode khó chỉ
 4. **Thứ tự thao tác bắt buộc: SCULPT TRƯỚC → PAINT SAU (`L-TER-04`, `L-TER-05`):**
    - **Bước 4A — Sculpt Heightmap:** Khóa cao độ các tầng `elevationTiers` từ `placement-catalog.json`; **san phẳng plateau** tại mọi footprint công trình & sân (hạ `-0.03 m` dưới slab đá, vát biên bằng `SmoothStepEdge(e0, e1, d)` — cấm `Mathf.SmoothStep`); đào sâu lòng sông/hồ `-1.5..-2.5 m` dưới mặt nước.
    - **Bước 4B — Paint Splatmap / Alphamap:** Phủ nền Layer 0 (`100%`) → tô dải đường Layer 1 từ mask + vector đường (cọ biên mềm + nhiễu hữu cơ) → dặm sỏi mòn Layer 2 dọc vai đường & vùng dốc `> 22°` → dặm đất ẩm/rêu Layer 3 tại chân tường, bờ nước `waterY + 0.35 m` và dưới tán cây.
-   - *Mẫu tự động hóa:* Xem [SampleTerrainBuilder.cs](../scripts/unity/Templates/SampleTerrainBuilder.cs) (chạy ngoài `Assets/` qua `unity command script run`). Với map mở rộng nhiều vùng, nối biên bằng `Terrain.SetNeighbors` (`u3d-world-expansion`, `L-TER-06`).
+   - *Mẫu tự động hóa:* Xem [SampleTerrainBuilder.cs](../packages/com.vanch.u3d-workflow.core/Samples~/Builders/SampleTerrainBuilder.cs) (chạy ngoài `Assets/` qua `unity command script run`). Với map mở rộng nhiều vùng, nối biên bằng `Terrain.SetNeighbors` (`u3d-world-expansion`, `L-TER-06`).
 
 ---
 

@@ -34,14 +34,8 @@ Chạy trực tiếp qua `unity command script run --project-path "<project>" --
 | `Checks/IndexAssetLibrary.cs` | Đọc chỉ mục không phá hủy kho FBX/Prefab sẵn có (Type B) với **cache `GUID` + `Hash128` incremental** (`< 1 s` khi re-index), xuất **2 tầng** (`asset-library-summary.json` `< 6 KB` + `asset-library-catalog.json`), dọn RAM định kỳ và chụp contact sheet theo danh sách lọc (`RenderSpecificPathsJson`). |
 | `Checks/ExportAiAssetReport.cs` | Xuất báo cáo tài sản AI chung gồm bản tóm tắt gọn `artifacts/ai-asset-report.md` (`<= 8 KB` KPI + Subtree + Delta + Top 25) và DB đầy đủ `artifacts/ai-asset-report.json` kèm kiểm tra nguyên vẹn bản gốc (`allOriginalsIntact: true`). |
 | `Checks/SampleSceneProbe.cs` | Đọc `RuntimeMetrics` JSON trong Play Mode, chuyển preset camera và kiểm định khoảng hở tiếp xúc mặt đất `< 5 mm`. |
-| `Templates/SampleStudyBuilder.cs` | Mẫu C# Builder tạo Study Scene & Prefab GUID-safe (đặt bản đặc thù dự án tại `<project>/AgentBuilders/`). |
-| `Templates/SampleTerrainBuilder.cs` | Mẫu C# Builder sculpt & paint Unity Terrain 4 lớp chuẩn Mobile (Graybox/starter — bản Final dùng PBR trích từ ref theo `u3d-terrain-craft`). |
-| `Templates/URP_MobileFoliageCutout.shader` | Shader lá thực vật URP Mobile (`Cull Off`, `AlphaClip`, Soft Wrap Lighting, Backlit Subsurface Translucency & Vertex Wind) cho `u3d-foliage-craft`. |
-| `Templates/BIRP_MobileFoliageCutout.shader` | Bản cổng BIRP Mobile của shader lá cây thực vật (`Cull Off`, Soft Wrap, Backlit Translucency, Vertex AO & Wind). |
-| `Templates/URP_MobileTerrainGrassBlended.shader` | **★ Shader cỏ 3D URP 6 GPU-Instanced + SRP Batcher hòa màu trực tiếp với TerrainLayer (`L-TER-08` / `L-FOL-08`):** `UniversalFragmentPBR` + Photometric Ratio Chromatic Transfer chuẩn Linear/Gamma từ `_TerrainColorMap` + đủ 4 pass (`ForwardLit`/`ShadowCaster`/`DepthOnly`/`DepthNormals` SSAO). |
-| `Templates/BIRP_MobileTerrainGrassBlended.shader` | **★ Shader cỏ 3D BIRP GPU-Instanced hòa màu trực tiếp với TerrainLayer (`L-TER-08` / `L-FOL-08`):** `surf Standard fullforwardshadows` + Photometric Ratio Chromatic Transfer từ `_TerrainColorMap` (gốc cỏ tiệp màu 1:1 với lớp đất bên dưới, bảo toàn sắc hoa dại, hết lỗi sáng rực `× 2.0` của BIRP). |
-| `Templates/URP_MobileTerrainAntiTile.shader` | Shader địa hình URP 6 Mobile 1-Pass (`<= 4` layers, `drawInstanced`): **Heitz-Neyret Hex-Grid Stochastic UV** + **World-Space Macro Painterly Tint** + `_Layer2Tint` Contact Moss AO (`u3d-terrain-craft`, `L-TER-05`). |
-| `Templates/BIRP_MobileTerrainAntiTile.shader` | Bản cổng Built-in Render Pipeline (BIRP) của shader chống lộ tile 1-Pass `<= 4` layers (`drawInstanced = true`, kèm `_Layer2Tint` cho Contact Moss AO). |
+
+> **Shared Shaders, Runtime C# & Builder Samples (`packages/`):** Toàn bộ 6 shader URP/BIRP (`*_MobileTerrainAntiTile`, `*_MobileTerrainGrassBlended`, `*_MobileFoliageCutout`), `WorkflowMath`, `IRegionController` và `Samples~/Builders/{SampleStudyBuilder,SampleTerrainBuilder}.cs` được quản lý **duy nhất** qua 3 UPM Package tại [packages/README.md](../packages/README.md) (không nhân bản trong `scripts/` để tránh drift code).
 
 ### Lệnh chạy mẫu (từ mọi dự án Unity)
 
@@ -85,6 +79,6 @@ Khi triển khai thực tế trong một dự án cụ thể (`<project>/AgentBu
 1. **Giữ cục bộ trong lúc thử nghiệm:** Mọi script đặc thù hoặc đang thí nghiệm sống trong `<project>/AgentBuilders/`.
 2. **Đánh giá & đề xuất sau khi User xác nhận cách làm là OK:** Nếu script giải quyết một bài toán lặp lại được cho nhiều dự án Unity (ví dụ: bootstrap sandbox, copy-optimize prefab/material, chuyển đổi shader BIRP↔URP, trích xuất/kiểm định dữ liệu, tối ưu texture/LOD), AI **chủ động đề xuất** (hoặc thực hiện khi User đồng ý) tách bỏ tham số/đường dẫn cứng của dự án đó và **lưu ra `<kit>/scripts/`**:
    - Công cụ CLI/xử lý ảnh/JSON/audit chạy ngoài Unity → `<kit>/scripts/python/<name>.py` (pure stdlib + `--self-test`).
-   - Công cụ kiểm toán / lập chỉ mục / thao tác thư viện chạy trên mọi dự án Unity → `<kit>/scripts/unity/Checks/<Name>.cs`.
-   - Mẫu Builder / Shader chuẩn dùng lại cho nhiều map/dự án → `<kit>/scripts/unity/Templates/<Name>.{cs,shader}`.
+   - Công cụ kiểm toán / lập chỉ mục / thao tác thư viện chạy ngoài `Assets/` (`0` Domain Reload) → `<kit>/scripts/unity/{Checks,Tools}/<Name>.cs`.
+   - Shader URP/BIRP, Runtime C# & Builder mẫu dùng trong dự án Unity → `<kit>/packages/com.vanch.u3d-workflow.{core,birp,urp}/`.
 3. **Đồng bộ & kiểm định:** Cập nhật bảng mục lục trong `scripts/README.md` + skill liên quan, xóa bản trùng nếu không cần giữ ở dự án đích, và chạy `python -B <kit>/scripts/python/validate_pack.py --self-test`.
