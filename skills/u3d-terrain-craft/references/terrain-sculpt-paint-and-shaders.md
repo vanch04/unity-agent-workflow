@@ -56,7 +56,7 @@ When a reference uses non-temperate biomes (snow, desert, autumn red-maple, volc
 
 Run strictly in `Slice 3D` after `3B–3C` placement:
 1. Repaint live-scene Contact AO (`Layer 2` + `_Layer2Tint`) under placed buildings, walls, fences, props, and trees (`L-TER-07`).
-2. Bake `T_<Map>_TerrainColorMap.png` (`256×256` sRGB) from the final splatmap + macro tint and bind `_TerrainColorMap`, `_TerrainBounds`, and `_BladeMeanColor` onto [URP_MobileTerrainGrassBlended.shader](../../../packages/com.vanch.u3d-workflow.urp/Shaders/URP_MobileTerrainGrassBlended.shader) or [BIRP_MobileTerrainGrassBlended.shader](../../../packages/com.vanch.u3d-workflow.birp/Shaders/BIRP_MobileTerrainGrassBlended.shader).
+2. Run `<kit>/scripts/unity/Tools/LevelAssemblyTools.cs` (`BakeTerrainColorMapJson` or `BuildBlendedGrassPrefabsJson`) to bake `T_<Map>_TerrainColorMap.png` (`256×256` sRGB, matching `diffuseRemapMax` + `_Layer2Tint` + World Macro Tint), measure GPU opaque `_BladeMeanColor`, and bind [URP_MobileTerrainGrassBlended.shader](../../../packages/com.vanch.u3d-workflow.urp/Shaders/URP_MobileTerrainGrassBlended.shader) or [BIRP_MobileTerrainGrassBlended.shader](../../../packages/com.vanch.u3d-workflow.birp/Shaders/BIRP_MobileTerrainGrassBlended.shader) onto 24-tri crossed grass tufts.
 3. Paint anchor-driven GPU-instanced Terrain Detail tufts (`DetailScatterMode.InstanceCountMode`, `anchoredPct >= 85%`) and pass `scripts/python/verify_terrain_grass_blend.py` before `HC-3`.
 
 ## 6. Multi-Region Stitching (`u3d-world-expansion`)

@@ -7,6 +7,7 @@ using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 /// <summary>
 /// Shared Data-Driven Unity 6 Level Assembly & Self-QA Toolkit (OUTSIDE Assets/ -> 0 Domain Reload).
@@ -26,6 +27,13 @@ using UnityEngine;
 ///        basins, binds up to 4 source TerrainLayers (read-only), and paints organic domain-warped splats + contact AO.
 ///   4. `LevelAssemblyTools.CaptureSelfQaViewsJson(viewsJsonPath)`
 ///        Captures distortion-free 1280x720 (16:9) RenderTexture PNGs for OverviewIso, TopDown90, and per-zone closeups.
+///   5. `LevelAssemblyTools.BakeTerrainColorMapJson(terrainName, outPngAssetPath, resolution)`
+///        Pipeline-agnostic (URP + BIRP) Slice 3D baker: samples 4 TerrainLayers via GPU (no isReadable edits),
+///        applies diffuseRemapMax + _Layer2Tint + exact URP/BIRP_MobileTerrainAntiTile World Macro Tint, and writes
+///        an uncompressed sRGB _TerrainColorMap PNG + _TerrainBounds vector (L-TER-08).
+///   6. `LevelAssemblyTools.BuildBlendedGrassPrefabsJson(grassSpecJsonPath)`
+///        Pipeline-agnostic Slice 3D grass builder: bakes _TerrainColorMap, builds a GUID-safe 3-crossed 24-tri tuft
+///        mesh, measures GPU opaque _BladeMeanColor per cutout, and binds URP/BIRP_MobileTerrainGrassBlended prefabs.
 /// </summary>
 public static class LevelAssemblyTools
 {
@@ -135,7 +143,7 @@ public static class LevelAssemblyTools
         if (spec == null || spec.slots == null) throw new InvalidOperationException("Invalid slots JSON.");
 
         var root = GetOrCreateContainer(spec.containerName, spec.clearExistingContainer);
-        var terrain = UnityEngine.Object.FindFirstObjectByType<Terrain>();
+        var terrain = UnityEngine.Object.FindAnyObjectByType<Terrain>();
         int placed = 0;
         var missing = new List<string>();
         var groupMap = new Dictionary<string, Transform>(StringComparer.OrdinalIgnoreCase);
@@ -199,7 +207,7 @@ public static class LevelAssemblyTools
         if (spec == null || spec.chains == null) throw new InvalidOperationException("Invalid chains JSON.");
 
         var root = GetOrCreateContainer(spec.containerName, spec.clearExistingContainer);
-        var terrain = UnityEngine.Object.FindFirstObjectByType<Terrain>();
+        var terrain = UnityEngine.Object.FindAnyObjectByType<Terrain>();
         int totalSegments = 0;
         int totalGates = 0;
         var missing = new List<string>();
@@ -351,7 +359,7 @@ public static class LevelAssemblyTools
         float padDrop = spec["padDropMeters"]?.Value<float>() ?? 0.03f;
 
         var terrain = FindAll<Terrain>().FirstOrDefault(t => t != null && t.name == terrainName)
-            ?? UnityEngine.Object.FindFirstObjectByType<Terrain>();
+            ?? UnityEngine.Object.FindAnyObjectByType<Terrain>();
         if (terrain == null || terrain.terrainData == null)
             throw new InvalidOperationException($"Active Terrain '{terrainName}' not found in scene.");
 
@@ -648,6 +656,528 @@ public static class LevelAssemblyTools
             existing = null;
         }
         return existing != null ? existing : new GameObject(name);
+    }
+
+    [Serializable]
+    public class BlendedGrassTuftItem
+    {
+        public string name;
+        public string texturePath;
+        public float[] baseTint;
+        public float[] tipTint;
+        public float cutoff = 0.42f;
+        public float rootBlend = 0.96f;
+        public float rootBlendHeight = 0.72f;
+        public float topTransfer = 0.85f;
+        public float rootAO = 0.94f;
+        public float smoothness = 0.08f;
+        public float windSpeed = 1.15f;
+        public float windStrength = 0.026f;
+        public bool castShadows = false;
+    }
+
+    [Serializable]
+    public class BlendedGrassSpec
+    {
+        public string terrainName = "";
+        public string terrainColorMapPath = "Assets/_AI_Generated/Terrain/T_TerrainColorMap.png";
+        public int colorMapResolution = 256;
+        public bool rebakeColorMap = true;
+        public string tuftMeshPath = "Assets/_AI_Generated/Terrain/SM_CrossedGrassTuft24.asset";
+        public string materialDir = "Assets/_AI_Generated/Terrain/DetailMaterials";
+        public string prefabDir = "Assets/_AI_Generated/Terrain/DetailPrefabs";
+        public string shaderOverride = "";
+        public BlendedGrassTuftItem[] tufts;
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. Bake World-Space _TerrainColorMap PNG (URP + BIRP, Slice 3D / L-TER-08)
+    // -------------------------------------------------------------------------
+    public static string BakeTerrainColorMapJson(string terrainName, string outPngAssetPath, int resolution)
+    {
+        Terrain ter = ResolveTerrain(terrainName);
+        if (ter == null || ter.terrainData == null)
+        {
+            return JsonConvert.SerializeObject(new
+            {
+                passed = false,
+                error = $"No active Terrain found (requested='{terrainName}')."
+            }, Formatting.Indented);
+        }
+
+        if (string.IsNullOrEmpty(outPngAssetPath))
+            return JsonConvert.SerializeObject(new { passed = false, error = "outPngAssetPath is required." }, Formatting.Indented);
+
+        var baked = BakeTerrainColorMapInternal(ter, outPngAssetPath.Replace("\\", "/"), resolution);
+        return JsonConvert.SerializeObject(new
+        {
+            passed = baked.colorMap != null,
+            detectedPipeline = DetectActivePipeline(),
+            terrainName = ter.name,
+            outPngPath = baked.assetPath,
+            resolution = baked.resolution,
+            terrainBounds = new[] { baked.bounds.x, baked.bounds.y, baked.bounds.z, baked.bounds.w },
+            layerMeanRgb = baked.layerMeanRgb,
+            layer2TintRgb = baked.layer2TintRgb,
+            macroTintStrength = baked.macroTintStrength
+        }, Formatting.Indented);
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. Build GPU-Instanced Terrain-Blended 3D Grass Prefabs (URP + BIRP, Slice 3D)
+    // -------------------------------------------------------------------------
+    public static string BuildBlendedGrassPrefabsJson(string grassSpecJsonPath)
+    {
+        string full = ResolveProjectPath(grassSpecJsonPath);
+        if (!File.Exists(full))
+            return JsonConvert.SerializeObject(new { passed = false, error = $"Grass spec not found: {grassSpecJsonPath}" }, Formatting.Indented);
+
+        var spec = JsonConvert.DeserializeObject<BlendedGrassSpec>(File.ReadAllText(full));
+        if (spec == null || spec.tufts == null || spec.tufts.Length == 0)
+            return JsonConvert.SerializeObject(new { passed = false, error = "Grass spec has no tufts." }, Formatting.Indented);
+
+        Terrain ter = ResolveTerrain(spec.terrainName);
+        if (ter == null || ter.terrainData == null)
+            return JsonConvert.SerializeObject(new { passed = false, error = $"No active Terrain found (requested='{spec.terrainName}')." }, Formatting.Indented);
+
+        string pipeline = DetectActivePipeline();
+        bool isUrp = pipeline == "URP";
+        string shaderName = !string.IsNullOrEmpty(spec.shaderOverride)
+            ? spec.shaderOverride
+            : (isUrp ? "UnityAgentWorkflow/URP_MobileTerrainGrassBlended" : "AI_Generated/BIRP_MobileTerrainGrassBlended");
+        Shader sh = Shader.Find(shaderName);
+        if (sh == null)
+        {
+            return JsonConvert.SerializeObject(new
+            {
+                passed = false,
+                error = $"Shader '{shaderName}' not found. Install UPM package com.vanch.u3d-workflow.{(isUrp ? "urp" : "birp")} first."
+            }, Formatting.Indented);
+        }
+
+        string mapPath = spec.terrainColorMapPath.Replace("\\", "/");
+        Texture2D colorMap;
+        Vector4 terBounds;
+        object colorMapInfo = null;
+        if (spec.rebakeColorMap || AssetDatabase.LoadAssetAtPath<Texture2D>(mapPath) == null)
+        {
+            var baked = BakeTerrainColorMapInternal(ter, mapPath, spec.colorMapResolution);
+            colorMap = baked.colorMap;
+            terBounds = baked.bounds;
+            colorMapInfo = new
+            {
+                outPngPath = baked.assetPath,
+                resolution = baked.resolution,
+                layerMeanRgb = baked.layerMeanRgb,
+                layer2TintRgb = baked.layer2TintRgb,
+                macroTintStrength = baked.macroTintStrength
+            };
+        }
+        else
+        {
+            colorMap = AssetDatabase.LoadAssetAtPath<Texture2D>(mapPath);
+            Vector3 tp = ter.transform.position, tsz = ter.terrainData.size;
+            terBounds = new Vector4(tp.x, tp.z, 1f / Mathf.Max(1f, tsz.x), 1f / Mathf.Max(1f, tsz.z));
+        }
+
+        string meshPath = spec.tuftMeshPath.Replace("\\", "/");
+        Mesh tuftMesh = EnsureCrossedGrassTuftMesh(meshPath);
+
+        string matDir = spec.materialDir.Replace("\\", "/").TrimEnd('/');
+        string prefabDir = spec.prefabDir.Replace("\\", "/").TrimEnd('/');
+        EnsureAssetFolder(matDir);
+        EnsureAssetFolder(prefabDir);
+
+        var created = new List<object>();
+        var missing = new List<string>();
+        foreach (var item in spec.tufts)
+        {
+            if (item == null || string.IsNullOrEmpty(item.name) || string.IsNullOrEmpty(item.texturePath))
+                continue;
+            string texPath = item.texturePath.Replace("\\", "/");
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
+            if (tex == null)
+            {
+                missing.Add(texPath);
+                continue;
+            }
+
+            Color bladeMean = SampleAverageTextureColorGpu(tex, true);
+            Color baseTint = ArrayToColor(item.baseTint, Color.white);
+            Color tipTint = ArrayToColor(item.tipTint, new Color(1.10f, 1.08f, 0.96f, 1f));
+
+            string matPath = $"{matDir}/M_{item.name}.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+            if (mat == null)
+            {
+                mat = new Material(sh);
+                AssetDatabase.CreateAsset(mat, matPath);
+            }
+            else if (mat.shader != sh)
+            {
+                mat.shader = sh;
+            }
+
+            mat.SetTexture("_MainTex", tex);
+            mat.SetTexture("_TerrainColorMap", colorMap);
+            mat.SetVector("_TerrainBounds", terBounds);
+            mat.SetColor("_BladeMeanColor", bladeMean);
+            mat.SetColor("_Color", baseTint);
+            mat.SetColor("_TipTint", tipTint);
+            mat.SetFloat("_Cutoff", item.cutoff);
+            mat.SetFloat("_RootBlend", item.rootBlend);
+            mat.SetFloat("_RootBlendHeight", item.rootBlendHeight);
+            mat.SetFloat("_TopTransfer", item.topTransfer);
+            mat.SetFloat("_RootAO", item.rootAO);
+            mat.SetFloat("_Smoothness", item.smoothness);
+            mat.SetFloat("_WindSpeed", item.windSpeed);
+            mat.SetFloat("_WindStrength", item.windStrength);
+            mat.enableInstancing = true;
+            EditorUtility.SetDirty(mat);
+
+            string prefabPath = $"{prefabDir}/{item.name}.prefab";
+            var go = new GameObject(item.name);
+            try
+            {
+                var mf = go.AddComponent<MeshFilter>();
+                mf.sharedMesh = tuftMesh;
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = mat;
+                mr.shadowCastingMode = item.castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                mr.receiveShadows = true;
+                PrefabUtility.SaveAsPrefabAsset(go, prefabPath);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+
+            created.Add(new
+            {
+                name = item.name,
+                prefabPath = prefabPath,
+                materialPath = matPath,
+                texturePath = texPath,
+                bladeMeanRgb = ColorToRgb255(bladeMean)
+            });
+        }
+
+        AssetDatabase.SaveAssets();
+        AssetDatabase.Refresh();
+
+        return JsonConvert.SerializeObject(new
+        {
+            passed = missing.Count == 0 && created.Count > 0,
+            detectedPipeline = pipeline,
+            shaderUsed = shaderName,
+            terrainName = ter.name,
+            terrainBounds = new[] { terBounds.x, terBounds.y, terBounds.z, terBounds.w },
+            terrainColorMap = colorMapInfo ?? (object)mapPath,
+            tuftMeshPath = meshPath,
+            createdPrefabs = created,
+            missingTextures = missing
+        }, Formatting.Indented);
+    }
+
+    private struct TerrainColorBakeResult
+    {
+        public Texture2D colorMap;
+        public string assetPath;
+        public int resolution;
+        public Vector4 bounds;
+        public int[][] layerMeanRgb;
+        public int[] layer2TintRgb;
+        public float macroTintStrength;
+    }
+
+    private static TerrainColorBakeResult BakeTerrainColorMapInternal(Terrain ter, string outPngAssetPath, int resolution)
+    {
+        var td = ter.terrainData;
+        int cRes = Mathf.Clamp(resolution <= 0 ? 256 : resolution, 64, 1024);
+        bool isUrp = DetectActivePipeline() == "URP";
+        bool isLinear = QualitySettings.activeColorSpace == ColorSpace.Linear;
+        var layers = td.terrainLayers;
+        int nLayers = Mathf.Min(4, layers != null ? layers.Length : 0);
+
+        Color[] layerCols = new Color[4]
+        {
+            new Color(0.36f, 0.45f, 0.19f, 1f),
+            new Color(0.56f, 0.48f, 0.34f, 1f),
+            new Color(0.28f, 0.36f, 0.16f, 1f),
+            new Color(0.54f, 0.54f, 0.49f, 1f)
+        };
+        for (int i = 0; i < nLayers; i++)
+        {
+            var tl = layers[i];
+            if (tl == null || tl.diffuseTexture == null) continue;
+            Color avg = SampleAverageTextureColorGpu(tl.diffuseTexture, false);
+            if (isLinear) avg = avg.linear;
+            // Honor TerrainLayer.diffuseRemapMax (URP _DiffuseRemapScale0..3) when non-zero
+            if (isUrp)
+            {
+                Vector4 remap = tl.diffuseRemapMax;
+                if (remap.x > 1e-3f || remap.y > 1e-3f || remap.z > 1e-3f)
+                    avg = new Color(avg.r * remap.x, avg.g * remap.y, avg.b * remap.z, 1f);
+            }
+            layerCols[i] = avg;
+        }
+        if (isLinear)
+        {
+            for (int i = nLayers; i < 4; i++) layerCols[i] = layerCols[i].linear;
+        }
+
+        // Read exact shader uniforms from URP/BIRP_MobileTerrainAntiTile materialTemplate (neutral fallback if stock Terrain shader)
+        Material tm = ter.materialTemplate;
+        bool hasAntiTile = tm != null && tm.HasProperty("_MacroTintStrength");
+        Color layer2TintSrgb = (tm != null && tm.HasProperty("_Layer2Tint")) ? tm.GetColor("_Layer2Tint") : Color.white;
+        Color macroWarmSrgb  = (tm != null && tm.HasProperty("_MacroWarmTint")) ? tm.GetColor("_MacroWarmTint") : Color.white;
+        Color macroCoolSrgb  = (tm != null && tm.HasProperty("_MacroCoolTint")) ? tm.GetColor("_MacroCoolTint") : Color.white;
+        float macroStr   = hasAntiTile ? tm.GetFloat("_MacroTintStrength") : 0f;
+        float scale1     = (tm != null && tm.HasProperty("_MacroScale1")) ? tm.GetFloat("_MacroScale1") : 0.025f;
+        float scale2     = (tm != null && tm.HasProperty("_MacroScale2")) ? tm.GetFloat("_MacroScale2") : 0.065f;
+
+        Color layer2Tint = isLinear ? layer2TintSrgb.linear : layer2TintSrgb;
+        Color macroWarm  = isLinear ? macroWarmSrgb.linear  : macroWarmSrgb;
+        Color macroCool  = isLinear ? macroCoolSrgb.linear  : macroCoolSrgb;
+
+        layerCols[2] = new Color(layerCols[2].r * layer2Tint.r, layerCols[2].g * layer2Tint.g, layerCols[2].b * layer2Tint.b, 1f);
+
+        int aRes = td.alphamapResolution;
+        int aLayers = Mathf.Min(4, td.alphamapLayers);
+        float[,,] am = td.GetAlphamaps(0, 0, aRes, aRes);
+        var tex = new Texture2D(cRes, cRes, TextureFormat.RGB24, false);
+        Vector3 tp = ter.transform.position, tsz = td.size;
+
+        for (int iz = 0; iz < cRes; iz++)
+        {
+            float tz = (iz + 0.5f) / cRes;
+            float wz = tp.z + tz * tsz.z;
+            int az = Mathf.Clamp(Mathf.FloorToInt(tz * aRes), 0, aRes - 1);
+            for (int ix = 0; ix < cRes; ix++)
+            {
+                float tx = (ix + 0.5f) / cRes;
+                float wx = tp.x + tx * tsz.x;
+                int ax = Mathf.Clamp(Mathf.FloorToInt(tx * aRes), 0, aRes - 1);
+
+                Color c = Color.black;
+                float wSum = 0f;
+                for (int l = 0; l < aLayers; l++)
+                {
+                    float w = am[az, ax, l];
+                    c += layerCols[l] * w;
+                    wSum += w;
+                }
+                if (wSum > 1e-4f) c /= wSum;
+
+                if (macroStr > 1e-4f)
+                {
+                    // Exact match to ValueNoise2D in URP/BIRP_MobileTerrainAntiTile.shader
+                    float n1 = ShaderValueNoise2D(wx * scale1 + 17.3f, wz * scale1 + 41.7f);
+                    float n2 = ShaderValueNoise2D(wx * scale2 + 73.1f, wz * scale2 + 19.9f);
+                    float macroT = n1 * 0.65f + n2 * 0.35f;
+                    Color mTint = Color.Lerp(macroCool, macroWarm, macroT);
+                    Color effTint = Color.Lerp(Color.white, mTint, macroStr);
+                    c = new Color(c.r * effTint.r, c.g * effTint.g, c.b * effTint.b, 1f);
+                }
+                if (isLinear) c = c.gamma;
+                c = new Color(Mathf.Clamp01(c.r), Mathf.Clamp01(c.g), Mathf.Clamp01(c.b), 1f);
+                tex.SetPixel(ix, iz, c);
+            }
+        }
+        tex.Apply();
+
+        string outFull = ResolveProjectPath(outPngAssetPath);
+        string outDir = Path.GetDirectoryName(outFull);
+        if (!string.IsNullOrEmpty(outDir)) Directory.CreateDirectory(outDir);
+        File.WriteAllBytes(outFull, tex.EncodeToPNG());
+        UnityEngine.Object.DestroyImmediate(tex);
+
+        AssetDatabase.ImportAsset(outPngAssetPath, ImportAssetOptions.ForceUpdate);
+        var ti = AssetImporter.GetAtPath(outPngAssetPath) as TextureImporter;
+        if (ti != null)
+        {
+            ti.sRGBTexture = true;
+            ti.mipmapEnabled = false;
+            ti.isReadable = false;
+            ti.wrapMode = TextureWrapMode.Clamp;
+            ti.filterMode = FilterMode.Bilinear;
+            ti.textureCompression = TextureImporterCompression.Uncompressed;
+            ti.SaveAndReimport();
+        }
+
+        return new TerrainColorBakeResult
+        {
+            colorMap = AssetDatabase.LoadAssetAtPath<Texture2D>(outPngAssetPath),
+            assetPath = outPngAssetPath,
+            resolution = cRes,
+            bounds = new Vector4(tp.x, tp.z, 1f / Mathf.Max(1f, tsz.x), 1f / Mathf.Max(1f, tsz.z)),
+            layerMeanRgb = Enumerable.Range(0, nLayers).Select(i => ColorToRgb255(isLinear ? layerCols[i].gamma : layerCols[i])).ToArray(),
+            layer2TintRgb = ColorToRgb255(layer2TintSrgb),
+            macroTintStrength = macroStr
+        };
+    }
+
+    private static float ShaderHash12(float px, float py)
+    {
+        float d = px * 127.1f + py * 311.7f;
+        float s = Mathf.Sin(d) * 43758.5453123f;
+        return s - Mathf.Floor(s);
+    }
+
+    private static float ShaderValueNoise2D(float px, float py)
+    {
+        float ix = Mathf.Floor(px), iy = Mathf.Floor(py);
+        float fx = px - ix, fy = py - iy;
+        float ux = fx * fx * (3f - 2f * fx), uy = fy * fy * (3f - 2f * fy);
+        float a = ShaderHash12(ix, iy), b = ShaderHash12(ix + 1f, iy);
+        float c = ShaderHash12(ix, iy + 1f), d = ShaderHash12(ix + 1f, iy + 1f);
+        return Mathf.Lerp(Mathf.Lerp(a, b, ux), Mathf.Lerp(c, d, ux), uy);
+    }
+
+    private static Color SampleAverageTextureColorGpu(Texture2D src, bool opaqueOnly)
+    {
+        // GPU-read average sRGB color without mutating read-only TextureImporter.isReadable!
+        var rt = RenderTexture.GetTemporary(64, 64, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        var prev = RenderTexture.active;
+        Graphics.Blit(src, rt);
+        RenderTexture.active = rt;
+        var tmp = new Texture2D(64, 64, TextureFormat.RGBA32, false);
+        tmp.ReadPixels(new Rect(0, 0, 64, 64), 0, 0);
+        tmp.Apply();
+        RenderTexture.active = prev;
+        RenderTexture.ReleaseTemporary(rt);
+        var px = tmp.GetPixels();
+        UnityEngine.Object.DestroyImmediate(tmp);
+
+        bool isLinear = QualitySettings.activeColorSpace == ColorSpace.Linear;
+        float r = 0f, g = 0f, b = 0f;
+        int n = 0;
+        for (int i = 0; i < px.Length; i++)
+        {
+            if (opaqueOnly && px[i].a < 0.50f) continue;
+            Color p = isLinear ? px[i].linear : px[i];
+            r += p.r; g += p.g; b += p.b; n++;
+        }
+        n = Mathf.Max(1, n);
+        Color mean = new Color(r / n, g / n, b / n, 1f);
+        return isLinear ? mean.gamma : mean;
+    }
+
+    private static Mesh EnsureCrossedGrassTuftMesh(string meshAssetPath)
+    {
+        // 3 gently-arched crossed planes (0 / 60 / 120 deg, 2 vertical segments each = 24 tris total)
+        // Sunk -0.04m at root with upward-biased normals for lush iso + top-down coverage and zero root gap!
+        var verts = new List<Vector3>(18);
+        var norms = new List<Vector3>(18);
+        var uvs = new List<Vector2>(18);
+        var tris = new List<int>(36);
+        float[] angles = { 0f, 60f, 120f };
+        for (int p = 0; p < angles.Length; p++)
+        {
+            float rad = angles[p] * Mathf.Deg2Rad;
+            Vector3 right = new Vector3(Mathf.Cos(rad), 0f, Mathf.Sin(rad));
+            Vector3 fwd = new Vector3(-Mathf.Sin(rad), 0f, Mathf.Cos(rad));
+            const float hw = 0.50f;
+            float[] ys = { -0.04f, 0.44f, 0.96f };
+            float[] vs = { 0.00f, 0.50f, 1.00f };
+            float[] bends = { 0.00f, 0.05f, 0.14f };
+            float[] widths = { 0.92f, 1.02f, 1.08f };
+            int bIdx = verts.Count;
+            for (int r = 0; r < 3; r++)
+            {
+                Vector3 c = fwd * (bends[r] * (p % 2 == 0 ? 1f : -1f)) + Vector3.up * ys[r];
+                verts.Add(c - right * (hw * widths[r]));
+                verts.Add(c + right * (hw * widths[r]));
+                Vector3 n = (Vector3.up + fwd * (0.15f * vs[r])).normalized;
+                norms.Add(n); norms.Add(n);
+                uvs.Add(new Vector2(0.02f, vs[r]));
+                uvs.Add(new Vector2(0.98f, vs[r]));
+            }
+            for (int r = 0; r < 2; r++)
+            {
+                int i0 = bIdx + r * 2, i1 = i0 + 1, i2 = i0 + 2, i3 = i0 + 3;
+                tris.Add(i0); tris.Add(i2); tris.Add(i1);
+                tris.Add(i1); tris.Add(i2); tris.Add(i3);
+            }
+        }
+
+        var existing = AssetDatabase.LoadAssetAtPath<Mesh>(meshAssetPath);
+        if (existing != null)
+        {
+            existing.Clear();
+            existing.SetVertices(verts);
+            existing.SetNormals(norms);
+            existing.SetUVs(0, uvs);
+            existing.SetTriangles(tris, 0);
+            existing.RecalculateTangents();
+            existing.RecalculateBounds();
+            existing.UploadMeshData(false);
+            EditorUtility.SetDirty(existing);
+            return existing;
+        }
+
+        string dir = Path.GetDirectoryName(meshAssetPath)?.Replace("\\", "/");
+        if (!string.IsNullOrEmpty(dir)) EnsureAssetFolder(dir);
+        var m = new Mesh { name = Path.GetFileNameWithoutExtension(meshAssetPath) };
+        m.SetVertices(verts);
+        m.SetNormals(norms);
+        m.SetUVs(0, uvs);
+        m.SetTriangles(tris, 0);
+        m.RecalculateTangents();
+        m.RecalculateBounds();
+        m.UploadMeshData(false);
+        AssetDatabase.CreateAsset(m, meshAssetPath);
+        return m;
+    }
+
+    private static Terrain ResolveTerrain(string terrainName)
+    {
+        if (!string.IsNullOrEmpty(terrainName))
+        {
+            var go = GameObject.Find(terrainName);
+            if (go != null && go.TryGetComponent<Terrain>(out var namedTer)) return namedTer;
+        }
+        if (Terrain.activeTerrain != null) return Terrain.activeTerrain;
+        var all = FindAll<Terrain>();
+        return all.Length > 0 ? all[0] : null;
+    }
+
+    private static string DetectActivePipeline()
+    {
+        var rp = QualitySettings.renderPipeline != null
+            ? QualitySettings.renderPipeline
+            : GraphicsSettings.defaultRenderPipeline;
+        if (rp == null) return "BIRP";
+        string tn = rp.GetType().Name;
+        if (tn.IndexOf("Universal", StringComparison.OrdinalIgnoreCase) >= 0) return "URP";
+        if (tn.IndexOf("HD", StringComparison.OrdinalIgnoreCase) >= 0) return "HDRP";
+        return tn;
+    }
+
+    private static Color ArrayToColor(float[] arr, Color fallback)
+    {
+        if (arr == null || arr.Length < 3) return fallback;
+        return new Color(arr[0], arr[1], arr[2], arr.Length >= 4 ? arr[3] : 1f);
+    }
+
+    private static int[] ColorToRgb255(Color c)
+    {
+        return new[] { Mathf.RoundToInt(c.r * 255f), Mathf.RoundToInt(c.g * 255f), Mathf.RoundToInt(c.b * 255f) };
+    }
+
+    private static void EnsureAssetFolder(string folderPath)
+    {
+        string normalized = folderPath.Replace('\\', '/').TrimEnd('/');
+        if (AssetDatabase.IsValidFolder(normalized)) return;
+        var parts = normalized.Split('/');
+        string current = parts[0];
+        for (int i = 1; i < parts.Length; i++)
+        {
+            string next = current + "/" + parts[i];
+            if (!AssetDatabase.IsValidFolder(next))
+                AssetDatabase.CreateFolder(current, parts[i]);
+            current = next;
+        }
     }
 
     private static T[] FindAll<T>() where T : UnityEngine.Object
