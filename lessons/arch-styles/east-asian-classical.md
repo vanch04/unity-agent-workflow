@@ -42,3 +42,13 @@
 - **Lacquer & Timber (`Gỗ Sơn Son`):** Deep aged cinnabar-crimson or dark chestnut lacquer (`wood` weathering `0.45–0.60`), darkened cavity AO inside carved door medallions & under `Hoa Nha Tử` valance.
 - **Granite Ashlar (`Đá Xanh / Đá Tảng`):** Horizontal `2:1` dressed masonry courses (`stone` weathering `0.60–0.75`), damp darkened base near `Y = 0`, uniform world-meter planar UVs across plinth, stairs, and sloped kerbs.
 - **Gilded Ridges & Bronzes:** Antiqued bronze-gold (`gold` weathering `0.40–0.55`) with dark warm patina in reliefs — never bright flat plastic orange!
+
+## 5. Mesh Construction & 4-Junction Study Audit Specifics (`u3d-mesh-architecture` / `u3d-study-verification`)
+
+- **Curve-Anchored Timber & Gilded Trim Rules:** Anchor every `Chuan` dentil rafter, `Dougong` bracket cluster, fascia, and gilded hip/verge ridge (`_mGoldRidge`) strictly to roof surface `Pt(u, t)`; run every golden hip ridge **100%** into the roof valley and route all extruded `Chiwen` / `Bao Ding` / `Xuan Yu` ornament rims to `_mGoldRidge`.
+- **Sub-Band Overlay Checklist (`<= 2–3%`):** Lock `Plinth` (`Đài Cơ`), `Colonnade` (`Thân Nhà` + `Zhudingshi` drum plinths), `LowerRoof`, `Plaque` (`Hoành Phi`), `Porch` (`Bao Sha`), `SideWings`, `MainRoof`, and `RearRange/Lightwell` (`Thiên Tỉnh`).
+- **East Asian 4-Junction Close-Up Checks:**
+  - **Junction A (Upturned Eave Corner `Qiao Jiao`):** Zero torn soffit triangles, zero floating `Chuan`/`Dougong`, and carved dragon/cloud corner finials (zero crude cones/grey crescents).
+  - **Junction B (`Bao Sha` Porch Interlock):** Parallel glazed barrel-tile UVs (`V = 0..0.12` `Wa Dang`), 100% continuous golden rear hip ridges, unclipped `Hoành Phi` plaque, and stripe-free gold-beveled `Bao Ding` crest rim.
+  - **Junction C (Rear Ranges & `Thiên Tỉnh` Lightwell):** Complete `Siheyuan` rear roof ranges/courtyard framing, 100% continuous `Chui Ji` gable verges, and stripe-free `Chiwen` 3/4 bevel rims.
+  - **Junction D (Gable Symmetry & `Y = 0` Plinth):** Symmetric `Xuan Shan`/`Xie Shan` gables, carved `Xuan Yu` apex pendant, uniform granite ashlar UVs on `Thùy Đới` sloped kerbs, and zero stone-vs-timber deck Z-fighting.

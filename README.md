@@ -24,8 +24,8 @@ unity-agent-workflow/
 │   ├── pbr-and-weathering-lessons.md # L-PBR-01..05 (weathering, wa dang, _MainTex_ST, world-UV, sink-don't-squish)
 │   ├── layout-spatial-lessons.md     # L-LAY-01..09 (world3d, plausibility, road-graph, 4-angle turntable, wall/fence seams)
 │   ├── unity-cli-and-ops-lessons.md  # L-CLI-01..05 (Design-First Direct Source, Hash128, Multi-Scene, Pre-HC Self-QA)
-│   ├── foliage-and-organic-lessons.md # L-FOL-01..07 (#0848D8 atlas, S-curve, 5-hue woodland & 4-zone ground dressing)
-│   ├── terrain-lessons.md       # L-TER-01..07 (Gaussian coast smoothing, ref PBR, cliff > 40°, organic splatting, anti-tile)
+│   ├── foliage-and-organic-lessons.md # L-FOL-01..08 (#FFFFFF cutout, S-curve, 5-hue woodland & Slice 3D anchor-driven grass)
+│   ├── terrain-lessons.md       # L-TER-01..08 (Gaussian coast, ref PBR, cliff > 40°, anti-tile & Slice 3D _TerrainColorMap grass blend)
 │   ├── arch-styles/             # Thể loại kiến trúc (chỉ nạp đúng 1 style đang làm!)
 │   │   ├── east-asian-classical.md
 │   │   ├── european-medieval-fantasy.md
@@ -38,11 +38,11 @@ unity-agent-workflow/
 │       └── ink-wash-painterly.md
 ├── scripts/                     # Script dùng chung 0 pip dependency (chạy với mọi --project-path)
 │   ├── README.md
-│   ├── python/                  # 12 công cụ Python (validate_pack, query_asset_catalog, rectify, spatial_solver, terrain_mask, image_to_pbr, ...)
+│   ├── python/                  # 13 công cụ Python (validate_pack, query_asset_catalog, rectify, spatial_solver, terrain_mask, image_to_pbr, verify_terrain_grass_blend, ...)
 │   └── unity/
 │       ├── Checks/              # 6 C# ngoài Assets/ (BootstrapAiSandbox, VerifySceneGeometry, IndexAssetLibrary, ExportAiAssetReport, AuditMobileBudget, SampleSceneProbe)
 │       ├── Tools/               # LevelAssemblyTools.cs (xếp trực tiếp source read-only, tường/rào JSON, mượt bờ biển Gaussian, chụp Self-QA)
-│       └── Templates/           # 2 C# Builders + URP_MobileFoliageCutout.shader + URP/BIRP_MobileTerrainAntiTile.shader
+│       └── Templates/           # 2 C# Builders + URP/BIRP_MobileFoliageCutout + URP/BIRP_MobileTerrainAntiTile + BIRP_MobileTerrainGrassBlended.shader
 └── docs/                        # Đặc tả kỹ thuật tinh gọn + mẫu khởi tạo dự án
     ├── PROJECT_STRUCTURE_RULES.md
     ├── MOBILE_ASSET_STANDARDS.md
@@ -123,6 +123,7 @@ python -B scripts/python/overlay_compare.py --self-test
 python -B scripts/python/grid_topdown_plan.py --self-test
 python -B scripts/python/crop_ref.py --self-test
 python -B scripts/python/image_to_pbr.py --self-test
+python -B scripts/python/verify_terrain_grass_blend.py --self-test
 python -B scripts/python/compare_captures.py --self-test
 python -B scripts/python/build_contact_sheet.py --self-test
 ```

@@ -12,6 +12,7 @@
 !lessons/
 !docs/
 !scripts/
+!packages/
 !samples/
 
 # Python & OS caches

@@ -1,0 +1,20 @@
+{
+  "name": "com.vanch.u3d-workflow.core",
+  "version": "1.0.0",
+  "displayName": "U3D Workflow Core (Pipeline-Agnostic)",
+  "description": "Shared pipeline-agnostic runtime helpers (WorkflowMath, CoordBridge, IRegionController) and sample out-of-Assets builder templates for Unity 6 projects (URP & BIRP).",
+  "unity": "6000.0",
+  "keywords": [
+    "unity6",
+    "workflow",
+    "level-design",
+    "core"
+  ],
+  "samples": [
+    {
+      "displayName": "Out-of-Assets Builder Templates",
+      "description": "Reference procedural Study and Terrain C# builder scripts (keep outside Assets/ in AgentBuilders/ for 0 Domain Reload).",
+      "path": "Samples~/Builders"
+    }
+  ]
+}

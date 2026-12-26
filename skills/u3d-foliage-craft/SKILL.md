@@ -7,7 +7,7 @@ description: "Specialized Stage 2 organic & foliage asset skill (paired with u3d
 
 Author AAA-mobile trees, blossoms, shrubs, and organic flora inside [u3d-asset-generation](../u3d-asset-generation/SKILL.md) with **ZERO procedural dot-blob placeholders**, **ZERO mipmap halos**, **ZERO Top-Down banana-sliver cards**, and **strict full-forest Mobile budgets**.
 
-Read `<project>/docs/studies/art-direction.md`, [foliage-and-organic-lessons.md](../../lessons/foliage-and-organic-lessons.md) (`L-FOL-01..06`), and `Template 4D` in [AI_REF_PROMPT_TEMPLATES.md](../../docs/AI_REF_PROMPT_TEMPLATES.md) before authoring any tree builder.
+Read `<project>/docs/art-direction.md`, [foliage-and-organic-lessons.md](../../lessons/foliage-and-organic-lessons.md) (`L-FOL-01..06` for Stage 2 asset craft; `L-FOL-07..08` run in `Slice 3D` via `u3d-environment-life`), and `Template 4D` in [AI_REF_PROMPT_TEMPLATES.md](../../docs/AI_REF_PROMPT_TEMPLATES.md) before authoring any tree/grass asset.
 
 ## 1. Style-Aware Foliage Mode (Driven by `art-direction.md`)
 

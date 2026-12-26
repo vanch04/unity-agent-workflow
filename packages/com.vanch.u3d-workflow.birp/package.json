@@ -1,0 +1,18 @@
+{
+  "name": "com.vanch.u3d-workflow.birp",
+  "version": "1.0.0",
+  "displayName": "U3D Workflow — Built-in Render Pipeline (BIRP)",
+  "description": "Mobile-optimized Built-in Render Pipeline (BIRP) shaders for Unity 6: 1-pass Hex-Grid Anti-Tile Terrain, Photometric Terrain-Blended GPU-Instanced Grass, and Soft-Wrap Cutout Foliage.",
+  "unity": "6000.0",
+  "keywords": [
+    "unity6",
+    "birp",
+    "shaders",
+    "terrain",
+    "foliage",
+    "mobile"
+  ],
+  "dependencies": {
+    "com.vanch.u3d-workflow.core": "1.0.0"
+  }
+}

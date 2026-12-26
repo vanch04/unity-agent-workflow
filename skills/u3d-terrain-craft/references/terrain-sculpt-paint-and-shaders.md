@@ -55,8 +55,15 @@ When a reference uses non-temperate biomes (snow, desert, autumn red-maple, volc
   2. **Hex-Grid Stochastic + World Macro Shader (`URP_MobileTerrainAntiTile.shader`):** Assign a custom URP material using `Custom/URP_MobileTerrainAntiTile` to `terrain.materialTemplate` (`drawInstanced = true`, 1-pass `<= 4` layers). It applies **Heitz-Neyret Hex-Grid Stochastic Sampling** (per-hex random UV offset + rotation with exact `SAMPLE_TEXTURE2D_GRAD` derivatives and tangent-normal counter-rotation) plus zero-texture **World-Space Macro Painterly Warm/Cool Tint Modulation** (`28–65 m` waves).
   3. **Basemap Distance on Ortho Isometric Cameras:** Always set `terrain.basemapDistance > cameraOrbitDistance` (e.g., `600 m` when orthographic `OverviewIso` sits `320 m` back!) so Unity never silently swaps your anti-tiled `ForwardLit` shader to the low-res `BaseMap`!
   4. **Never Paint Flat 100% Single-Layer Expanses:** Break up wide dirt trails and meadows with `12%–25%` multi-octave organic splat mottling (gravel/moss variation) AND stagger non-integer `tileSize` (`10–16 m`).
-  - **BIRP:** Use `Custom/TerrainMacroNoise` (or URP-ported `URP_MobileTerrainAntiTile.shader` when migrating BIRP→URP).
+  - **BIRP:** Use [BIRP_MobileTerrainAntiTile.shader](../../../scripts/unity/Templates/BIRP_MobileTerrainAntiTile.shader) (`Custom/BIRP_MobileTerrainAntiTile`, 1-pass `<= 4` layers + `_Layer2Tint` Contact AO) or `Custom/TerrainMacroNoise`.
 
-## 5. Multi-Region Stitching (`u3d-world-expansion`)
+## 5. Slice `3D` Only — Ground Contact AO, `_TerrainColorMap` & Terrain-Blended Grass (`L-TER-08`)
+
+Do **not** scatter Terrain Detail grass in `Stage 1` or `Slice 3A` (anchors and cast shadows do not exist yet). Run this sequence strictly in **`Slice 3D`** after `3B–3C` buildings, walls, fences, and trees are placed:
+1. Repaint live-scene woodland-moss **Contact AO** (`Layer 2` + `_Layer2Tint`) under placed structures, walls, fences, props, and trees (`L-TER-07`).
+2. Bake `T_<Map>_TerrainColorMap.png` (`256×256` sRGB) from the final painted alphamaps + macro tint and bind `_TerrainColorMap`, `_TerrainBounds`, and `_BladeMeanColor` onto [BIRP_MobileTerrainGrassBlended.shader](../../../scripts/unity/Templates/BIRP_MobileTerrainGrassBlended.shader).
+3. Paint anchor-driven GPU-instanced Terrain Detail tufts (`DetailScatterMode.InstanceCountMode`, `anchoredPct >= 85%`, per `u3d-environment-life` & `L-FOL-08`), then pass `scripts/python/verify_terrain_grass_blend.py` (`OFF vs ON` close-ups) before `HC-3`.
+
+## 6. Multi-Region Stitching (`u3d-world-expansion`)
 
 - When two adjacent regions share an edge (`East/West` or `North/South`), copy the exact shared border heightmap row/column (`heights[z, res-1] == neighbor.heights[z, 0]`) and alphamap border, then bind `terrain.SetNeighbors(left, top, right, bottom)` + `terrain.Flush()` so LOD cracks never open across region seams.
