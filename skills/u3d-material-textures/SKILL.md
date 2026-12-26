@@ -7,7 +7,7 @@ description: "Shared Stage 2 surface, texture & material skill (used by u3d-asse
 
 Single source of truth for **every 2D surface asset** across both [u3d-asset-generation](../u3d-asset-generation/SKILL.md) (Step 4: architecture, props, foliage atlases, 2.5D ornament cutouts) AND [u3d-terrain-craft](../u3d-terrain-craft/SKILL.md) (Final 4-layer `TerrainLayer` assets & cliff rock textures) — keeping texture/material rules out of turnaround and sculpt skills to save context!
 
-Read `<project>/docs/studies/art-direction.md`, [material & anti-tile texture contract](references/material-and-texture-contract.md), [AI ref prompt templates](../../docs/AI_REF_PROMPT_TEMPLATES.md) (Template 4 only via Quick Slice Index), and [pbr-and-weathering-lessons](../../lessons/pbr-and-weathering-lessons.md) (`L-PBR-01..04`).
+Read `<project>/docs/art-direction.md`, [material & anti-tile texture contract](references/material-and-texture-contract.md), [AI ref prompt templates](../../docs/AI_REF_PROMPT_TEMPLATES.md) (Template 4 only via Quick Slice Index), and [pbr-and-weathering-lessons](../../lessons/pbr-and-weathering-lessons.md) (`L-PBR-01..06`).
 
 ## 1. Style-Driven Surface Branch (`art-direction.md -> pbrMode`)
 

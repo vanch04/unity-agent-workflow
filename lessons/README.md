@@ -25,7 +25,7 @@ This directory is **Tier 3** of the portable 3-tier knowledge architecture:
 
 ## Visual Art Styles & Layered Style-Mix (`lessons/art-styles/`)
 
-> Read **ONLY during `Phase 0 (HC-0)`** via `u3d-art-direction` to bake `1 Primary (50–80%) + 1–2 Secondary Infusions (10–35%)` into `<project>/docs/studies/art-direction.md` (`<= 2.5 KB`). Downstream Stages 1–4 read ONLY `art-direction.md`!
+> Read **ONLY during `Phase 0 (HC-0)`** via `u3d-art-direction` to bake `1 Primary (50–80%) + 1–2 Secondary Infusions (10–35%)` into `<project>/docs/art-direction.md` (`<= 3.5 KB`). Downstream Stages 1–4 read ONLY `art-direction.md`!
 
 | Visual Style Key (`skill-router.json`) | File | Core Shader & Surface Identity |
 | :--- | :--- | :--- |

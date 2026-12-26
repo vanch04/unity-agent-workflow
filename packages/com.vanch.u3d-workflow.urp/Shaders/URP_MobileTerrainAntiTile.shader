@@ -19,6 +19,7 @@ Shader "Custom/URP_MobileTerrainAntiTile"
         _MacroScale2("Macro Noise Scale Medium (1/m)", Range(0.01, 0.2)) = 0.068
         _MacroWarmTint("Macro Sunlit Warm Tint", Color) = (1.07, 1.04, 0.95, 1)
         _MacroCoolTint("Macro Shaded Cool Tint", Color) = (0.89, 0.94, 0.93, 1)
+        _Layer2Tint("Layer 2 Moss Contact AO Tint", Color) = (1, 1, 1, 1)
 
         // Set automatically by Unity Terrain engine
         [HideInInspector] _Control("Control (RGBA)", 2D) = "red" {}
@@ -122,6 +123,7 @@ Shader "Custom/URP_MobileTerrainAntiTile"
             float _MacroScale2;
             half4 _MacroWarmTint;
             half4 _MacroCoolTint;
+            half4 _Layer2Tint;
 
             // Deterministic integer-cell hashes (zero texture fetches!)
             float2 HexHash22(int2 p)
@@ -309,12 +311,12 @@ Shader "Custom/URP_MobileTerrainAntiTile"
                     occlusion  += m.g * splatControl.g;
                     smoothness += lerp(_Smoothness1, m.a, _LayerHasMask1) * splatControl.g;
                 }
-                // Layer 2 (Mossy Forest Floor — full hex stochastic rotation)
+                // Layer 2 (Mossy Forest Floor — full hex stochastic rotation + optional Contact Moss AO tint)
                 if (splatControl.b > 0.002h)
                 {
                     SampleLayerAntiTile(TEXTURE2D_ARGS(_Splat2, sampler_Splat0), TEXTURE2D_ARGS(_Normal2, sampler_Normal0), TEXTURE2D_ARGS(_Mask2, sampler_Mask0),
                         IN.uvSplat23.xy, _NormalScale2, _LayerHasMask2, _MaskMapRemapOffset2, _MaskMapRemapScale2, _HexRotateAmount, c, n, m);
-                    albedo     += c.rgb * _DiffuseRemapScale2.rgb * splatControl.b;
+                    albedo     += (c.rgb * _DiffuseRemapScale2.rgb * _Layer2Tint.rgb) * splatControl.b;
                     normalTS   += n * splatControl.b;
                     metallic   += lerp(_Metallic2, m.r, _LayerHasMask2) * splatControl.b;
                     occlusion  += m.g * splatControl.b;

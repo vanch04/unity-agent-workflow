@@ -42,7 +42,7 @@ unity-agent-workflow/
 │   └── unity/
 │       ├── Checks/              # 6 C# ngoài Assets/ (BootstrapAiSandbox, VerifySceneGeometry, IndexAssetLibrary, ExportAiAssetReport, AuditMobileBudget, SampleSceneProbe)
 │       ├── Tools/               # LevelAssemblyTools.cs (xếp trực tiếp source read-only, tường/rào JSON, mượt bờ biển Gaussian, chụp Self-QA)
-│       └── Templates/           # 2 C# Builders + URP/BIRP_MobileFoliageCutout + URP/BIRP_MobileTerrainAntiTile + BIRP_MobileTerrainGrassBlended.shader
+│       └── Templates/           # 2 C# Builders + 6 shaders 1:1 URP/BIRP (FoliageCutout, TerrainAntiTile, TerrainGrassBlended)
 └── docs/                        # Đặc tả kỹ thuật tinh gọn + mẫu khởi tạo dự án
     ├── PROJECT_STRUCTURE_RULES.md
     ├── MOBILE_ASSET_STANDARDS.md

@@ -251,14 +251,51 @@ def check_pack(pack: Path, kit_root: Path = None):
             except (ValueError, TypeError) as exc:
                 errors.append(f"Invalid JSON in {skills_json}: {exc}")
 
-    # 6. Check ALL local Markdown links across the entire portable kit.
+    # 6. Validate shared Unity 6 UPM packages under packages/ if present.
+    if kit_root is not None:
+        packages_dir = kit_root / "packages"
+        if packages_dir.is_dir():
+            local_pkg_names = set()
+            pkg_manifests = []
+            for pdir in sorted(p for p in packages_dir.iterdir() if p.is_dir()):
+                pjson = pdir / "package.json"
+                if not pjson.is_file():
+                    continue
+                try:
+                    pm = json.loads(pjson.read_text(encoding="utf-8"))
+                    pname = pm.get("name", "")
+                    if not isinstance(pname, str) or pname != pdir.name or not re.fullmatch(r"[a-z0-9]+(?:\.[a-z0-9-]+)+", pname):
+                        errors.append(f"Invalid or mismatched UPM package name in {pjson}: {pname!r}")
+                    if not pm.get("version"):
+                        errors.append(f"Missing version in {pjson}")
+                    local_pkg_names.add(pname)
+                    pkg_manifests.append((pdir, pjson, pm))
+                except (ValueError, TypeError) as exc:
+                    errors.append(f"Invalid JSON in {pjson}: {exc}")
+                for asmdef in sorted(pdir.rglob("*.asmdef")):
+                    try:
+                        json.loads(asmdef.read_text(encoding="utf-8"))
+                    except (ValueError, TypeError) as exc:
+                        errors.append(f"Invalid JSON in {asmdef}: {exc}")
+            for pdir, pjson, pm in pkg_manifests:
+                for dep_name in (pm.get("dependencies") or {}).keys():
+                    if dep_name in local_pkg_names:
+                        errors.append(
+                            f"Unpublished sibling UPM dependency '{dep_name}' in {pjson} breaks Git-URL/out-of-order installs"
+                        )
+                for sample in pm.get("samples", []) or []:
+                    spath = sample.get("path", "")
+                    if not spath or not (pdir / spath).is_dir():
+                        errors.append(f"Missing UPM sample path '{spath}' in {pjson}")
+
+    # 7. Check ALL local Markdown links across the entire portable kit.
     md_files = list(pack.rglob("*.md"))
     if kit_root is not None:
         for extra in ("AGENTS.md", "README.md"):
             p = kit_root / extra
             if p.is_file():
                 md_files.append(p)
-        for sub in ("rules", "lessons", "docs", "scripts"):
+        for sub in ("rules", "lessons", "docs", "scripts", "packages"):
             sd = kit_root / sub
             if sd.is_dir():
                 md_files.extend(sd.rglob("*.md"))
@@ -335,6 +372,20 @@ def self_test():
         (spec_skill / "fixture.md").write_text("Bad path: C:/Users/Alice/Desktop/proj\n", encoding="utf-8")
         assert any("Hardcoded machine path" in e for e in check_pack(pack, kit)[0]), "Machine path undetected"
         (spec_skill / "fixture.md").write_text("Fixture", encoding="utf-8")
+
+        # Detect unpublished sibling UPM dependency inside packages/
+        pcore = kit / "packages/com.example.core"
+        pbirp = kit / "packages/com.example.birp"
+        pcore.mkdir(parents=True)
+        pbirp.mkdir(parents=True)
+        (pcore / "package.json").write_text(json.dumps({"name": "com.example.core", "version": "1.0.0"}), encoding="utf-8")
+        (pbirp / "package.json").write_text(
+            json.dumps({"name": "com.example.birp", "version": "1.0.0", "dependencies": {"com.example.core": "1.0.0"}}),
+            encoding="utf-8",
+        )
+        assert any("Unpublished sibling UPM dependency" in e for e in check_pack(pack, kit)[0]), "Sibling UPM dep undetected"
+        (pbirp / "package.json").write_text(json.dumps({"name": "com.example.birp", "version": "1.0.0"}), encoding="utf-8")
+        assert not check_pack(pack, kit)[0], "Valid UPM packages rejected"
 
         # Detect skill bloat
         (spec_skill / "SKILL.md").write_text(

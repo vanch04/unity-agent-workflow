@@ -7,7 +7,7 @@ description: "Specialized Stage 2 ref & proportion skill (Steps 1-3 of u3d-asset
 
 Execute **Steps 1–3** of [u3d-asset-generation](../u3d-asset-generation/SKILL.md) so downstream material, mesh, and foliage builders receive **zero blind spots**, **plinth-locked metric elevations**, and **authentic style blueprints**. (For textures, materials, `TerrainLayer`s, `image_to_pbr.py`, and cutouts, delegate to [u3d-material-textures](../u3d-material-textures/SKILL.md).)
 
-Read `<project>/docs/studies/art-direction.md` (`STYLE_ANCHOR` only), [ref blueprint contract](references/ref-blueprint-contract.md), [AI ref prompt templates](../../docs/AI_REF_PROMPT_TEMPLATES.md) (Templates 1–3 via Quick Slice Index), [proportion-and-ref-lessons](../../lessons/proportion-and-ref-lessons.md), and the active `lessons/arch-styles/<style>.md`.
+Read `<project>/docs/art-direction.md` (`STYLE_ANCHOR` only), [ref blueprint contract](references/ref-blueprint-contract.md), [AI ref prompt templates](../../docs/AI_REF_PROMPT_TEMPLATES.md) (Templates 1–3 via Quick Slice Index), [proportion-and-ref-lessons](../../lessons/proportion-and-ref-lessons.md), and the active `lessons/arch-styles/<style>.md`.
 
 ## Mandatory 3-Step Execution
 

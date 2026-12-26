@@ -13,7 +13,6 @@
     "mobile"
   ],
   "dependencies": {
-    "com.vanch.u3d-workflow.core": "1.0.0",
     "com.unity.render-pipelines.universal": "17.0.0"
   }
 }

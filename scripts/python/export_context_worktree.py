@@ -29,6 +29,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 IGNORED_DIRS = {
     ".git", "__pycache__", "node_modules",
     "Library", "Temp", "Logs", "obj", "Build", "Builds", "UserSettings", ".vs", ".idea",
+    "qa-runs",
 }
 
 # Multi-scene containers whose per-scene child folders stay collapsed to 1 summary line each
@@ -45,6 +46,9 @@ KEY_UNITY_PACKAGES = (
     "com.unity.test-framework",
     "com.unity.burst",
     "com.unity.collections",
+    "com.vanch.u3d-workflow.core",
+    "com.vanch.u3d-workflow.birp",
+    "com.vanch.u3d-workflow.urp",
 )
 
 
@@ -447,6 +451,9 @@ def export_project_worktree(kit_root: Path, project_dir: Path, max_depth: int = 
         "",
         "```bash",
         f'python -B "{cmd_kit_prefix}scripts/python/export_context_worktree.py" --project "{cmd_proj_arg}"',
+        "",
+        f'unity command script run --project-path "{cmd_proj_arg}" --caller plugin --skill u3d-qa-release -- \\',
+        f'  --file "{cmd_kit_prefix}scripts/unity/Checks/VerifySceneGeometry.cs" --entry VerifySceneGeometry.RunJson',
         "",
         f'unity command script run --project-path "{cmd_proj_arg}" --caller plugin --skill u3d-qa-release -- \\',
         f'  --file "{cmd_kit_prefix}scripts/unity/Checks/AuditMobileBudget.cs" --entry AuditMobileBudget.RunJson',
