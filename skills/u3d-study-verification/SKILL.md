@@ -11,9 +11,10 @@ Read [6-axis & 4-junction audit matrix](references/six-axis-and-junction-audit.m
 
 ## 1. Study Scene & Distortion-Free `16:9` Capture Contract
 
-- Mount the Nested Prefab at `(0, 0, 0)` in `Assets/Scenes/Studies/<Name>_Study.unity` beside `PF_Ref_Human170` with neutral studio lighting (`#808080` clear color, no heavy Volume grading).
-- **Study-Only `Y = 0` Ground Baseline (`L-REF-05`):** Place a neutral `#808080` Unlit `StudyOnly_Y0_GroundBaseline` slab (`Y = -0.80..0.00 m`) strictly **inside** the camera distance (e.g. `22×22 m` for cameras at `26 m`) so cameras never clip inside it — hiding `-0.45 m` terrain skirts without baking the slab into the Prefab.
-- **MANDATORY `RenderTexture` Capture (`1280×720`, `16:9`, `L-REF-03`):** Never rely on `unity command capture game_view` when the Game View tab is non-16:9. Render Study PNGs via `new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB)` with `cam.aspect = 16f / 9f`.
+- Mount the Nested Prefab at `(0, 0, 0)` in `Assets/_AI_Generated/Maps/<sceneId>/Scenes/<Name>_Study.unity` (Type B — NEVER mutate original `Assets/Scenes/`!) or `Assets/Scenes/Studies/<Name>_Study.unity` (Type A) beside `PF_Ref_Human170` with neutral studio lighting (`#808080` clear color, no heavy Volume grading).
+- **One-Call Shared Study Capture & Audit (`AssetStudyTools.cs`):** Run `<kit>/scripts/unity/Tools/AssetStudyTools.cs`:
+  - `AuditPrefabGeometryJson("<prefabPath>")`: verifies `invertedTriangles == 0`, `coplanarOverlaps == 0`, `negativeScaleNodes == 0`, `bakedStudyHelpers == 0`, GPU Instancing, Colliders & skirt depth (`L-MESH-10/11`).
+  - `CaptureStudySheetJson("<prefabPath>", "<outDir>", saveStudyScene, "<studyScenePath>")`: renders all 6 distortion-free **`1280×720` (`16:9`) `RenderTexture(RenderTextureReadWrite.sRGB)`** shots (`Front/Side/Rear/TopDown/Iso/Low`) beside `PF_Ref_Human170` and a camera-safe `#808080` Unlit `StudyOnly_Y0_GroundBaseline` slab (`L-REF-03`, `L-REF-05`) AND emits exact `--ren-plinth x0,x1,yBase` coords!
 
 ## 2. Mandatory Multi-Scale Inspection Sheets (Self-Audit EVERY Pixel!)
 
@@ -21,7 +22,7 @@ Build and inspect all proof sheets via `<kit>/scripts/python/build_contact_sheet
 
 1. **Plinth-Anchored 50/50 Elevation Overlay (`<slug>-elevation-overlay.png`, `L-REF-02`) + 4-View Lineup (`<slug>-turnaround-lineup.png`):**
    - Pair `Turnaround Front/Side/Rear/90° Top-Down` vs `3D` side-by-side.
-   - **Never rely only on outer bbox `H/W <= 5%`!** Composite a **Plinth-Anchored 50/50 overlay** (scaled strictly by **Base/Plinth Width & `Y = 0`**, not outer overhangs) across **`Front`, `Side`, AND `Rear`** with `0.5 m / 1.0 m` rulers — every vertical & horizontal sub-band (base/plinth, main facade, secondary eaves/porch, wings, main roof/superstructure, rear massing, sky gaps) must lock within **`<= 2–3%`**.
+   - **Never rely only on outer bbox `H/W <= 5%`!** Run `<kit>/scripts/python/overlay_compare.py <turnaroundPanel> <studyShot> --mode plinth --ren-plinth <coords> --out <overlay.png>` to composite a **Plinth-Anchored 50/50 overlay** (uniform 1:1 scale locked strictly by **Base/Plinth Width & `Y = 0`**, never outer overhangs!) across **`Front`, `Side`, AND `Rear`** with `10%` rulers — every vertical & horizontal sub-band must lock within **`<= 2–3%`**.
 2. **Zoomed 4-Junction Close-Up Audit (`high`-res inspection; match motifs to active `lessons/arch-styles/<style>.md`):**
    - **Junction A — Eave Corner & Overhang Underside:** `0` torn dark soffit triangles, `0` floating rafters/brackets, `0` side-eave sky slits, authentic style corner motifs (zero bare pyramids or `#808080` grey crescents).
    - **Junction B — Front Roof / Entrance Porch Interlock:** Exact porch typology, parallel roof UVs (zero S-waviness), **100% continuous rear hip ridges** into the valley, unclipped entrance signage, stripe-free beveled crest rims.

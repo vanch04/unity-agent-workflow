@@ -20,7 +20,7 @@
 
 ## 2. Decomposition & Interactive Step-by-Step Loop (`HC-0` → `HC-3`)
 
-Never build an entire map, region, or multi-asset set in one uninterrupted prompt. Persist progress in `<project>/docs/studies/<map>-production-plan.md` ([production-plan.template.md](templates/production-plan.template.md)) and **STOP at all 4 Human Checkpoints**:
+Never build an entire map, region, or multi-asset set in one uninterrupted prompt. Persist progress in `<project>/docs/scenes/<sceneId>/production-plan.md` (or legacy `docs/studies/<map>-production-plan.md`; template: [production-plan.template.md](templates/production-plan.template.md)) and **STOP at all 4 Human Checkpoints**:
 
 | Stage | Smallest Verifiable Slice | Hard Exit Gate |
 | --- | --- | --- |

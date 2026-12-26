@@ -361,6 +361,63 @@ def _rdp(points: List[Tuple[float, float]], eps: float) -> List[Tuple[float, flo
     return [points[0], points[-1]]
 
 
+def _simplify_closed_concave_safe(points: List[Tuple[float, float]], max_points: int) -> List[Tuple[float, float]]:
+    """
+    Simplifies a closed 2D pixel contour to <= max_points while explicitly protecting sharp
+    concave (reflex) vertices so ornate cutouts (dragon crests, scroll notches, lotus petals)
+    never lose inner bays (L-MESH-08).
+    """
+    if len(points) <= max_points:
+        return list(points)
+
+    # Compute signed area (y-down pixel space: area > 0 means CW on screen, so interior is on the right)
+    area2 = 0.0
+    n0 = len(points)
+    for i in range(n0):
+        x1, y1 = points[i]
+        x2, y2 = points[(i + 1) % n0]
+        area2 += x1 * y2 - x2 * y1
+    orient = 1.0 if area2 >= 0.0 else -1.0
+
+    # First coarse-sample huge pixel loops with gentle RDP (eps=1.2 px) before Visvalingam-style
+    # concave-weighted pruning so every real concave corner stays crisp!
+    start = points[0]
+    far_idx = max(range(len(points)), key=lambda i: (points[i][0] - start[0]) ** 2 + (points[i][1] - start[1]) ** 2)
+    s1 = _rdp(points[: far_idx + 1], 1.2)
+    s2 = _rdp(points[far_idx:] + [start], 1.2)
+    poly = list(s1[:-1] + s2[:-1])
+    if len(poly) <= max_points:
+        return poly
+
+    while len(poly) > max_points and len(poly) > 3:
+        m = len(poly)
+        best_idx = 0
+        best_cost = float("inf")
+        for i in range(m):
+            ax, ay = poly[(i - 1) % m]
+            bx, by = poly[i]
+            cx, cy = poly[(i + 1) % m]
+            v1x, v1y = bx - ax, by - ay
+            v2x, v2y = cx - bx, cy - by
+            cross = v1x * v2y - v1y * v2x
+            area = 0.5 * abs(cross)
+            # Reflex (concave) corner has cross * orient < 0 -> apply heavy penalty so convex/flat
+            # edges decimate first and concave silhouette notches are preserved!
+            is_reflex = (cross * orient) < -1e-6
+            if is_reflex:
+                l1 = math.hypot(v1x, v1y)
+                l2 = math.hypot(v2x, v2y)
+                sin_turn = abs(cross) / max(1e-6, l1 * l2)
+                cost = area * (1.0 + 10.0 * sin_turn)
+            else:
+                cost = area
+            if cost < best_cost:
+                best_cost = cost
+                best_idx = i
+        poly.pop(best_idx)
+    return poly
+
+
 def extract_silhouette_contour(
     w: int,
     h: int,
@@ -369,7 +426,7 @@ def extract_silhouette_contour(
     max_points: int = 24,
 ):
     """
-    Traces the outer silhouette contour of an ornament on a flat neutral studio backdrop
+    Traces the outer silhouette contour of the largest foreground ornament on a flat neutral studio backdrop
     (samples border corners as background color) and returns normalized (x, y) in [0..1]
     with Unity V-up coordinates ready for clean 2.5D beveled extrusion + planar UV projection!
     """
@@ -387,7 +444,7 @@ def extract_silhouette_contour(
         if dr * dr + dg * dg + db * db > tol2:
             fg[i] = True
 
-    # Find largest connected bounding region via flood-fill from borders -> everything NOT exterior bg is foreground
+    # Exterior flood-fill from borders -> enclosed holes remain solid foreground
     ext = [False] * (w * h)
     stack = []
     for x in range(w):
@@ -411,23 +468,44 @@ def extract_silhouette_contour(
                     ext[ni] = True
                     stack.append((nx, ny))
 
-    solid = [not ext[i] for i in range(w * h)]
-    # Find tight bounding box & leftmost-topmost foreground pixel
+    # Keep strictly the LARGEST connected solid component so stray 1-3 px studio dust specks never hijack tracing!
+    raw_solid = [not ext[i] for i in range(w * h)]
+    visited = [False] * (w * h)
+    best_comp: List[int] = []
+    for idx in range(w * h):
+        if raw_solid[idx] and not visited[idx]:
+            comp = []
+            q = [idx]
+            visited[idx] = True
+            while q:
+                cur_i = q.pop()
+                comp.append(cur_i)
+                cy, cx = divmod(cur_i, w)
+                for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+                    if 0 <= nx < w and 0 <= ny < h:
+                        ni = ny * w + nx
+                        if raw_solid[ni] and not visited[ni]:
+                            visited[ni] = True
+                            q.append(ni)
+            if len(comp) > len(best_comp):
+                best_comp = comp
+
+    solid = [False] * (w * h)
     min_x, min_y, max_x, max_y = w, h, -1, -1
     start = None
-    for y in range(h):
-        for x in range(w):
-            if solid[y * w + x]:
-                if start is None:
-                    start = (x, y)
-                if x < min_x:
-                    min_x = x
-                if x > max_x:
-                    max_x = x
-                if y < min_y:
-                    min_y = y
-                if y > max_y:
-                    max_y = y
+    for idx in best_comp:
+        solid[idx] = True
+        y, x = divmod(idx, w)
+        if start is None or (y < start[1]) or (y == start[1] and x < start[0]):
+            start = (x, y)
+        if x < min_x:
+            min_x = x
+        if x > max_x:
+            max_x = x
+        if y < min_y:
+            min_y = y
+        if y > max_y:
+            max_y = y
     if start is None or max_x <= min_x or max_y <= min_y:
         raise ValueError("No foreground ornament detected against background.")
 
@@ -451,23 +529,7 @@ def extract_silhouette_contour(
             break
         boundary.append(cur)
 
-    # Simplify closed loop via binary-searched Douglas-Peucker until <= max_points
-    # Split at farthest point from start to preserve closed shape cleanly
-    far_idx = max(range(len(boundary)), key=lambda i: (boundary[i][0] - start[0]) ** 2 + (boundary[i][1] - start[1]) ** 2)
-    half1 = boundary[: far_idx + 1]
-    half2 = boundary[far_idx:] + [start]
-    lo, hi = 0.5, max(w, h) * 0.25
-    best = boundary
-    for _ in range(18):
-        mid = (lo + hi) * 0.5
-        s1 = _rdp(half1, mid)
-        s2 = _rdp(half2, mid)
-        merged = s1[:-1] + s2[:-1]
-        if len(merged) <= max_points:
-            best = merged
-            hi = mid
-        else:
-            lo = mid
+    best = _simplify_closed_concave_safe(boundary, max_points=max_points)
 
     bw = max(1, max_x - min_x)
     bh = max(1, max_y - min_y)
@@ -495,7 +557,7 @@ def extract_alpha_cutout_rgba(
     rgb: bytes,
     albedo_rgb: bytes,
     bg_tolerance: float = 20.0,
-    feather: float = 24.0,
+    feather: float = None,
     dilate_px: int = 16,
     chroma_mode: str = "auto",
 ) -> bytes:
@@ -522,9 +584,10 @@ def extract_alpha_cutout_rgba(
 
     alpha = [0] * n
     t0 = max(1.0, bg_tolerance)
-    # On white studio backdrops, anti-aliased leaf edges span a broader luminance drop (~24..132)
-    # so solid core pixels (alpha>=248) cleanly seed inward-to-outward RGB dilation across every 1px edge!
-    t1 = max(t0 + max(1.0, feather), t0 + 108.0) if use_white else (t0 + max(1.0, feather))
+    # Default feather: 108 on white studio backdrops (smooth anti-aliased leaf rim), 24 on blue/neutral.
+    # Explicit user --alpha-feather is always respected instead of being silently clamped up!
+    eff_feather = (108.0 if use_white else 24.0) if feather is None else max(1.0, float(feather))
+    t1 = t0 + eff_feather
 
     for i in range(n):
         k = i * 3
@@ -620,35 +683,56 @@ def extract_alpha_cutout_rgba(
     return bytes(rgba)
 
 
+def compute_bottom_seat_shift(w: int, h: int, rgba: bytes, alpha_thresh: int = 96) -> int:
+    """Returns vertical downward pixel shift needed so lowest opaque pixels sit flush at y = h - 1 (Unity V = 0)."""
+    for y in range(h - 1, -1, -1):
+        row = y * w * 4
+        if any(rgba[row + x * 4 + 3] >= alpha_thresh for x in range(w)):
+            return max(0, (h - 1) - y)
+    return 0
+
+
+def shift_image_down(w: int, h: int, buf: bytes, bpp: int, shift: int, fill_pixel: Tuple[int, ...] = None, clear_alpha: bool = False) -> bytes:
+    """Shifts an RGB (bpp=3) or RGBA (bpp=4) buffer downward by `shift` rows so _D, _N, and _M stay 100% pixel-locked!"""
+    if shift <= 0 or shift >= h:
+        return buf
+    stride = w * bpp
+    out = bytearray(h * stride)
+    for y in range(shift):
+        dst_row = y * stride
+        if fill_pixel is not None:
+            for x in range(w):
+                o = dst_row + x * bpp
+                for c in range(bpp):
+                    out[o + c] = fill_pixel[c]
+        else:
+            out[dst_row : dst_row + stride] = buf[0:stride]
+            if clear_alpha and bpp == 4:
+                for x in range(w):
+                    out[dst_row + x * 4 + 3] = 0
+    for y in range(h - shift):
+        out[(y + shift) * stride : (y + shift + 1) * stride] = buf[y * stride : (y + 1) * stride]
+    return bytes(out)
+
+
 def seat_rgba_flush_bottom(w: int, h: int, rgba: bytes, alpha_thresh: int = 96) -> bytes:
     """
     Shifts an RGBA foliage/grass cutout vertically downward so its lowest opaque pixels sit flush
     on the bottom scanline (y = h - 1 -> Unity V = 0), preventing floating Terrain Detail blades!
     """
-    bottom_y = -1
-    for y in range(h - 1, -1, -1):
-        row = y * w * 4
-        if any(rgba[row + x * 4 + 3] >= alpha_thresh for x in range(w)):
-            bottom_y = y
-            break
-    if bottom_y < 0 or bottom_y >= h - 1:
-        return rgba
-    shift = (h - 1) - bottom_y
-    out = bytearray(w * h * 4)
-    # Fill top vacated rows with top scanline RGB and alpha=0 so mip bleed stays clean
-    for y in range(shift):
-        dst = y * w * 4
-        for x in range(w):
-            o = dst + x * 4
-            s = x * 4
-            out[o] = rgba[s]
-            out[o + 1] = rgba[s + 1]
-            out[o + 2] = rgba[s + 2]
-            out[o + 3] = 0
-    stride = w * 4
-    for y in range(h - shift):
-        out[(y + shift) * stride : (y + shift + 1) * stride] = rgba[y * stride : (y + 1) * stride]
-    return bytes(out)
+    shift = compute_bottom_seat_shift(w, h, rgba, alpha_thresh=alpha_thresh)
+    return shift_image_down(w, h, rgba, bpp=4, shift=shift, clear_alpha=True)
+
+
+def parse_size_spec(spec: str) -> Tuple[int, int]:
+    s = (spec or "0").strip().lower()
+    if s in ("", "0"):
+        return (0, 0)
+    if "x" in s:
+        a, b = s.split("x", 1)
+        return (int(a), int(b))
+    n = int(s)
+    return (n, n)
 
 
 def self_test() -> None:
@@ -679,7 +763,20 @@ def self_test() -> None:
         assert mean_nz > 180, f"Unexpected normal Z mean {mean_nz}"
         contour = extract_silhouette_contour(lw, lh, lrgb, bg_tolerance=18.0, max_points=16)
         assert 6 <= contour["pointCount"] <= 16, f"Unexpected contour count {contour['pointCount']}"
-        # Alpha cutout + White-BG de-matting + seat-bottom self-test (RECOMMENDED default for foliage!)
+        # Verify concave (reflex) notch + stray dust resilience in contour extraction (L-MESH-08)
+        concave_rgb = bytearray([128, 128, 128] * (w * h))
+        concave_rgb[(3 * w + 3) * 3 : (3 * w + 3) * 3 + 3] = bytes([240, 240, 240])  # stray 1px studio dust
+        for y in range(14, 50):
+            for x in range(14, 50):
+                # Deep right-side C-notch (concave bay)
+                if not (24 <= y <= 40 and x >= 32):
+                    concave_rgb[(y * w + x) * 3 : (y * w + x) * 3 + 3] = bytes([215, 190, 140])
+        c_notch = extract_silhouette_contour(w, h, bytes(concave_rgb), bg_tolerance=18.0, max_points=12)
+        assert c_notch["bbox"]["minX"] == 14 and c_notch["bbox"]["minY"] == 14, f"Dust polluted contour bbox: {c_notch['bbox']}"
+        # Must preserve inner concave vertex near x ~= 0.0 (not bridged straight across x = +0.5!)
+        assert any(abs(p["x"]) < 0.15 and 0.20 <= p["y"] <= 0.80 for p in c_notch["points"]), "Concave reflex vertex dropped!"
+
+        # Alpha cutout + White-BG de-matting + synchronized _D/_N/_M seat-bottom + explicit feather test
         white_bg = bytearray(w * h * 3)
         for y in range(h):
             for x in range(w):
@@ -693,13 +790,22 @@ def self_test() -> None:
                 else:
                     white_bg[idx : idx + 3] = bytes([255, 255, 255])
         rgba_w = extract_alpha_cutout_rgba(w, h, bytes(white_bg), bytes(white_bg), dilate_px=6, chroma_mode="auto")
+        rgba_tight = extract_alpha_cutout_rgba(w, h, bytes(white_bg), bytes(white_bg), feather=35.0, dilate_px=6, chroma_mode="white")
+        # Tight explicit feather=35 must yield higher alpha on the 50% edge pixel than default 108!
+        edge_px = (28 * w + 45) * 4 + 3
+        assert rgba_tight[edge_px] > rgba_w[edge_px], "Explicit --alpha-feather < 108 was ignored in white mode"
         assert rgba_w[(28 * w + 32) * 4 + 3] == 255, "White-BG center foliage pixel must be opaque"
         assert rgba_w[3] == 0, "White-BG corner must be transparent"
         # Dilated fringe pixel 2px outside leaf must carry natural olive green (G > R and G > B, NOT white 255!)
         wf = (28 * w + 47) * 4
         assert rgba_w[wf + 3] == 0 and rgba_w[wf + 1] > rgba_w[wf + 2] and rgba_w[wf + 1] < 160, "White-BG mip-bleed/de-matting failed"
-        seated = seat_rgba_flush_bottom(w, h, rgba_w)
+        seat_shift = compute_bottom_seat_shift(w, h, rgba_w)
+        assert seat_shift > 0
+        seated = shift_image_down(w, h, rgba_w, bpp=4, shift=seat_shift, clear_alpha=True)
+        seated_n = shift_image_down(w, h, normal, bpp=3, shift=seat_shift, fill_pixel=(128, 128, 255))
         assert any(seated[((h - 1) * w + x) * 4 + 3] >= 96 for x in range(w)), "seat_rgba_flush_bottom failed"
+        assert seated_n[0:3] == bytes([128, 128, 255]), "Normal top padding after seat-bottom must be flat neutral (128,128,255)"
+        assert parse_size_spec("1024x512") == (1024, 512) and parse_size_spec("512") == (512, 512)
         # Legacy blue chroma screen self-test (kept for pure-white snow/cloud sprites)
         blue_bg = bytearray(w * h * 3)
         for y in range(h):
@@ -735,7 +841,7 @@ def main() -> None:
     parser.add_argument("--out-dir", type=Path, help="Output directory for _D/_N/_M PNGs")
     parser.add_argument("--stem", type=str, help="Output filename stem (e.g. T_Paifang_Trim)")
     parser.add_argument("--box", type=str, default=None, help="Optional normalized crop box x0,y0,x1,y1 before processing")
-    parser.add_argument("--size", type=int, default=0, help="Optional square resize (e.g. 1024 or 512; 0 keeps input size)")
+    parser.add_argument("--size", type=str, default="0", help="Optional resize: N (square NxN) or WxH (e.g. 1024x512; 0 keeps input size)")
     parser.add_argument("--delight", type=float, default=0.45, help="Low-frequency illumination flattening strength (0..1)")
     parser.add_argument("--normal-strength", type=float, default=4.5, help="Tangent-space Normal intensity")
     parser.add_argument("--smoothness", type=float, default=0.16, help="Base URP smoothness for MaskMap A channel")
@@ -751,7 +857,7 @@ def main() -> None:
     parser.add_argument("--chroma-mode", choices=["auto", "white", "blue"], default="auto", help="Alpha cutout key mode (default auto: white-BG un-premultiply de-matting on #FFFFFF; legacy 'blue' for snow/white sprites)")
     parser.add_argument("--seat-bottom", action="store_true", help="Shift RGBA foliage/grass cutout flush to bottom edge (y=h-1 -> Unity V=0) so Terrain Detail blades never float")
     parser.add_argument("--dilate-px", type=int, default=16, help="RGB edge-bleed dilation passes into transparent pixels (default 16)")
-    parser.add_argument("--alpha-feather", type=float, default=24.0, help="Soft edge transition width (default 24)")
+    parser.add_argument("--alpha-feather", type=float, default=None, help="Soft edge transition width (auto: 108 for white BG, 24 for blue/neutral)")
     parser.add_argument("--bg-tolerance", type=float, default=20.0, help="Background color tolerance for contour tracing or alpha cutout")
     parser.add_argument("--max-points", type=int, default=24, help="Max polygon points for 2.5D contour")
     parser.add_argument("--self-test", action="store_true")
@@ -768,9 +874,10 @@ def main() -> None:
     if args.box:
         parts = [float(v.strip()) for v in args.box.split(",")]
         w, h, rgb = crop_rgb(w, h, rgb, *parts)
-    if args.size > 0:
-        rgb = resize_rgb_bilinear(w, h, rgb, args.size, args.size)
-        w = h = args.size
+    rw, rh = parse_size_spec(args.size)
+    if rw > 0 and rh > 0:
+        rgb = resize_rgb_bilinear(w, h, rgb, rw, rh)
+        w, h = rw, rh
     if args.make_seamless > 0.0:
         rgb = make_seamless_rgb(w, h, rgb, band=args.make_seamless)
 
@@ -789,6 +896,7 @@ def main() -> None:
     out_d = args.out_dir / f"{args.stem}_D.png"
     out_n = args.out_dir / f"{args.stem}_N.png"
     out_m = args.out_dir / f"{args.stem}_M.png"
+    seat_shift = 0
     if args.alpha_cutout:
         rgba_d = extract_alpha_cutout_rgba(
             w, h, rgb, albedo,
@@ -798,14 +906,18 @@ def main() -> None:
             chroma_mode=args.chroma_mode,
         )
         if args.seat_bottom:
-            rgba_d = seat_rgba_flush_bottom(w, h, rgba_d)
+            seat_shift = compute_bottom_seat_shift(w, h, rgba_d)
+            if seat_shift > 0:
+                rgba_d = shift_image_down(w, h, rgba_d, bpp=4, shift=seat_shift, clear_alpha=True)
+                normal = shift_image_down(w, h, normal, bpp=3, shift=seat_shift, fill_pixel=(128, 128, 255))
+                mask = shift_image_down(w, h, mask, bpp=4, shift=seat_shift)
         encode_png_rgba(out_d, w, h, rgba_d)
     else:
         encode_png_rgb(out_d, w, h, albedo)
     encode_png_rgb(out_n, w, h, normal)
     encode_png_rgba(out_m, w, h, mask)
 
-    report = {"width": w, "height": h, "albedo": str(out_d), "normal": str(out_n), "maskMap": str(out_m)}
+    report = {"width": w, "height": h, "albedo": str(out_d), "normal": str(out_n), "maskMap": str(out_m), "seatBottomShiftPx": seat_shift}
     if args.tile_preview:
         pw, ph, prgb = make_2x2_preview(w, h, albedo)
         encode_png_rgb(args.tile_preview, pw, ph, prgb)

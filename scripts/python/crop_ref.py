@@ -122,7 +122,7 @@ def load_rgb_any(path: Path):
             ps = (
                 "Add-Type -AssemblyName System.Drawing; "
                 f"$i=[System.Drawing.Image]::FromFile('{str(path).replace(chr(39), chr(39)*2)}'); "
-                f"$i.Save('{str(out_png)}',[System.Drawing.Imaging.ImageFormat]::Png); $i.Dispose()"
+                f"$i.Save('{str(out_png).replace(chr(39), chr(39)*2)}',[System.Drawing.Imaging.ImageFormat]::Png); $i.Dispose()"
             )
             subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=True)
             return _decode_png_stdlib(out_png)

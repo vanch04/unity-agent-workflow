@@ -6,11 +6,11 @@ Reference for [u3d-material-textures](../SKILL.md) (shared by `u3d-asset-generat
 
 | Surface Type | Template | Recommended `image_to_pbr.py` Flags | Unity Import & Material Contract |
 | :--- | :---: | :--- | :--- |
-| **TerrainLayer Ground (Base/Dirt/Moss/Cobble)** | `4A` (Low-Anchor!) | `--size 512 --wrap-x --wrap-y --make-seamless 0.14 --delight 0.48..0.65 --normal-strength <knob> --weathering <knob> --smoothness 0.08..0.16 --tile-preview` | `ASTC 6×6` `_D`/`_M`, `ASTC 5×5` `_N`, `Repeat`, `anisoLevel=4`, staggered `tileSize` (`9–16 m`), pair with `URP_MobileTerrainAntiTile.shader` (`L-TER-05`) |
+| **TerrainLayer Ground (Base/Dirt/Moss/Cobble)** | `4A` (Low-Anchor!) | `--size 512 --wrap-x --wrap-y --make-seamless 0.14 --delight 0.48..0.65 --normal-strength <knob> --weathering <knob> --smoothness 0.08..0.16 --tile-preview` | `ASTC 6×6` `_D`/`_M`, `ASTC 5×5` `_N`, `Repeat`, `anisoLevel=4`, staggered `tileSize` (`9–16 m`), pair with `URP/BIRP_MobileTerrainAntiTile.shader` (`L-TER-05`) |
 | **Architectural Tileable (Stone / Roof / Cliff / Wood)** | `4A` | `--size 512 --wrap-x --wrap-y --make-seamless 0.12 --delight <knob> --normal-strength <knob> --weathering <knob> --weather-style {roof,stone,wood,gold}` | Dedicated square `512²` for ashlar/cliff (`L-PBR-02`); `_OcclusionMap = _M`, `enableInstancing = true` |
 | **Architectural Trim Sheet (Horizontal Bands)** | `4B` | `--size 1024 --wrap-x --delight <knob> --normal-strength <knob> --weathering <knob>` (no `--wrap-y` so bands don't bleed vertically!) | `Repeat` U, `Clamp` V; `wa dang` eave discs locked at `V = 0..0.12` |
 | **2.5D Carved Ornament Cutout (`#808080`)** | `4C` | `--size 512 --delight <knob> --normal-strength <knob> --contour-out <part>.json --max-points 26` | `Clamp` UV; pair face with tileable trim material on extruded side bevels (`L-MESH-08`) |
-| **Botanical Foliage 2×2 Atlas (`#0848D8`)** | `4D` | `--size 1024 --alpha-cutout --chroma-mode blue --dilate-px 14 --delight <knob> --normal-strength <knob>` | `alphaIsTransparency=true`, `mipMapsPreserveCoverage=true`, `alphaCutoffValue=0.45`, bind `URP_MobileFoliageCutout.shader` |
+| **Botanical Foliage / Grass 2×2 Atlas (Pure White `#FFFFFF`)** | `4D` | `--size 1024 --alpha-cutout --chroma-mode white --bg-tolerance 24 --alpha-feather 108 --dilate-px 18 [--seat-bottom] --delight <knob> --normal-strength <knob>` *(reserve `blue` only for pure-white snow/cloud sprites)* | Run `AssetStudyTools.ConfigurePbrTextureSetJson(..., isCutout: true)`: `alphaIsTransparency=true`, `mipMapsPreserveCoverage=true`, `alphaTestReferenceValue=0.42`, `ASTC 6×6`; bind `URP/BIRP_MobileFoliageCutout.shader` or `URP/BIRP_MobileTerrainGrassBlended.shader` |
 
 ## 2. Low-Anchor Anti-Tile Discipline (`L-PBR-04`)
 

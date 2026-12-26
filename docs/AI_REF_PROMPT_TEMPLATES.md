@@ -13,14 +13,14 @@ Mục tiêu cốt lõi: **mọi ảnh được AI gen ra trong cùng một dự 
 > | `2A. Turnaround Elevation` (Front/Side/Rear) | `L61–L96` |
 > | `2B. Top-Down 90° Roof Plan` (công trình đa mái) | `L97–L118` |
 > | `3. Template 3` — Crop Sub-Part Lock | `L119–L149` |
-> | `4A / 4B / 4C / 4D` — Seamless PBR / Trim / 2.5D Cutout / **Botanical Foliage Atlas** | `L150–L227` |
-> | `5. Template 5` — Outpainting ngoài khung & `6. Checklist` | `L228–L269` |
+> | `4A / 4B / 4C / 4D` — Seamless PBR / Trim / 2.5D Cutout / **Botanical Foliage Atlas** | `L150–L230` |
+> | `5. Template 5` — Outpainting ngoài khung & `6. Checklist` | `L231–L272` |
 
 ---
 
 ## 0. Khối Neo Phong Cách Bắt Buộc (`STYLE_ANCHOR`)
 
-Trước khi sinh ảnh cho bất kỳ asset nào, khóa 1 khối `STYLE_ANCHOR` duy nhất cho dự án (lưu trong `<project>/docs/studies/art-direction.md` qua skill `u3d-art-direction`, hoặc `docs/PROJECT_CONTEXT.md`) khớp đúng tỷ lệ `visualStyleMix` (vd: `semi_realistic_pbr`, `handpainted_stylized`, `anime_cel_toon`, `ink_wash_painterly`, hoặc preset mix như `wuxia_jx3d_signature`) và **dán nguyên văn vào đầu mọi prompt**. Không đổi tính từ mô tả phong cách giữa các lần gen!
+Trước khi sinh ảnh cho bất kỳ asset nào, khóa 1 khối `STYLE_ANCHOR` duy nhất cho dự án (lưu trong `<project>/docs/art-direction.md` qua skill `u3d-art-direction`, hoặc `docs/PROJECT_CONTEXT.md`) khớp đúng tỷ lệ `visualStyleMix` (vd: `semi_realistic_pbr`, `handpainted_stylized`, `anime_cel_toon`, `ink_wash_painterly`, hoặc preset mix như `wuxia_jx3d_signature`) và **dán nguyên văn vào đầu mọi prompt**. Không đổi tính từ mô tả phong cách giữa các lần gen!
 
 ```text
 [STYLE_ANCHOR — Dán nguyên văn vào đầu mọi prompt trong cùng dự án]
@@ -204,7 +204,7 @@ Items (exact front orthographic view, strictly matching the approved Master Turn
 Strict rules: 100% straight-on flat orthographic front view, solid uniform #808080 background with ZERO cast shadow or floor line, sharp dark outer outline contrast against #808080, zero overlap between items, zero text or labels.
 ```
 
-### 4D. 2×2 Botanical Foliage & Blossom Cutout Atlas (cho `image_to_pbr.py --alpha-cutout --chroma-mode blue --dilate-px 14`)
+### 4D. 2×2 Botanical Foliage & Grass Cutout Atlas (Nền trắng `#FFFFFF` · `image_to_pbr.py --alpha-cutout --chroma-mode white --dilate-px 18`)
 **Dùng khi:** Tạo cành lá, chùm hoa đào/mai/tùng/trúc hoặc bụi cây hữu cơ cho [u3d-foliage-craft](../skills/u3d-foliage-craft/SKILL.md) mà **tuyệt đối không để viền lem mipmap** (`L-FOL-01`):
 
 ```text

@@ -111,6 +111,156 @@ def composite_overlay(
     return bytes(out), metrics
 
 
+def detect_studio_plinth(w: int, h: int, rgb: bytes, bg_tol: float = 16.0) -> Tuple[float, float, float]:
+    """
+    Auto-detects normalized (x0, x1, yBase) of an isolated asset's bottom plinth band on a flat
+    neutral studio backdrop (samples 4 corners). Uses the bottom 12% vertical slice of the
+    detected silhouette so wide upturned upper roof eaves never distort plinth width (L-REF-02)!
+    """
+    corners = [(2, 2), (w - 3, 2), (2, h - 3), (w - 3, h - 3)]
+    br = sum(rgb[(y * w + x) * 3] for x, y in corners) / 4.0
+    bg = sum(rgb[(y * w + x) * 3 + 1] for x, y in corners) / 4.0
+    bb = sum(rgb[(y * w + x) * 3 + 2] for x, y in corners) / 4.0
+    tol2 = bg_tol * bg_tol * 3.0
+
+    min_y, max_y = h, -1
+    for y in range(h):
+        row = y * w * 3
+        for x in range(w):
+            k = row + x * 3
+            dr, dg, db = rgb[k] - br, rgb[k + 1] - bg, rgb[k + 2] - bb
+            if dr * dr + dg * dg + db * db > tol2:
+                if y < min_y:
+                    min_y = y
+                if y > max_y:
+                    max_y = y
+    if max_y <= min_y:
+        return (0.2, 0.8, 0.85)
+
+    band_top = max(min_y, max_y - max(2, int(round((max_y - min_y) * 0.12))))
+    px0, px1 = w, -1
+    for y in range(band_top, max_y + 1):
+        row = y * w * 3
+        for x in range(w):
+            k = row + x * 3
+            dr, dg, db = rgb[k] - br, rgb[k + 1] - bg, rgb[k + 2] - bb
+            if dr * dr + dg * dg + db * db > tol2:
+                if x < px0:
+                    px0 = x
+                if x > px1:
+                    px1 = x
+    if px1 <= px0:
+        return (0.2, 0.8, (max_y + 0.5) / float(h))
+    return (px0 / float(w), (px1 + 1.0) / float(w), (max_y + 1.0) / float(h))
+
+
+def fit_render_by_plinth(
+    rw: int,
+    rh: int,
+    gw: int,
+    gh: int,
+    gpx: bytes,
+    ref_plinth: Tuple[float, float, float],
+    ren_plinth: Tuple[float, float, float],
+) -> Tuple[bytes, dict]:
+    """
+    Uniformly scales (1:1 aspect, ZERO squish!) and translates the 3D render into ref canvas (rw x rh)
+    so the render's Plinth Width & Y=0 baseline lock pixel-for-pixel onto the reference plinth (L-REF-02).
+    """
+    rx0, rx1, ry_base = ref_plinth
+    gx0, gx1, gy_base = ren_plinth
+    ref_pw = max(2.0, (rx1 - rx0) * rw)
+    ren_pw = max(2.0, (gx1 - gx0) * gw)
+    scale = ref_pw / ren_pw
+
+    ref_cx = (rx0 + rx1) * 0.5 * rw
+    ren_cx = (gx0 + gx1) * 0.5 * gw
+    ref_by = ry_base * rh
+    ren_by = gy_base * gh
+
+    # Background fill sampled from render top-left corner
+    bg_r, bg_g, bg_b = gpx[0], gpx[1], gpx[2]
+    out = bytearray(rw * rh * 3)
+    inv_scale = 1.0 / scale
+    for y in range(rh):
+        sy = int(round((y - ref_by) * inv_scale + ren_by))
+        drow = y * rw * 3
+        if 0 <= sy < gh:
+            srow = sy * gw * 3
+            for x in range(rw):
+                sx = int(round((x - ref_cx) * inv_scale + ren_cx))
+                di = drow + x * 3
+                if 0 <= sx < gw:
+                    si = srow + sx * 3
+                    out[di] = gpx[si]
+                    out[di + 1] = gpx[si + 1]
+                    out[di + 2] = gpx[si + 2]
+                else:
+                    out[di], out[di + 1], out[di + 2] = bg_r, bg_g, bg_b
+        else:
+            for x in range(rw):
+                di = drow + x * 3
+                out[di], out[di + 1], out[di + 2] = bg_r, bg_g, bg_b
+
+    align_info = {
+        "refPlinthNorm": [round(rx0, 4), round(rx1, 4), round(ry_base, 4)],
+        "renPlinthNorm": [round(gx0, 4), round(gx1, 4), round(gy_base, 4)],
+        "refPlinthWidthPx": round(ref_pw, 1),
+        "uniformScale": round(scale, 4),
+    }
+    return bytes(out), align_info
+
+
+def draw_plinth_rulers(w: int, h: int, rgb: bytes, ref_plinth: Tuple[float, float, float]) -> bytes:
+    """Draws Y=0 gold baseline, Plinth Left/Right guide ticks, and 10% height sub-band rulers (L-REF-02)."""
+    out = bytearray(rgb)
+    rx0, rx1, ry_base = ref_plinth
+    px0 = max(0, min(w - 1, int(round(rx0 * w))))
+    px1 = max(0, min(w - 1, int(round(rx1 * w))))
+    py_base = max(0, min(h - 1, int(round(ry_base * h))))
+    pw = max(10, px1 - px0)
+
+    def blend_px(x: int, y: int, cr: int, cg: int, cb: int, a: float) -> None:
+        if 0 <= x < w and 0 <= y < h:
+            k = (y * w + x) * 3
+            inv = 1.0 - a
+            out[k] = int(out[k] * inv + cr * a)
+            out[k + 1] = int(out[k + 1] * inv + cg * a)
+            out[k + 2] = int(out[k + 2] * inv + cb * a)
+
+    # Horizontal sub-band lines every 10% of plinth width upward from Y=0
+    step = max(8, int(round(pw * 0.10)))
+    band_idx = 0
+    y = py_base
+    while y >= 0:
+        is_major = (band_idx % 5 == 0)
+        for x in range(0, w, 1 if band_idx == 0 else (2 if is_major else 4)):
+            if band_idx == 0:
+                blend_px(x, y, 255, 215, 40, 0.85)  # Gold Y=0 baseline
+            elif is_major:
+                blend_px(x, y, 255, 220, 90, 0.48)
+            else:
+                blend_px(x, y, 210, 230, 255, 0.28)
+        band_idx += 1
+        y = py_base - band_idx * step
+
+    # Vertical Plinth Left, Center, and Right reference lines
+    pcx = (px0 + px1) // 2
+    for vx, col, alpha_v in ((px0, (255, 175, 45), 0.65), (px1, (255, 175, 45), 0.65), (pcx, (120, 240, 255), 0.40)):
+        for y in range(0, h, 3):
+            blend_px(vx, y, col[0], col[1], col[2], alpha_v)
+    return bytes(out)
+
+
+def parse_plinth_arg(spec: str, w: int, h: int, rgb: bytes) -> Tuple[float, float, float]:
+    if not spec or spec.strip().lower() == "auto":
+        return detect_studio_plinth(w, h, rgb)
+    parts = [float(p.strip()) for p in spec.split(",")]
+    if len(parts) != 3:
+        raise ValueError(f"Plinth spec '{spec}' must be 'auto' or 'x0,x1,yBase' in [0..1]")
+    return (parts[0], parts[1], parts[2])
+
+
 def self_test() -> None:
     with tempfile.TemporaryDirectory(prefix="u3d-overlay-test-") as tmp:
         td = Path(tmp)
@@ -135,14 +285,40 @@ def self_test() -> None:
         ow, oh, _ = load_rgb_any(out)
         assert (ow, oh) == (w, h)
         assert metrics["renderEdgeCoveragePct"] > 0.5, metrics
+
+        # Plinth-Anchored 50/50 elevation overlay self-test (L-REF-02: uniform scale, zero squish!)
+        p_ref = bytearray([128, 128, 128] * (w * h))
+        p_ren = bytearray([128, 128, 128] * (w * h))
+        # Wide roof + narrower plinth in ref (x=50..110, base y=85) vs zoomed-out render (x=65..95, base y=90)
+        for y in range(30, 55):
+            for x in range(30, 130):
+                p_ref[(y * w + x) * 3 : (y * w + x) * 3 + 3] = bytes([60, 140, 110])
+        for y in range(55, 86):
+            for x in range(50, 110):
+                p_ref[(y * w + x) * 3 : (y * w + x) * 3 + 3] = bytes([185, 175, 160])
+        for y in range(62, 75):
+            for x in range(55, 105):
+                p_ren[(y * w + x) * 3 : (y * w + x) * 3 + 3] = bytes([60, 140, 110])
+        for y in range(75, 91):
+            for x in range(65, 95):
+                p_ren[(y * w + x) * 3 : (y * w + x) * 3 + 3] = bytes([185, 175, 160])
+        rp = detect_studio_plinth(w, h, bytes(p_ref))
+        gp = detect_studio_plinth(w, h, bytes(p_ren))
+        fitted, align = fit_render_by_plinth(w, h, w, h, bytes(p_ren), rp, gp)
+        assert 1.85 <= align["uniformScale"] <= 2.15, f"Expected ~2.0x plinth uniform scale, got {align}"
+        ruled = draw_plinth_rulers(w, h, fitted, rp)
+        assert len(ruled) == w * h * 3
     print("PASS overlay_compare self-test")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("reference", nargs="?", type=Path, help="Original oblique reference PNG or JPG")
+    parser.add_argument("reference", nargs="?", type=Path, help="Original oblique reference or turnaround panel PNG/JPG")
     parser.add_argument("render", nargs="?", type=Path, help="Calibrated Unity camera capture PNG or JPG")
     parser.add_argument("--out", type=Path, help="Output Direct-Overlay PNG path")
+    parser.add_argument("--mode", choices=("full", "plinth"), default="full", help="'full' stretches render to ref frame; 'plinth' locks uniform 1:1 Plinth Width + Y=0 baseline with sub-band rulers (L-REF-02)")
+    parser.add_argument("--ref-plinth", type=str, default="auto", help="Normalized x0,x1,yBase of plinth in reference (or 'auto' for studio backdrop)")
+    parser.add_argument("--ren-plinth", type=str, default="auto", help="Normalized x0,x1,yBase of plinth in Unity render (or 'auto' for studio backdrop)")
     parser.add_argument("--alpha", type=float, default=0.46, help="Render blend opacity over ref (default 0.46)")
     parser.add_argument("--edge-strength", type=float, default=0.65, help="Cyan Sobel edge highlight strength (default 0.65)")
     parser.add_argument("--topdown-ref", type=Path, default=None, help="Optional rectified ground top-down PNG for 2x2 gate sheet")
@@ -159,12 +335,22 @@ def main() -> None:
 
     rw, rh, rpx = load_rgb_any(args.reference)
     gw, gh, gpx = load_rgb_any(args.render)
-    gpx_fit = resize_nn_rgb(gpx, gw, gh, rw, rh)
-    ov_rgb, metrics = composite_overlay(rw, rh, rpx, gpx_fit, alpha=args.alpha, edge_strength=args.edge_strength)
+    plinth_align = None
+    if args.mode == "plinth":
+        ref_p = parse_plinth_arg(args.ref_plinth, rw, rh, rpx)
+        ren_p = parse_plinth_arg(args.ren_plinth, gw, gh, gpx)
+        gpx_fit, plinth_align = fit_render_by_plinth(rw, rh, gw, gh, gpx, ref_p, ren_p)
+        ov_rgb, metrics = composite_overlay(rw, rh, rpx, gpx_fit, alpha=args.alpha, edge_strength=args.edge_strength)
+        ov_rgb = draw_plinth_rulers(rw, rh, ov_rgb, ref_p)
+    else:
+        gpx_fit = resize_nn_rgb(gpx, gw, gh, rw, rh)
+        ov_rgb, metrics = composite_overlay(rw, rh, rpx, gpx_fit, alpha=args.alpha, edge_strength=args.edge_strength)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     encode_png_rgb(args.out, rw, rh, ov_rgb)
 
-    result = {"out": str(args.out), "metrics": metrics}
+    result = {"out": str(args.out), "mode": args.mode, "metrics": metrics}
+    if plinth_align is not None:
+        result["plinthAlignment"] = plinth_align
     if args.out_sheet and args.topdown_ref and args.topdown_unity:
         args.out_sheet.parent.mkdir(parents=True, exist_ok=True)
         sheet_info = build_sheet(

@@ -41,7 +41,7 @@ unity-agent-workflow/
 │   ├── python/                  # 13 công cụ Python (validate_pack, query_asset_catalog, rectify, spatial_solver, terrain_mask, image_to_pbr, verify_terrain_grass_blend, ...)
 │   └── unity/
 │       ├── Checks/              # 6 C# ngoài Assets/ (BootstrapAiSandbox, VerifySceneGeometry, IndexAssetLibrary, ExportAiAssetReport, AuditMobileBudget, SampleSceneProbe)
-│       ├── Tools/               # LevelAssemblyTools.cs (xếp trực tiếp source read-only, tường/rào JSON, mượt bờ biển Gaussian, chụp Self-QA)
+│       ├── Tools/               # AssetStudyTools.cs (audit mesh/winding, ASTC, chụp Study 16:9 + turntable 4 góc) & LevelAssemblyTools.cs (xếp source read-only, tường/rào JSON, mượt bờ biển)
 │       └── Templates/           # 2 C# Builders + 6 shaders 1:1 URP/BIRP (FoliageCutout, TerrainAntiTile, TerrainGrassBlended)
 └── docs/                        # Đặc tả kỹ thuật tinh gọn + mẫu khởi tạo dự án
     ├── PROJECT_STRUCTURE_RULES.md

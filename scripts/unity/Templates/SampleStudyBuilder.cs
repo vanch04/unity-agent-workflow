@@ -1,27 +1,30 @@
-using System.IO;
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 /// <summary>
-/// Template Editor-time procedural builder kept OUTSIDE Assets/ and executed via:
-///   unity command script run --project-path <project> --caller plugin --skill u3d-reference-architecture \
+/// Pipeline-agnostic (URP + BIRP) Unity 6 Editor-time procedural builder template kept OUTSIDE Assets/.
+/// Run with 0 domain reloads via:
+///   unity command script run --project-path <project> --caller plugin --skill u3d-mesh-architecture -- \
 ///     --file AgentBuilders/SampleStudyBuilder.cs --entry SampleStudyBuilder.Build
 ///
-/// Demonstrates four Unity 6 best practices:
-/// 1. Problem decomposition into small focused parts (Foundation / ExternalWalls / Roof / LOD / Presentation).
-/// 2. URP 6 Lit Material asset creation/loading (never Built-in Default-Diffuse, which renders magenta in URP).
-/// 3. GUID-preserving in-place Mesh asset updates (CopySerialized) so referencing Scenes/Prefabs never lose links.
-/// 4. Clean Study vs. MainWorld separation via includePresentation flag.
+/// Demonstrates six Unity 6 Stage 2 best practices (u3d-mesh-architecture / L-MESH-05..11):
+/// 1. Modular single-material semantic children (Foundation / ExternalWalls / Roof) with positive scale.
+/// 2. Pipeline-agnostic Lit Material creation (URP/Lit on URP, Standard on BIRP) with GPU Instancing ON.
+/// 3. Multi-submesh-safe GUID-preserving in-place Mesh updates (Clear + direct buffers + UploadMeshData(false)).
+/// 4. Outward-verified Unity LH winding + world-meter planar UVs + mandatory -0.40 m subterranean skirt.
+/// 5. Unity 6.7 warning-free static flags (BatchingStatic | ReflectionProbeStatic | ContributeGI).
+/// 6. Clean Prefab hygiene: NEVER bake Study ground slabs into Prefabs (use AssetStudyTools.CaptureStudySheetJson).
 /// </summary>
 public static class SampleStudyBuilder
 {
-    private const string OutputRoot = "Assets/_AI_Generated";
-    private const string MeshRoot = OutputRoot + "/Meshes/Buildings/SampleStudy";
-    private const string MaterialRoot = OutputRoot + "/Materials/Architecture/SampleStudy";
-    private const string PrefabPath = OutputRoot + "/Prefabs/Buildings/SampleStudy.prefab";
+    private const string OutputRoot = "Assets/_AI_Generated/Shared/Generated/SampleStudy";
+    private const string MeshRoot = OutputRoot + "/Meshes";
+    private const string MaterialRoot = OutputRoot + "/Materials";
+    private const string PrefabPath = OutputRoot + "/PF_SampleStudy.prefab";
 
-    // Explicit URP Rendering Layer Masks (must match docs/PROJECT_CONTEXT.md):
+    // Explicit URP Rendering Layer Masks (ignored cleanly on BIRP):
     private const uint LayerDefault = 1u << 0;
     private const uint LayerReflectionCasters = 1u << 1;
     private const uint LayerRainCatchment = 1u << 2;
@@ -29,44 +32,38 @@ public static class SampleStudyBuilder
 
     public static string Build()
     {
-        return BuildWithArgs(84261, false);
+        return BuildWithSeed(84261);
     }
 
-    public static string BuildWithArgs(int seed, bool includePresentation)
+    public static string BuildWithSeed(int seed)
     {
         EnsureFolderPath(MeshRoot);
         EnsureFolderPath(MaterialRoot);
-        EnsureFolderPath(OutputRoot + "/Prefabs/Buildings");
 
+        bool isUrp = IsUrpActive();
         var rng = new System.Random(seed);
-        var stoneMat = EnsureUrpLitMaterial(MaterialRoot + "/SampleStone.mat", new Color(0.58f, 0.56f, 0.52f));
-        var plasterMat = EnsureUrpLitMaterial(MaterialRoot + "/SamplePlaster.mat", new Color(0.84f, 0.81f, 0.74f));
-        var roofMat = EnsureUrpLitMaterial(MaterialRoot + "/SampleRoofTile.mat", new Color(0.36f, 0.34f, 0.32f));
+        var stoneMat = EnsureLitMaterial(MaterialRoot + "/M_SampleStone.mat", new Color(0.58f, 0.56f, 0.52f), 0.14f, isUrp);
+        var plasterMat = EnsureLitMaterial(MaterialRoot + "/M_SamplePlaster.mat", new Color(0.84f, 0.81f, 0.74f), 0.12f, isUrp);
+        var roofMat = EnsureLitMaterial(MaterialRoot + "/M_SampleRoofTile.mat", new Color(0.36f, 0.34f, 0.32f), 0.22f, isUrp);
 
-        var root = new GameObject("SampleStudy");
+        var root = new GameObject("PF_SampleStudy");
 
         try
         {
-            // Decompose structural groups so Study Scenes can toggle Roof / ExternalWalls independently.
-            var foundation = BuildFoundation(root.transform, stoneMat);
-            var walls = BuildExternalWalls(root.transform, plasterMat);
-            var roof = BuildRoof(root.transform, roofMat);
+            // Modular single-material semantic children (L-MESH-10)
+            var foundation = BuildFoundation(root.transform, stoneMat, isUrp);
+            var walls = BuildExternalWalls(root.transform, plasterMat, isUrp);
+            var roof = BuildRoof(root.transform, roofMat, isUrp);
 
             AttachLodGroup(root, foundation, walls, roof);
 
-            // Optional studio island ONLY for isolated Study mode, never in MainWorld Prefabs.
-            if (includePresentation)
-            {
-                BuildPresentationIsland(root.transform, stoneMat);
-            }
-
-            // Use independent per-asset RNG stream instead of reading scene-wide RNG state.
+            // Deterministic per-asset RNG stream (never global UnityEngine.Random state)
             _ = rng.Next();
 
             PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            return $"Baked {PrefabPath} (seed={seed}, presentation={includePresentation}, GUID-safe=true)";
+            return $"Baked {PrefabPath} (pipeline={(isUrp ? "URP" : "BIRP")}, seed={seed}, skirt=-0.40m, GUID-safe=true)";
         }
         finally
         {
@@ -74,21 +71,22 @@ public static class SampleStudyBuilder
         }
     }
 
-    private static Renderer BuildFoundation(Transform parent, Material material)
+    private static Renderer BuildFoundation(Transform parent, Material material, bool isUrp)
     {
-        var go = new GameObject("Foundation");
+        var go = new GameObject("Stone_FoundationPlinth");
         go.transform.SetParent(parent, false);
         ApplyStaticFlags(go);
 
-        var mesh = CreateBoxMesh("PlinthMesh", new Vector3(6.2f, 0.35f, 4.4f), new Vector3(0f, 0.175f, 0f));
-        var sharedMesh = SaveOrUpdateMeshAsset(mesh, MeshRoot + "/PlinthMesh.asset");
+        // Mandatory -0.40 m subterranean skirt (Y = -0.40..0.35 m) so sloped terrains never expose floating bottoms
+        var mesh = CreateWorldUvBoxMesh("SM_Sample_Plinth", 6.2f, 0.75f, 4.4f, new Vector3(0f, -0.025f, 0f), 0.50f);
+        var sharedMesh = SaveOrUpdateMeshAsset(mesh, MeshRoot + "/SM_Sample_Plinth.asset");
 
         var mf = go.AddComponent<MeshFilter>();
         mf.sharedMesh = sharedMesh;
 
         var mr = go.AddComponent<MeshRenderer>();
         mr.sharedMaterial = material;
-        mr.renderingLayerMask = ArchitectureMask;
+        if (isUrp) mr.renderingLayerMask = ArchitectureMask;
 
         var col = go.AddComponent<BoxCollider>();
         col.center = new Vector3(0f, 0.175f, 0f);
@@ -96,50 +94,51 @@ public static class SampleStudyBuilder
         return mr;
     }
 
-    private static Renderer BuildExternalWalls(Transform parent, Material material)
+    private static Renderer BuildExternalWalls(Transform parent, Material material, bool isUrp)
     {
-        var go = new GameObject("ExternalWalls");
+        var go = new GameObject("Wall_MainBody");
         go.transform.SetParent(parent, false);
         ApplyStaticFlags(go);
 
-        var mesh = CreateBoxMesh("WallShellMesh", new Vector3(5.8f, 2.5f, 4.0f), new Vector3(0f, 1.6f, 0f));
-        var sharedMesh = SaveOrUpdateMeshAsset(mesh, MeshRoot + "/WallShellMesh.asset");
+        var mesh = CreateWorldUvBoxMesh("SM_Sample_Walls", 5.8f, 2.5f, 4.0f, new Vector3(0f, 1.60f, 0f), 0.45f);
+        var sharedMesh = SaveOrUpdateMeshAsset(mesh, MeshRoot + "/SM_Sample_Walls.asset");
 
         var mf = go.AddComponent<MeshFilter>();
         mf.sharedMesh = sharedMesh;
 
         var mr = go.AddComponent<MeshRenderer>();
         mr.sharedMaterial = material;
-        mr.renderingLayerMask = ArchitectureMask;
+        if (isUrp) mr.renderingLayerMask = ArchitectureMask;
 
         var col = go.AddComponent<BoxCollider>();
-        col.center = new Vector3(0f, 1.6f, 0f);
+        col.center = new Vector3(0f, 1.60f, 0f);
         col.size = new Vector3(5.8f, 2.5f, 4.0f);
         return mr;
     }
 
-    private static Renderer BuildRoof(Transform parent, Material material)
+    private static Renderer BuildRoof(Transform parent, Material material, bool isUrp)
     {
-        var go = new GameObject("Roof");
+        var go = new GameObject("Roof_MainCanopy");
         go.transform.SetParent(parent, false);
         ApplyStaticFlags(go);
 
-        var mesh = CreateBoxMesh("RoofMassMesh", new Vector3(6.6f, 0.65f, 4.8f), new Vector3(0f, 3.175f, 0f));
-        var sharedMesh = SaveOrUpdateMeshAsset(mesh, MeshRoot + "/RoofMassMesh.asset");
+        // Seat roof base 2 cm clear of wall top / overlapped cleanly (zero coplanar Z-fighting, L-MESH-11)
+        var mesh = CreateWorldUvBoxMesh("SM_Sample_Roof", 6.6f, 0.65f, 4.8f, new Vector3(0f, 3.195f, 0f), 0.55f);
+        var sharedMesh = SaveOrUpdateMeshAsset(mesh, MeshRoot + "/SM_Sample_Roof.asset");
 
         var mf = go.AddComponent<MeshFilter>();
         mf.sharedMesh = sharedMesh;
 
         var mr = go.AddComponent<MeshRenderer>();
         mr.sharedMaterial = material;
-        mr.renderingLayerMask = ArchitectureMask;
+        if (isUrp) mr.renderingLayerMask = ArchitectureMask;
         return mr;
     }
 
     private static void AttachLodGroup(GameObject root, params Renderer[] lod0Renderers)
     {
         var lodGroup = root.AddComponent<LODGroup>();
-        // Baseline 1-tier LODGroup with cull threshold; expand with simplified LOD1 mesh as geometry grows.
+        // Baseline Tier-A/B LODGroup; expand with LOD1/LOD2 meshes for Tier C (>1,200 tris) assets.
         lodGroup.SetLODs(new[]
         {
             new LOD(0.02f, lod0Renderers)
@@ -147,96 +146,125 @@ public static class SampleStudyBuilder
         lodGroup.RecalculateBounds();
     }
 
-    private static void BuildPresentationIsland(Transform parent, Material material)
-    {
-        var island = new GameObject("PresentationIsland");
-        island.transform.SetParent(parent, false);
-
-        var mesh = CreateBoxMesh("PresentationPlinthMesh", new Vector3(9.0f, 0.4f, 7.0f), new Vector3(0f, -0.2f, 0f));
-        var sharedMesh = SaveOrUpdateMeshAsset(mesh, MeshRoot + "/PresentationPlinthMesh.asset");
-
-        var mf = island.AddComponent<MeshFilter>();
-        mf.sharedMesh = sharedMesh;
-
-        var mr = island.AddComponent<MeshRenderer>();
-        mr.sharedMaterial = material;
-        mr.renderingLayerMask = LayerDefault;
-    }
-
     private static void ApplyStaticFlags(GameObject go)
     {
+        // Unity 6.7 clean flags (omits deprecated OccluderStatic/OccludeeStatic CS0618 per L-MESH-06)
         GameObjectUtility.SetStaticEditorFlags(
             go,
             StaticEditorFlags.ContributeGI |
-            StaticEditorFlags.OccluderStatic |
-            StaticEditorFlags.OccludeeStatic |
             StaticEditorFlags.BatchingStatic |
             StaticEditorFlags.ReflectionProbeStatic);
     }
 
-    private static Material EnsureUrpLitMaterial(string assetPath, Color baseColor)
+    private static bool IsUrpActive()
+    {
+        var rp = QualitySettings.renderPipeline != null
+            ? QualitySettings.renderPipeline
+            : GraphicsSettings.defaultRenderPipeline;
+        return rp != null && rp.GetType().Name.IndexOf("Universal", System.StringComparison.OrdinalIgnoreCase) >= 0;
+    }
+
+    private static Material EnsureLitMaterial(string assetPath, Color baseColor, float smoothness, bool isUrp)
     {
         var existing = AssetDatabase.LoadAssetAtPath<Material>(assetPath);
         if (existing != null)
         {
+            existing.enableInstancing = true;
+            EditorUtility.SetDirty(existing);
             return existing;
         }
 
-        var shader = Shader.Find("Universal Render Pipeline/Lit");
-        Material mat;
-        if (shader != null)
+        Shader shader = isUrp
+            ? Shader.Find("Universal Render Pipeline/Lit")
+            : Shader.Find("Standard");
+
+        if (shader == null && GraphicsSettings.currentRenderPipeline != null &&
+            GraphicsSettings.currentRenderPipeline.defaultMaterial != null)
         {
-            mat = new Material(shader);
-            mat.SetColor("_BaseColor", baseColor);
-            mat.SetFloat("_Smoothness", 0.18f);
+            shader = GraphicsSettings.currentRenderPipeline.defaultMaterial.shader;
         }
-        else if (GraphicsSettings.currentRenderPipeline != null &&
-                 GraphicsSettings.currentRenderPipeline.defaultMaterial != null)
-        {
-            mat = new Material(GraphicsSettings.currentRenderPipeline.defaultMaterial);
-            if (mat.HasProperty("_BaseColor"))
-            {
-                mat.SetColor("_BaseColor", baseColor);
-            }
-        }
-        else
+        if (shader == null)
         {
             throw new System.InvalidOperationException(
-                "URP shader 'Universal Render Pipeline/Lit' not found. Confirm the project uses URP before running builders.");
+                $"Could not resolve {(isUrp ? "Universal Render Pipeline/Lit" : "Standard")} shader.");
         }
+
+        var mat = new Material(shader);
+        if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseColor);
+        if (mat.HasProperty("_Color")) mat.SetColor("_Color", baseColor);
+        if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", smoothness);
+        if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", smoothness);
+        mat.enableInstancing = true;
 
         AssetDatabase.CreateAsset(mat, assetPath);
         return AssetDatabase.LoadAssetAtPath<Material>(assetPath);
     }
 
-    private static Mesh CreateBoxMesh(string name, Vector3 size, Vector3 center)
+    /// <summary>
+    /// Builds a closed 6-face outward-wound Unity Left-Handed box with uniform world-meter planar UVs (L-MESH-05 / L-MESH-11).
+    /// </summary>
+    private static Mesh CreateWorldUvBoxMesh(string name, float width, float height, float depth, Vector3 center, float uvPerMeter)
     {
-        var temp = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        try
+        var verts = new List<Vector3>(24);
+        var norms = new List<Vector3>(24);
+        var uvs = new List<Vector2>(24);
+        var tris = new List<int>(36);
+
+        float hx = width * 0.5f, hy = height * 0.5f, hz = depth * 0.5f;
+        Vector3 b0 = center + new Vector3(-hx, -hy, -hz), b1 = center + new Vector3(hx, -hy, -hz);
+        Vector3 b2 = center + new Vector3(hx, -hy, hz), b3 = center + new Vector3(-hx, -hy, hz);
+        Vector3 t0 = center + new Vector3(-hx, hy, -hz), t1 = center + new Vector3(hx, hy, -hz);
+        Vector3 t2 = center + new Vector3(hx, hy, hz), t3 = center + new Vector3(-hx, hy, hz);
+
+        void AddQuad(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Vector3 expectedOutward)
         {
-            var src = temp.GetComponent<MeshFilter>().sharedMesh;
-            var mesh = Object.Instantiate(src);
-            mesh.name = name;
-            var verts = mesh.vertices;
-            for (int i = 0; i < verts.Length; i++)
+            int idx = verts.Count;
+            Vector3 uDir = p1 - p0, vDir = p3 - p0;
+            float uLen = uDir.magnitude * uvPerMeter;
+            float vLen = vDir.magnitude * uvPerMeter;
+            Vector3 n = expectedOutward.normalized;
+
+            verts.Add(p0); verts.Add(p1); verts.Add(p2); verts.Add(p3);
+            norms.Add(n); norms.Add(n); norms.Add(n); norms.Add(n);
+            uvs.Add(new Vector2(0f, 0f));
+            uvs.Add(new Vector2(uLen, 0f));
+            uvs.Add(new Vector2(uLen, vLen));
+            uvs.Add(new Vector2(0f, vLen));
+
+            // Unity LH outward winding check
+            Vector3 gN = Vector3.Cross(p3 - p0, p1 - p0);
+            if (Vector3.Dot(gN, n) >= 0f)
             {
-                verts[i] = Vector3.Scale(verts[i], size) + center;
+                tris.Add(idx); tris.Add(idx + 3); tris.Add(idx + 1);
+                tris.Add(idx + 1); tris.Add(idx + 3); tris.Add(idx + 2);
             }
-            mesh.vertices = verts;
-            mesh.RecalculateBounds();
-            mesh.RecalculateNormals();
-            return mesh;
+            else
+            {
+                tris.Add(idx); tris.Add(idx + 1); tris.Add(idx + 3);
+                tris.Add(idx + 1); tris.Add(idx + 2); tris.Add(idx + 3);
+            }
         }
-        finally
-        {
-            Object.DestroyImmediate(temp);
-        }
+
+        AddQuad(b0, b1, t1, t0, Vector3.back);
+        AddQuad(b1, b2, t2, t1, Vector3.right);
+        AddQuad(b2, b3, t3, t2, Vector3.forward);
+        AddQuad(b3, b0, t0, t3, Vector3.left);
+        AddQuad(t0, t1, t2, t3, Vector3.up);
+        AddQuad(b3, b2, b1, b0, Vector3.down);
+
+        var mesh = new Mesh { name = name };
+        mesh.SetVertices(verts);
+        mesh.SetNormals(norms);
+        mesh.SetUVs(0, uvs);
+        mesh.SetTriangles(tris, 0);
+        mesh.RecalculateTangents();
+        mesh.RecalculateBounds();
+        return mesh;
     }
 
     /// <summary>
-    /// Updates an existing Mesh asset in-place so its .meta GUID stays stable across rebuilds
-    /// AND immediately refreshes Unity 6 GPU/disk mesh buffers (Clear + direct array copy + UploadMeshData).
-    /// Avoids DeleteAsset + CreateAsset, which breaks references in Scenes and Prefabs.
+    /// Updates an existing Mesh asset in-place so its .meta GUID stays stable across rebuilds,
+    /// preserves multi-submesh topologies, and immediately refreshes Unity 6 GPU buffers.
     /// </summary>
     private static Mesh SaveOrUpdateMeshAsset(Mesh freshMesh, string assetPath)
     {
@@ -248,11 +276,18 @@ public static class SampleStudyBuilder
             existing.indexFormat = freshMesh.indexFormat;
             existing.vertices = freshMesh.vertices;
             existing.normals = freshMesh.normals;
-            existing.tangents = freshMesh.tangents;
             existing.colors = freshMesh.colors;
             existing.uv = freshMesh.uv;
             existing.uv2 = freshMesh.uv2;
-            existing.triangles = freshMesh.triangles;
+            existing.subMeshCount = freshMesh.subMeshCount;
+            for (int s = 0; s < freshMesh.subMeshCount; s++)
+            {
+                existing.SetTriangles(freshMesh.GetTriangles(s), s);
+            }
+            if (freshMesh.tangents != null && freshMesh.tangents.Length == freshMesh.vertexCount)
+                existing.tangents = freshMesh.tangents;
+            else
+                existing.RecalculateTangents();
             existing.RecalculateBounds();
             existing.UploadMeshData(false);
             EditorUtility.SetDirty(existing);
@@ -260,6 +295,7 @@ public static class SampleStudyBuilder
             return existing;
         }
 
+        freshMesh.UploadMeshData(false);
         AssetDatabase.CreateAsset(freshMesh, assetPath);
         return AssetDatabase.LoadAssetAtPath<Mesh>(assetPath);
     }

@@ -58,6 +58,7 @@ public class AuditBudgetReportData
     public int instancingDisabledMaterialCount;
     public int uniqueTextureCount;
     public int heavyMeshColliderCount;
+    public int negativeScaleRendererCount;
     public bool passed;
     public string[] errors;
     public string[] warnings;
@@ -117,6 +118,7 @@ public static class AuditMobileBudget
         var groupStats = new Dictionary<string, (int tris, int renderers, bool hasLod)>();
         int instancingDisabledMaterials = 0;
         int heavyMeshColliders = 0;
+        int negativeScaleRenderers = 0;
 
         // Identify renderers that belong ONLY to LOD1/LOD2 so we count LOD0 accurately.
         var secondaryLodRenderers = new HashSet<Renderer>();
@@ -171,6 +173,22 @@ public static class AuditMobileBudget
             totalTris += tris;
             activeRenderers++;
 
+            // L-MESH-10: Detect mirrored negative scale on active renderers (use rot Y=180 instead)
+            Vector3 ls = r.transform.lossyScale;
+            if (ls.x < -1e-4f || ls.y < -1e-4f || ls.z < -1e-4f)
+            {
+                negativeScaleRenderers++;
+                warnings.Add($"Renderer '{r.name}' has negative scale ({ls.x:F2},{ls.y:F2},{ls.z:F2}); prefer positive scale + Y rotation (L-MESH-10).");
+            }
+
+            // L-REF-05: Forbid baking Study ground slabs inside Prefabs
+            if ((r.name.IndexOf("StudyOnly_Y0_GroundBaseline", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                 r.name.IndexOf("PresentationIsland", StringComparison.OrdinalIgnoreCase) >= 0) &&
+                PrefabUtility.GetOutermostPrefabInstanceRoot(r.gameObject) != null)
+            {
+                errors.Add($"Study helper '{r.name}' is baked inside Prefab '{PrefabUtility.GetOutermostPrefabInstanceRoot(r.gameObject).name}' (L-REF-05).");
+            }
+
             string groupKey = GetLogicalAssetKey(r.transform);
             bool hasLod = r.GetComponentInParent<LODGroup>() != null;
             if (groupStats.TryGetValue(groupKey, out var cur))
@@ -199,9 +217,9 @@ public static class AuditMobileBudget
             }
         }
 
-        if (!isUrp && instancingDisabledMaterials > 0)
+        if (instancingDisabledMaterials > 0)
         {
-            warnings.Add($"{instancingDisabledMaterials}/{uniqueMaterials.Count} unique BIRP materials have GPU Instancing disabled.");
+            warnings.Add($"{instancingDisabledMaterials}/{uniqueMaterials.Count} unique {detectedPipeline} materials have GPU Instancing disabled (L-PBR-03).");
         }
 
         // Audit MeshColliders
@@ -298,6 +316,7 @@ public static class AuditMobileBudget
             instancingDisabledMaterialCount = instancingDisabledMaterials,
             uniqueTextureCount = uniqueTextures.Count,
             heavyMeshColliderCount = heavyMeshColliders,
+            negativeScaleRendererCount = negativeScaleRenderers,
             passed = errors.Count == 0,
             errors = errors.ToArray(),
             warnings = warnings.ToArray(),
@@ -363,6 +382,8 @@ public static class AuditMobileBudget
                             warnings.Add($"Texture '{t2d.name}' has Read/Write Enabled.");
                         if (!imp.mipmapEnabled && t2d.width >= 256)
                             warnings.Add($"World texture '{t2d.name}' has Mipmaps disabled.");
+                        if (imp.alphaIsTransparency && !imp.mipMapsPreserveCoverage && t2d.width >= 256)
+                            warnings.Add($"Cutout texture '{t2d.name}' has mipMapsPreserveCoverage=false (L-FOL-01).");
                     }
                 }
             }

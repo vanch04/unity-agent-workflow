@@ -108,8 +108,8 @@ Mọi công đoạn từ phân tích ảnh Ref, sinh Asset, sculpt Terrain đế
 ### 4.3. Quy ước Đặt tên & Cấu trúc Prefab (`Assets/_AI_Generated/` + `Assets/`)
 ```text
 Assets/
-├── Data/{Layout,Contours}/        # Catalogs: ScaleSheet, AssetManifest, PlacementCatalog, 2.5D Contours
-├── Scenes/{Studies,Regions}/      # Study_<Asset>.unity & Region_<Area>.unity
+├── Data/{Layout,Contours}/        # Type A Greenfield (trên Type B: đặt trong Assets/_AI_Generated/Maps/<sceneId>/Data/)
+├── Scenes/{Studies,Regions}/      # Type A Greenfield (trên Type B: đặt trong Assets/_AI_Generated/Maps/<sceneId>/Scenes/ — KHÔNG sửa Assets/Scenes/ gốc!)
 └── _AI_Generated/                 # ★ Khu cô lập tài sản AI (xem PROJECT_STRUCTURE_RULES.md cho cả Type A & Type B)
     ├── Textures/
     │   ├── TrimSheets/            # T_Trim_<Asset>_D/N/M
