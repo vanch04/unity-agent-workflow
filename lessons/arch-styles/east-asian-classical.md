@@ -52,3 +52,8 @@
   - **Junction B (`Bao Sha` Porch Interlock):** Parallel glazed barrel-tile UVs (`V = 0..0.12` `Wa Dang`), 100% continuous golden rear hip ridges, unclipped `Hoành Phi` plaque, and stripe-free gold-beveled `Bao Ding` crest rim.
   - **Junction C (Rear Ranges & `Thiên Tỉnh` Lightwell):** Complete `Siheyuan` rear roof ranges/courtyard framing, 100% continuous `Chui Ji` gable verges, and stripe-free `Chiwen` 3/4 bevel rims.
   - **Junction D (Gable Symmetry & `Y = 0` Plinth):** Symmetric `Xuan Shan`/`Xie Shan` gables, carved `Xuan Yu` apex pendant, uniform granite ashlar UVs on `Thùy Đới` sloped kerbs, and zero stone-vs-timber deck Z-fighting.
+
+## 6. Offline Reference Catalog Lookup & Regional Siblings
+
+- **Visual Anchors (when `data/ref-catalog.json` is present):** Run `python -B scripts/python/query_ref_catalog.py data/ref-catalog.json --style wuxia_imperial_sect --category building_hero,gate_arch --min-res 1000 --top 4` (golden exemplars: `KT_nhà/h_11.png`, `KT_nhà/h_35.png`, `KT_nhà/Cổng/g_22.png`, `KT_nhà/h_24.png`).
+- **Regional Wuxia Siblings (switch instead of mixing!):** Use [wuxia-jiangnan-town.md](wuxia-jiangnan-town.md) for Jiangnan white-wall villages & dark-timber market towns, [wuxia-frontier-desert.md](wuxia-frontier-desert.md) for desert forts & Tibetan monasteries, and [wuxia-nomad-tribal.md](wuxia-nomad-tribal.md) for steppe yurts & highland tribal stilt villages.

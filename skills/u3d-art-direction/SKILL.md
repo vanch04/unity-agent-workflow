@@ -11,7 +11,7 @@ Run during `Phase 0 (HC-0)` alongside [u3d-scene-director](../u3d-scene-director
 
 Choose from [skill-router.json](../skill-router.json):
 - **Axis A — `visualStyleMix`:** Pick **1 Primary (`50%–80%`)** + optionally **1–2 Secondaries (`10%–35%`)** summing to `100%` (avoid mixing 4+ styles): `semi_realistic_pbr`, `handpainted_stylized`, `anime_cel_toon`, `lowpoly_flat_minimal`, `ink_wash_painterly` (see `lessons/art-styles/*.md` and built-in presets in `skill-router.json`).
-- **Axis B — `architecturalStyle`:** `east_asian_classical` | `european_medieval` | `modern_urban_scifi` (`lessons/arch-styles/`).
+- **Axis B — `architecturalStyle`:** `east_asian_classical` | `wuxia_jiangnan_town` | `wuxia_frontier_desert` | `wuxia_nomad_tribal` | `european_medieval` | `modern_urban_scifi` (`lessons/arch-styles/`). If a local `ref-catalog.json` exists, query 2–4 exemplar anchors via `scripts/python/query_ref_catalog.py` (never read raw catalog JSON).
 
 ## 2. Layer Ownership & Knob Blending
 

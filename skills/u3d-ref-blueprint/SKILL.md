@@ -19,7 +19,7 @@ Read `<project>/docs/art-direction.md` (`STYLE_ANCHOR`), [AI ref prompt template
 
 ## Three Execution Steps
 
-1. **Step 1 — Crop & Clarify Source Ref:** Crop the asset via `<kit>/scripts/python/crop_ref.py`. If blurry or occluded, clarify first with Template 1 + locked `STYLE_ANCHOR` (0% redesign).
+1. **Step 1 — Crop & Clarify Source Ref:** Crop the asset via `<kit>/scripts/python/crop_ref.py`. If a local visual reference library (`ref-catalog.json`) exists, pull 2–4 style-matched anchors via `query_ref_catalog.py --style <style> --category <cat> --min-res 512 --top 4 --sheet-out <board.png>` (incremental re-indexing via `index_ref_catalog.py`). If blurry/occluded, clarify first with Template 1 + locked `STYLE_ANCHOR` (0% redesign).
 2. **Step 2 — Turnaround + Plinth-Anchored Pixel-Ruler (`L-REF-01`, `L-REF-02`, `L-REF-06`):**
    - Generate the turnaround BEFORE modeling any UniqueAsset (including hero trees/flora!) and copy `01-source-crop.png`, `02-turnaround-sheet.jpg`, and raw texture plates permanently into git-tracked `<project>/artifacts/references/<sceneId>/turnarounds/<assetId>/`.
    - Measure exact widths and `Y` sub-band elevations anchored strictly to **Plinth Width & `Y = 0` base** (never outer roof eave tips) and record them in `docs/studies/<slug>.md` ([STUDIES_TEMPLATE.md](../../docs/templates/STUDIES_TEMPLATE.md)).

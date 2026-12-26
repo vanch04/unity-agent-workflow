@@ -1,6 +1,7 @@
-# Local sandbox / test Unity projects (root-anchored so skills/*/references/ stays tracked!)
+# Local sandbox / test Unity projects & local heavy ref libraries (root-anchored!)
 /projects/
 /references/
+/data/
 
 # Explicitly protect AI agent kit, docs, skills, lessons, references, scripts & samples
 !AGENTS.md

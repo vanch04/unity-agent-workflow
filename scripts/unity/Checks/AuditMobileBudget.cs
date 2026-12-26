@@ -25,8 +25,12 @@ public class AuditGroupBudgetEntry
 {
     public string name;
     public int lod0Triangles;
+    public int lod1Triangles;
+    public int lod2Triangles;
     public int rendererCount;
     public bool hasLodGroup;
+    public int lodTierCount;
+    public bool lodReductionOk;
     public bool exceedsBuildingLimit;
 }
 
@@ -115,17 +119,20 @@ public static class AuditMobileBudget
         var warnings = new List<string>();
         var uniqueMaterials = new HashSet<Material>();
         var uniqueTextures = new HashSet<Texture>();
-        var groupStats = new Dictionary<string, (int tris, int renderers, bool hasLod)>();
+        var groupStats = new Dictionary<string, (int tris, int renderers, bool hasLod, int maxTiers, int lod1Tris, int lod2Tris)>();
         int instancingDisabledMaterials = 0;
         int heavyMeshColliders = 0;
         int negativeScaleRenderers = 0;
 
-        // Identify renderers that belong ONLY to LOD1/LOD2 so we count LOD0 accurately.
+        // Identify renderers that belong ONLY to LOD1/LOD2 so we count LOD0 accurately and track per-group LOD reduction.
         var secondaryLodRenderers = new HashSet<Renderer>();
+        var lodGroupMeta = new Dictionary<string, (int maxTiers, int lod1Tris, int lod2Tris)>();
         var lodGroups = FindAll<LODGroup>();
         for (int i = 0; i < lodGroups.Length; i++)
         {
             var lods = lodGroups[i].GetLODs();
+            string lgKey = GetLogicalAssetKey(lodGroups[i].transform);
+            int lgL1 = 0, lgL2 = 0;
             var lod0Set = new HashSet<Renderer>();
             if (lods.Length > 0 && lods[0].renderers != null)
             {
@@ -140,12 +147,20 @@ public static class AuditMobileBudget
                 for (int r = 0; r < lods[l].renderers.Length; r++)
                 {
                     var rend = lods[l].renderers[r];
-                    if (rend != null && !lod0Set.Contains(rend))
+                    if (rend == null) continue;
+                    int rTris = CountRendererTriangles(rend);
+                    if (l == 1) lgL1 += rTris;
+                    else if (l == 2) lgL2 += rTris;
+                    if (!lod0Set.Contains(rend))
                     {
                         secondaryLodRenderers.Add(rend);
                     }
                 }
             }
+            if (lodGroupMeta.TryGetValue(lgKey, out var curLg))
+                lodGroupMeta[lgKey] = (Mathf.Max(curLg.maxTiers, lods.Length), curLg.lod1Tris + lgL1, curLg.lod2Tris + lgL2);
+            else
+                lodGroupMeta[lgKey] = (lods.Length, lgL1, lgL2);
         }
 
         int totalTris = 0;
@@ -191,13 +206,14 @@ public static class AuditMobileBudget
 
             string groupKey = GetLogicalAssetKey(r.transform);
             bool hasLod = r.GetComponentInParent<LODGroup>() != null;
+            lodGroupMeta.TryGetValue(groupKey, out var lgInfo);
             if (groupStats.TryGetValue(groupKey, out var cur))
             {
-                groupStats[groupKey] = (cur.tris + tris, cur.renderers + 1, cur.hasLod || hasLod);
+                groupStats[groupKey] = (cur.tris + tris, cur.renderers + 1, cur.hasLod || hasLod, Mathf.Max(cur.maxTiers, lgInfo.maxTiers), lgInfo.lod1Tris, lgInfo.lod2Tris);
             }
             else
             {
-                groupStats[groupKey] = (tris, 1, hasLod);
+                groupStats[groupKey] = (tris, 1, hasLod, lgInfo.maxTiers, lgInfo.lod1Tris, lgInfo.lod2Tris);
             }
 
             var mats = r.sharedMaterials;
@@ -271,13 +287,25 @@ public static class AuditMobileBudget
         }
 
         var topGroups = groupStats
-            .Select(kv => new AuditGroupBudgetEntry
+            .Select(kv =>
             {
-                name = kv.Key,
-                lod0Triangles = kv.Value.tris,
-                rendererCount = kv.Value.renderers,
-                hasLodGroup = kv.Value.hasLod,
-                exceedsBuildingLimit = kv.Value.tris > maxSingleAssetTris
+                int l0 = kv.Value.tris;
+                int tiers = kv.Value.maxTiers;
+                int l1 = kv.Value.lod1Tris;
+                int l2 = kv.Value.lod2Tris;
+                bool ok = l0 < 1500 || (tiers >= 2 && l1 > 0 && l1 <= Mathf.CeilToInt(l0 * 0.70f));
+                return new AuditGroupBudgetEntry
+                {
+                    name = kv.Key,
+                    lod0Triangles = l0,
+                    lod1Triangles = l1,
+                    lod2Triangles = l2,
+                    rendererCount = kv.Value.renderers,
+                    hasLodGroup = kv.Value.hasLod,
+                    lodTierCount = tiers,
+                    lodReductionOk = ok,
+                    exceedsBuildingLimit = l0 > maxSingleAssetTris
+                };
             })
             .OrderByDescending(g => g.lod0Triangles)
             .Take(20)
@@ -293,6 +321,14 @@ public static class AuditMobileBudget
             if (g.lod0Triangles >= 1500 && !g.hasLodGroup)
             {
                 warnings.Add($"Asset group '{g.name}' ({g.lod0Triangles} tris) is missing a LODGroup.");
+            }
+            else if (g.lod0Triangles >= 1500 && g.lodTierCount < 2)
+            {
+                warnings.Add($"Asset group '{g.name}' ({g.lod0Triangles} tris) has hollow 1-tier LODGroup (add LOD1/LOD2).");
+            }
+            else if (g.lod0Triangles >= 1500 && !g.lodReductionOk)
+            {
+                warnings.Add($"Asset group '{g.name}' LOD1 ({g.lod1Triangles} tris) does not meaningfully reduce LOD0 ({g.lod0Triangles} tris).");
             }
         }
 
@@ -398,6 +434,19 @@ public static class AuditMobileBudget
             total += (int)(mesh.GetIndexCount(s) / 3);
         }
         return total;
+    }
+
+    private static int CountRendererTriangles(Renderer r)
+    {
+        if (r == null) return 0;
+        Mesh m = null;
+        if (r is MeshRenderer)
+        {
+            var mf = r.GetComponent<MeshFilter>();
+            if (mf != null) m = mf.sharedMesh;
+        }
+        else if (r is SkinnedMeshRenderer smr) m = smr.sharedMesh;
+        return m != null ? CountTriangles(m) : 0;
     }
 
     private static string GetLogicalAssetKey(Transform t)

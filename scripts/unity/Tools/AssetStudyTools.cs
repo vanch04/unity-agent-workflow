@@ -56,6 +56,9 @@ public static class AssetStudyTools
 
         int lod0Tris = 0;
         int lodTierCount = 0;
+        int[] lodTriangles = Array.Empty<int>();
+        float[] lodScreenHeights = Array.Empty<float>();
+        bool hasDegenerateLod = false;
         int primColliders = 0;
         int meshColliders = 0;
         int invertedTriCount = 0;
@@ -70,20 +73,54 @@ public static class AssetStudyTools
             inst = UnityEngine.Object.Instantiate(prefab, Vector3.zero, Quaternion.identity);
             inst.hideFlags = HideFlags.HideAndDontSave;
 
-            // Identify LOD1/LOD2-only renderers so audit measures LOD0 cleanly
+            // Identify LOD0/LOD1/LOD2 renderers & audit per-tier triangles and monotonic screen thresholds
             var secondaryLod = new HashSet<Renderer>();
-            foreach (var lg in inst.GetComponentsInChildren<LODGroup>(true))
+            var lodGroups = inst.GetComponentsInChildren<LODGroup>(true);
+            int maxTiers = 0;
+            foreach (var lg in lodGroups) maxTiers = Mathf.Max(maxTiers, lg.GetLODs().Length);
+            lodTierCount = maxTiers;
+            if (maxTiers > 0)
+            {
+                lodTriangles = new int[maxTiers];
+                lodScreenHeights = new float[maxTiers];
+            }
+
+            foreach (var lg in lodGroups)
             {
                 var lods = lg.GetLODs();
-                lodTierCount = Mathf.Max(lodTierCount, lods.Length);
                 var l0 = new HashSet<Renderer>();
-                if (lods.Length > 0 && lods[0].renderers != null)
-                    foreach (var r0 in lods[0].renderers) if (r0 != null) l0.Add(r0);
-                for (int l = 1; l < lods.Length; l++)
+                float prevH = 2.0f;
+                for (int l = 0; l < lods.Length; l++)
                 {
-                    if (lods[l].renderers == null) continue;
-                    foreach (var rl in lods[l].renderers)
-                        if (rl != null && !l0.Contains(rl)) secondaryLod.Add(rl);
+                    float sh = lods[l].screenRelativeTransitionHeight;
+                    if (sh > lodScreenHeights[l]) lodScreenHeights[l] = (float)Math.Round(sh, 3);
+                    if (sh >= prevH - 1e-4f)
+                        errors.Add($"LODGroup '{lg.name}' LOD{l} screenHeight={sh:F3} is not strictly below previous tier ({prevH:F3}).");
+                    prevH = sh;
+
+                    int tierTris = 0;
+                    int validRends = 0;
+                    var tierSet = new HashSet<Renderer>();
+                    if (lods[l].renderers != null)
+                    {
+                        foreach (var rl in lods[l].renderers)
+                        {
+                            if (rl == null) continue;
+                            validRends++;
+                            tierSet.Add(rl);
+                            tierTris += CountRendererMeshTriangles(rl);
+                            if (l == 0) l0.Add(rl);
+                            else if (!l0.Contains(rl)) secondaryLod.Add(rl);
+                        }
+                    }
+                    lodTriangles[l] += tierTris;
+                    if (validRends == 0)
+                        errors.Add($"LODGroup '{lg.name}' LOD{l} has 0 assigned renderers (empty LOD tier).");
+                    if (l > 0 && tierSet.Count > 0 && tierSet.SetEquals(l0))
+                    {
+                        hasDegenerateLod = true;
+                        errors.Add($"LODGroup '{lg.name}' LOD{l} references identical renderers to LOD0 (no-op LOD).");
+                    }
                 }
             }
 
@@ -270,8 +307,48 @@ public static class AssetStudyTools
             warnings.Add($"{instancingDisabledMats.Count} material(s) have GPU Instancing disabled: {string.Join(", ", instancingDisabledMats)}.");
         if (meshColliders > 0)
             warnings.Add($"Prefab uses {meshColliders} MeshCollider(s); prefer BoxCollider/CapsuleCollider proxies on Mobile.");
-        if (lod0Tris >= 1500 && lodTierCount == 0)
-            warnings.Add($"Prefab has {lod0Tris} LOD0 tris without a LODGroup.");
+        // Complexity-Driven LOD Tier Gate (u3d-mesh-architecture / u3d-mobile-optimization)
+        string requiredLodTier = lod0Tris < 150 ? "A" : (lod0Tris <= 1200 ? "B" : "C");
+        int requiredLodCount = lod0Tris < 150 ? 1 : (lod0Tris <= 1200 ? 2 : 3);
+        bool lodGateOk = true;
+        if (lod0Tris >= 150 && lod0Tris <= 1200)
+        {
+            if (lodTierCount < 2)
+            {
+                lodGateOk = false;
+                errors.Add($"Tier B Prefab ({lod0Tris} LOD0 tris) requires >= 2 LOD tiers (LOD0 + LOD1 ~45%), found {lodTierCount}.");
+            }
+            else if (!hasDegenerateLod && lodTriangles.Length >= 2 && lodTriangles[1] > Mathf.CeilToInt(lod0Tris * 0.65f))
+            {
+                lodGateOk = false;
+                errors.Add($"Tier B LOD1 ({lodTriangles[1]} tris) exceeds 65% of LOD0 ({lod0Tris} tris); reduce mesh or cull minor parts.");
+            }
+        }
+        else if (lod0Tris > 1200)
+        {
+            if (lodTierCount < 3)
+            {
+                lodGateOk = false;
+                errors.Add($"Tier C Hero Prefab ({lod0Tris} LOD0 tris) requires >= 3 LOD tiers (LOD0/LOD1/LOD2), found {lodTierCount}.");
+            }
+            else if (!hasDegenerateLod && lodTriangles.Length >= 3)
+            {
+                if (lodTriangles[1] > Mathf.CeilToInt(lod0Tris * 0.55f))
+                {
+                    lodGateOk = false;
+                    errors.Add($"Tier C LOD1 ({lodTriangles[1]} tris) exceeds 55% of LOD0 ({lod0Tris} tris).");
+                }
+                if (lodTriangles[2] > Mathf.CeilToInt(lod0Tris * 0.25f) || lodTriangles[2] >= lodTriangles[1])
+                {
+                    lodGateOk = false;
+                    errors.Add($"Tier C LOD2 ({lodTriangles[2]} tris) must be <= 25% of LOD0 ({lod0Tris} tris) and strictly below LOD1 ({lodTriangles[1]} tris).");
+                }
+            }
+        }
+        else if (lod0Tris >= 60 && lodTierCount == 0)
+        {
+            warnings.Add($"Tier A Prefab ({lod0Tris} tris) has no LODGroup (optional 1-tier distance culling >= 2% recommended).");
+        }
         if (hasBounds && wb.min.y > -0.05f && wb.size.y > 1.2f)
             warnings.Add($"Prefab minY={wb.min.y:F2}m has no subterranean terrain skirt (-0.35..-0.50 m recommended for buildings/trees).");
 
@@ -283,7 +360,12 @@ public static class AssetStudyTools
             childRendererCount = activeChildRenderers,
             uniqueMeshCount = uniqueMeshes.Count,
             lod0Triangles = lod0Tris,
+            requiredLodTier = requiredLodTier,
+            requiredLodCount = requiredLodCount,
             lodTierCount = lodTierCount,
+            lodTriangles = lodTriangles,
+            lodScreenHeights = lodScreenHeights,
+            lodGatePassed = lodGateOk && !hasDegenerateLod,
             primitiveColliderCount = primColliders,
             meshColliderCount = meshColliders,
             invertedTriangles = invertedTriCount,
@@ -393,6 +475,15 @@ public static class AssetStudyTools
             var inst = UnityEngine.Object.Instantiate(prefab, stageOrigin, Quaternion.identity, stage.transform);
             inst.hideFlags = HideFlags.HideAndDontSave;
             SetLayerRecursive(inst, layer);
+
+            // Lock LOD0 during Study alignment captures so wide/low assets never silently drop to LOD1!
+            var studyLodGroups = inst.GetComponentsInChildren<LODGroup>(true);
+            int maxStudyLodTiers = 0;
+            foreach (var lg in studyLodGroups)
+            {
+                maxStudyLodTiers = Mathf.Max(maxStudyLodTiers, lg.GetLODs().Length);
+                lg.ForceLOD(0);
+            }
 
             Bounds wb = ComputeVisibleBounds(inst, stageOrigin);
             float aboveGroundH = Mathf.Max(0.5f, wb.max.y - stageOrigin.y);
@@ -531,16 +622,64 @@ public static class AssetStudyTools
             RenderShot("Iso", Quaternion.Euler(26f, -38f, 0f) * Vector3.back, false, 1.12f, false, false, false);
             // Mandatory Low Underside check (L-MESH-11): hides ground slab so undersides/skirts prove 0 inverted faces!
             RenderShot("Low", Quaternion.Euler(-18f, -35f, 0f) * Vector3.back, false, 1.15f, true, true, false);
+
+            // Auto-emit side-by-side LOD0 | LOD1 | [LOD2] visual strip when multi-tier LODs exist!
+            if (maxStudyLodTiers >= 2)
+            {
+                int tiers = Mathf.Min(3, maxStudyLodTiers);
+                int tileW = 480, tileH = 360;
+                var lodRt = new RenderTexture(tileW, tileH, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                var lodTile = new Texture2D(tileW, tileH, TextureFormat.RGB24, false);
+                var strip = new Texture2D(tileW * tiers, tileH, TextureFormat.RGB24, false);
+                try
+                {
+                    slab.SetActive(true);
+                    human.SetActive(false);
+                    cam.orthographic = false;
+                    cam.aspect = (float)tileW / tileH;
+                    cam.fieldOfView = 34f;
+                    cam.targetTexture = lodRt;
+                    Vector3 isoDir = (Quaternion.Euler(26f, -38f, 0f) * Vector3.back).normalized;
+                    float rad = wb.extents.magnitude;
+                    float pDist = (rad / Mathf.Sin(cam.fieldOfView * 0.5f * Mathf.Deg2Rad)) * 1.12f;
+                    camGo.transform.position = centerAbove + isoDir * pDist;
+                    camGo.transform.LookAt(centerAbove, Vector3.up);
+
+                    for (int t = 0; t < tiers; t++)
+                    {
+                        foreach (var lg in studyLodGroups) lg.ForceLOD(Mathf.Min(t, lg.GetLODs().Length - 1));
+                        cam.Render();
+                        RenderTexture.active = lodRt;
+                        lodTile.ReadPixels(new Rect(0, 0, tileW, tileH), 0, 0);
+                        lodTile.Apply();
+                        strip.SetPixels(t * tileW, 0, tileW, tileH, lodTile.GetPixels());
+                    }
+                    strip.Apply();
+                    File.WriteAllBytes(Path.Combine(outDirFull, "study-LODs.png"), strip.EncodeToPNG());
+                    savedShots["LODs"] = Path.Combine(outDirRel, "study-LODs.png").Replace("\\", "/");
+                }
+                finally
+                {
+                    foreach (var lg in studyLodGroups) lg.ForceLOD(-1);
+                    RenderTexture.active = prevActive;
+                    cam.targetTexture = null;
+                    cam.aspect = aspect;
+                    lodRt.Release();
+                    UnityEngine.Object.DestroyImmediate(lodRt);
+                    UnityEngine.Object.DestroyImmediate(lodTile);
+                    UnityEngine.Object.DestroyImmediate(strip);
+                }
+            }
         }
         finally
         {
             RenderTexture.active = prevActive;
+            UnityEngine.Object.DestroyImmediate(stage);
             rt.Release();
             UnityEngine.Object.DestroyImmediate(rt);
             UnityEngine.Object.DestroyImmediate(tex);
             UnityEngine.Object.DestroyImmediate(baselineMat);
             UnityEngine.Object.DestroyImmediate(humanMat);
-            UnityEngine.Object.DestroyImmediate(stage);
         }
 
         string savedSceneRel = "";
@@ -807,6 +946,19 @@ public static class AssetStudyTools
         int total = 0;
         for (int s = 0; s < mesh.subMeshCount; s++) total += (int)(mesh.GetIndexCount(s) / 3);
         return total;
+    }
+
+    private static int CountRendererMeshTriangles(Renderer r)
+    {
+        if (r == null) return 0;
+        Mesh m = null;
+        if (r is MeshRenderer)
+        {
+            var mf = r.GetComponent<MeshFilter>();
+            if (mf != null) m = mf.sharedMesh;
+        }
+        else if (r is SkinnedMeshRenderer smr) m = smr.sharedMesh;
+        return m != null ? CountTriangles(m) : 0;
     }
 
     private static bool IsUrpActive()

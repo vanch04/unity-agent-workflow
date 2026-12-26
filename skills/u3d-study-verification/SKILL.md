@@ -13,8 +13,8 @@ Consult [proportion-and-ref-lessons](../../lessons/proportion-and-ref-lessons.md
 
 Mount Study Scenes in `Assets/_AI_Generated/Maps/<sceneId>/Scenes/<Name>_Study.unity` (Type B — do not touch `Assets/Scenes/`) or `Assets/Scenes/Studies/<Name>_Study.unity` (Type A). Run `<kit>/scripts/unity/Tools/AssetStudyTools.cs`:
 
-1. **`AuditPrefabGeometryJson("<prefabPath>")`:** Must return `passed: true` (`invertedTriangles == 0`, `coplanarOverlaps == 0`, `negativeScaleNodes == 0`, `bakedStudyHelpers == 0`, valid pipeline shaders, instancing, Colliders & subterranean skirt).
-2. **`CaptureStudySheetJson("<prefabPath>", "<outDir>", saveStudyScene, "<studyScenePath>")`:** Renders 6 distortion-free `1280×720 (16:9)` sRGB `RenderTexture` views (`Front`, `Side`, `Rear`, `TopDown`, `Iso`, and `Low` underside) beside `PF_Ref_Human170` + a camera-safe `#808080` `StudyOnly_Y0_GroundBaseline` slab (`L-REF-03`, `L-REF-05`) and outputs exact `--ren-plinth x0,x1,yBase` coords.
+1. **`AuditPrefabGeometryJson("<prefabPath>")`:** Must return `passed: true` (`invertedTriangles == 0`, `coplanarOverlaps == 0`, `negativeScaleNodes == 0`, `bakedStudyHelpers == 0`, `lodGatePassed == true` for Tier A–D LOD tiers & reduction, valid shaders, instancing, Colliders & skirt).
+2. **`CaptureStudySheetJson("<prefabPath>", "<outDir>", saveStudyScene, "<studyScenePath>")`:** Forces `LOD0` for 6 distortion-free `1280×720 (16:9)` sRGB views (`Front`, `Side`, `Rear`, `TopDown`, `Iso`, `Low`) beside `PF_Ref_Human170` + `#808080` `StudyOnly_Y0_GroundBaseline` (`L-REF-03/05`), outputs `--ren-plinth` coords, and auto-emits `study-LODs.png` (`LOD0|LOD1|LOD2` strip) when multi-tier LODs exist.
 3. **`AuditMobileBudget.RunJson`:** Confirm `passed: true`, `0` errors, `0` warnings, Tier A–D LODs, and primitive Colliders.
 
 ## 2. Six-Axis Visual & 4-Junction Proof Sheets

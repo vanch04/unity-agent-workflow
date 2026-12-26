@@ -28,4 +28,4 @@ Execute Steps 5–7 of [u3d-asset-generation](../u3d-asset-generation/SKILL.md) 
 | **C (Hero)** | `> 1,200` | 3 tiers: `LOD0 >= 28%`, `LOD1 (~25–40%) >= 10%`, `LOD2 (~10–18%) >= 2%` → Culled |
 | **D (Foliage)** | `200 – 2,800` | 3 tiers: `LOD0 >= 28%`, `LOD1 (~45%) >= 10%`, `LOD2 (cross-cards, shadows OFF) >= 2%` |
 
-Bind the shader locked in `docs/art-direction.md` (`enableInstancing = true`), use primitive `BoxCollider`/`CapsuleCollider` only, set `BatchingStatic | ReflectionProbeStatic | ContributeGI` (omit deprecated `OccluderStatic`), and keep Study slabs outside Prefabs.
+Build procedural LODs by **part-culling + coarse tessellation** (cull brackets/rafters and coarsen columns/roof curves in `LOD1`, silhouette shell with shadows OFF in `LOD2` — see `SampleStudyBuilder.AttachTieredLodGroup`). Bind the shader locked in `docs/art-direction.md` (`enableInstancing = true`), use primitive Colliders on root, set `BatchingStatic | ReflectionProbeStatic | ContributeGI` (omit deprecated `OccluderStatic`), and keep Study slabs outside Prefabs.

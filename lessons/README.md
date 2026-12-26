@@ -6,7 +6,7 @@ On-demand Tier 3 knowledge mapped by [skill-router.json](../skills/skill-router.
 | :--- | :--- | :---: | :--- |
 | **Tier 1 (Core)** | `skills/u3d-*/SKILL.md` (`6`) | `<= 4.5 KB` | Stage kickoff |
 | **Tier 2 (Specialized)** | `skills/u3d-*/SKILL.md` (`14`) | `<= 4.5 KB` | Active sub-step only |
-| **Tier 3 (Lessons & Styles)** | `lessons/` (`7` domain + `3` arch + `5` art) | `<= 9 KB` | On-demand troubleshooting / risk checks; `art-styles/` baked once at `HC-0` into `docs/art-direction.md` |
+| **Tier 3 (Lessons & Styles)** | `lessons/` (`7` domain + `6` arch + `5` art) | `<= 9 KB` | On-demand troubleshooting / risk checks; `art-styles/` baked once at `HC-0` into `docs/art-direction.md` |
 
 ## Domain Lessons (`7` files — `56` lessons, biome & architecture agnostic)
 
@@ -26,7 +26,7 @@ On-demand Tier 3 knowledge mapped by [skill-router.json](../skills/skill-router.
 
 ## Architectural Styles (`lessons/arch-styles/` — load 1 active style only)
 
-- `east_asian_classical` ([east-asian-classical.md](arch-styles/east-asian-classical.md)) · `european_medieval` ([european-medieval-fantasy.md](arch-styles/european-medieval-fantasy.md)) · `modern_urban_scifi` ([modern-urban-scifi.md](arch-styles/modern-urban-scifi.md)).
+- `east_asian_classical` ([east-asian-classical.md](arch-styles/east-asian-classical.md)) · `wuxia_jiangnan_town` ([wuxia-jiangnan-town.md](arch-styles/wuxia-jiangnan-town.md)) · `wuxia_frontier_desert` ([wuxia-frontier-desert.md](arch-styles/wuxia-frontier-desert.md)) · `wuxia_nomad_tribal` ([wuxia-nomad-tribal.md](arch-styles/wuxia-nomad-tribal.md)) · `european_medieval` ([european-medieval-fantasy.md](arch-styles/european-medieval-fantasy.md)) · `modern_urban_scifi` ([modern-urban-scifi.md](arch-styles/modern-urban-scifi.md)).
 
 ## Maintenance Protocol
 
