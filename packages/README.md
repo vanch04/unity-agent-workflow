@@ -16,7 +16,13 @@ Bộ **3 Unity Package dùng chung** tách bạch rõ phần **Pipeline-Agnostic
 
 ## 2. Cách cài vào Dự án Unity 6 Đích
 
-**Không tự sửa tay `Packages/manifest.json`** — dùng Unity Package Manager UI (*Add package from disk / git URL*) hoặc `unity-cli`:
+**Không tự sửa tay `Packages/manifest.json`** — dùng Unity Package Manager UI (*Add package from disk / git URL*) hoặc `unity command package add`:
+
+```bash
+# Cài qua unity-cli (dùng đường dẫn file: tương đối từ Packages/ để portable trên mọi máy!)
+unity command package add --project-path "<project>" --name "file:<relPathFromPackages>/packages/com.vanch.u3d-workflow.core" --confirm true --wait true
+unity command package add --project-path "<project>" --name "file:<relPathFromPackages>/packages/com.vanch.u3d-workflow.<birp|urp>" --confirm true --wait true
+```
 
 ### Dự án Built-in Render Pipeline (BIRP)
 - **Add package from disk (khuyên dùng khi dev chung máy):**

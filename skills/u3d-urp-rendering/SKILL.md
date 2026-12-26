@@ -9,6 +9,12 @@ Author explicit, leak-free URP 6 rendering and verify results against real frame
 
 Read [Render Graph checklist](references/render-graph-checklist.md) before writing or modifying any `ScriptableRendererFeature`. Read [textures and profiling](references/textures-and-profiling.md) for texture compression, color spaces, and GPU/CPU measurement discipline. Check [project context](../../docs/templates/PROJECT_CONTEXT.template.md) for the project's Rendering Layer Masks and quality tier definitions.
 
+## Shared URP UPM Package (`packages/com.vanch.u3d-workflow.urp`)
+
+Install the reusable URP shaders (`URP_MobileTerrainAntiTile`, `URP_MobileTerrainGrassBlended`, `URP_MobileFoliageCutout`) and pipeline-agnostic core (`com.vanch.u3d-workflow.core`) via Unity Package Manager UI or `unity command package add` (never hand-edit `Packages/manifest.json`; see [packages/README.md](../../packages/README.md)):
+- Local relative/disk path: `unity command package add --project-path <project> --name "file:<relPathToKit>/packages/com.vanch.u3d-workflow.core" --confirm true --wait true` and `.../com.vanch.u3d-workflow.urp` (or Git URL `?path=/packages/com.vanch.u3d-workflow.urp`).
+- Fallback mirror: `<kit>/scripts/unity/Templates/` retains identical shader copies when UPM package install is unavailable.
+
 ## Keep rendering contracts explicit
 
 - Use **URP Rendering Layer Masks**, Shader Graph keywords, and explicit material assets — never traverse the scene matching `GameObject.name` regexes to assign materials, weather, or reflections.
