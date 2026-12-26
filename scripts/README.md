@@ -6,7 +6,7 @@ Toàn bộ công cụ Python và C# dùng chung được gom tại đây — **g
 
 | Script | Vai trò |
 | --- | --- |
-| `validate_pack.py` | Kiểm định 3 tầng: `plugin.json`, `.agents/skills.json`, `skill-router.json`, frontmatter, giới hạn dung lượng (`<= 6 KB` skill / `<= 12 KB` lesson), `0` file `.yaml`, chống lọt đường dẫn cứng máy tính, và toàn bộ liên kết Markdown. |
+| `validate_pack.py` | Kiểm định 3 tầng: `plugin.json`, `.agents/skills.json`, `skill-router.json`, frontmatter, giới hạn dung lượng (`<= 4.5 KB` skill / `<= 9 KB` lesson), `packages/` single source (cấm mirror `Templates/`), `0` file `.yaml`, chống lọt đường dẫn cứng máy tính, và toàn bộ liên kết Markdown. |
 | `export_context_worktree.py` | Tự động xuất `<project>/docs/PROJECT_WORKTREE.md` theo đường dẫn portable cho bất kỳ dự án Unity nào (`--project <path>`) để phiên AI mới nắm ngay Unity version, packages, scenes, catalogs & cây `Assets/`. |
 | `query_asset_catalog.py` | Truy vấn offline siêu nhẹ (`~300–500 tokens`) trên `asset-library-catalog.json` (`--category`, `--region`, `--target-size WxDxH` tự so khớp xoay 90°, `--needs-opt`, `--terrain-layers`, `--format table\|paths\|json`) và `artifacts/ai-asset-report.json` (`--mode report`) để chống tràn context. |
 | `rectify_ground_plane.py` | Giải Camera/Homography (`ortho_camera`, `ortho_3pt`, `perspective_4pt`), chiếu ngược mặt đất `Y=0` sang ảnh Top-Down gắn lưới mét Unity (`0%` ảo giác) và quy đổi `ground-anchors.json` kèm `anchor-check.png`. |

@@ -49,20 +49,15 @@ When a reference uses non-temperate biomes (snow, desert, autumn red-maple, volc
 
 ## 4. Defeating Cliff Stretching & Macro Tiling
 
-- **Cliff Rule (`slope > 40°`):** Never expose tall bare vertical Unity Terrain cliffs! Dress artificial elevation drops with **Quay / Retaining Wall Meshes**, and dress natural terraced cliffs with **Modular Cliff Rock Meshes** placed along the ridge (leaving crisp openings at staircases and paths; grade stair ramps cleanly through terrain!).
-- **4-Layer Anti-Tiling Defense on Wide Maps (`>= 128 m`, `L-TER-05` & `L-PBR-04`):**
-  1. **Low-Anchor Seamless Textures (`u3d-material-textures`):** Bake terrain layers with `--make-seamless 0.14 --delight 0.48..0.65 --tile-preview` and avoid giant high-contrast standout rocks/cracks/petal blobs inside base terrain tiles.
-  2. **Hex-Grid Stochastic + World Macro Shader (`URP_MobileTerrainAntiTile.shader`):** Assign a custom URP material using `Custom/URP_MobileTerrainAntiTile` to `terrain.materialTemplate` (`drawInstanced = true`, 1-pass `<= 4` layers). It applies **Heitz-Neyret Hex-Grid Stochastic Sampling** (per-hex random UV offset + rotation with exact `SAMPLE_TEXTURE2D_GRAD` derivatives and tangent-normal counter-rotation), zero-texture **World-Space Macro Painterly Warm/Cool Tint Modulation** (`28–65 m` waves), and optional `_Layer2Tint` Contact Moss AO (neutral `(1,1,1,1)` by default).
-  3. **Basemap Distance on Ortho Isometric Cameras:** Always set `terrain.basemapDistance > cameraOrbitDistance` (e.g., `600 m` when orthographic `OverviewIso` sits `320 m` back!) so Unity never silently swaps your anti-tiled `ForwardLit` shader to the low-res `BaseMap`!
-  4. **Never Paint Flat 100% Single-Layer Expanses:** Break up wide dirt trails and meadows with `12%–25%` multi-octave organic splat mottling (gravel/moss variation) AND stagger non-integer `tileSize` (`10–16 m`).
-  - **BIRP:** Use [BIRP_MobileTerrainAntiTile.shader](../../../packages/com.vanch.u3d-workflow.birp/Shaders/BIRP_MobileTerrainAntiTile.shader) (`Custom/BIRP_MobileTerrainAntiTile`, 1-pass `<= 4` layers + `_Layer2Tint` Contact AO) or `Custom/TerrainMacroNoise`.
+- **Cliff Rule (`slope > 40°`):** Dress built elevation drops with 3D Retaining Walls/Quays; dress natural cliffs with Modular Cliff Rock Meshes (true 3D UVs, leaving clear openings at stairs/paths).
+- **Anti-Tiling (`>= 128 m`, `L-TER-05`, `L-PBR-04`):** Bake low-anchor tiles (`--make-seamless 0.14 --delight 0.48..0.65 --tile-preview`), assign `Custom/URP_MobileTerrainAntiTile` or `Custom/BIRP_MobileTerrainAntiTile` from `packages/com.vanch.u3d-workflow.{urp,birp}` (`drawInstanced = true`, optional `_Layer2Tint` Contact Moss AO), set `terrain.basemapDistance > cameraOrbitDistance` (e.g., `600 m` for ortho overview), stagger non-integer `tileSize`, and add `12–25%` organic interior mottling.
 
-## 5. Slice `3D` Only — Ground Contact AO, `_TerrainColorMap` & Terrain-Blended Grass (`L-TER-08`)
+## 5. Slice `3D` — Contact AO, `_TerrainColorMap` & Blended Grass (`L-TER-08`)
 
-Do **not** scatter Terrain Detail grass in `Stage 1` or `Slice 3A` (anchors and cast shadows do not exist yet). Run this sequence strictly in **`Slice 3D`** after `3B–3C` buildings, walls, fences, and trees are placed:
-1. Repaint live-scene woodland-moss **Contact AO** (`Layer 2` + `_Layer2Tint`) under placed structures, walls, fences, props, and trees (`L-TER-07`).
-2. Bake `T_<Map>_TerrainColorMap.png` (`256×256` sRGB) from the final painted alphamaps + macro tint and bind `_TerrainColorMap`, `_TerrainBounds`, and `_BladeMeanColor` onto [URP_MobileTerrainGrassBlended.shader](../../../packages/com.vanch.u3d-workflow.urp/Shaders/URP_MobileTerrainGrassBlended.shader) (URP 6 `UniversalFragmentPBR` + `DepthNormals` SSAO) or [BIRP_MobileTerrainGrassBlended.shader](../../../packages/com.vanch.u3d-workflow.birp/Shaders/BIRP_MobileTerrainGrassBlended.shader) (BIRP).
-3. Paint anchor-driven GPU-instanced Terrain Detail tufts (`DetailScatterMode.InstanceCountMode`, `anchoredPct >= 85%`, per `u3d-environment-life` & `L-FOL-08`), then pass `scripts/python/verify_terrain_grass_blend.py` (`OFF vs ON` close-ups) before `HC-3`.
+Run strictly in `Slice 3D` after `3B–3C` placement:
+1. Repaint live-scene Contact AO (`Layer 2` + `_Layer2Tint`) under placed buildings, walls, fences, props, and trees (`L-TER-07`).
+2. Bake `T_<Map>_TerrainColorMap.png` (`256×256` sRGB) from the final splatmap + macro tint and bind `_TerrainColorMap`, `_TerrainBounds`, and `_BladeMeanColor` onto [URP_MobileTerrainGrassBlended.shader](../../../packages/com.vanch.u3d-workflow.urp/Shaders/URP_MobileTerrainGrassBlended.shader) or [BIRP_MobileTerrainGrassBlended.shader](../../../packages/com.vanch.u3d-workflow.birp/Shaders/BIRP_MobileTerrainGrassBlended.shader).
+3. Paint anchor-driven GPU-instanced Terrain Detail tufts (`DetailScatterMode.InstanceCountMode`, `anchoredPct >= 85%`) and pass `scripts/python/verify_terrain_grass_blend.py` before `HC-3`.
 
 ## 6. Multi-Region Stitching (`u3d-world-expansion`)
 

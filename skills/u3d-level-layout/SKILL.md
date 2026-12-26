@@ -5,21 +5,21 @@ description: "Stage 1 level-layout orchestrator for both Mode A (Greenfield URP)
 
 # Unity Level Layout (Stage 1 Orchestrator)
 
-Convert oblique scene references OR large-map isometric minimaps into mathematically calibrated Unity 6 layouts and 4-layer Terrains — **NEVER rely on legacy 2D `*_Tilemap` prefabs** and **NEVER let an image generator redraw the visible core top-down for measurement**.
+Convert oblique references or isometric minimaps into mathematically calibrated Unity 6 layouts and 4-layer Terrains purely from visual refs — do not read legacy 2D `*_Tilemap` prefabs and do not ask image generators to redraw the visible core top-down for measurement.
 
-Read [project structure rules](../../docs/PROJECT_STRUCTURE_RULES.md) and [ref-to-level pipeline](../../docs/REF_TO_LEVEL_PIPELINE.md) as needed. Keep per-scene layout JSONs in `Assets/_AI_Generated/Maps/<sceneId>/Data/` (or `Assets/Data/Layout/` in single-map greenfield), builders in `AgentBuilders/scenes/<sceneId>/`, and **load each specialized child skill ONLY when executing its gate**.
+Store per-scene layout JSONs in `Assets/_AI_Generated/Maps/<sceneId>/Data/` (or `Assets/Data/Layout/` on single-map Type A) and builders in `AgentBuilders/scenes/<sceneId>/`. See [REF_TO_LEVEL_PIPELINE.md](../../docs/REF_TO_LEVEL_PIPELINE.md) as needed, and load each specialized child skill only during its gate.
 
-## Delegated Stage 1 Pipeline (Mode A & Mode B)
+## Stage 1 Gate Sequence (Mode A & Mode B)
 
-| Gate | Objective | Load Specialized Skill | Hard Exit Condition |
+| Gate | Objective | Specialized Skill | Exit Gate |
 | :--- | :--- | :--- | :--- |
-| **Gate 1 — Ref Clarification** | Sharpen blurry overview zones (`< 100 px` buildings) via `crop_ref.py` + Template 1 (`0%` layout change) | [u3d-camera-calib](../u3d-camera-calib/SKILL.md) | `crop` vs `clarified` visually verified |
-| **Gate 2 — Math Calib, Elevation Tiers & True-3D Anchors** | Solve `ortho_3pt`/`perspective_4pt` (`rectify_ground_plane.py`), triangulate `elevationTiers` (`steps` + `cliff px` + `axis lock`), verify per-tier ground-contact picks (`anchor-check.png`) on Manhattan `0°/90°` grid → True-3D `"coordinateSpace": "world3d"` `placement-catalog.json` | [u3d-camera-calib](../u3d-camera-calib/SKILL.md) | `reprojectionErrorPx < 1.5 px`; `0` points on roofs; per-tier `groundY` locked |
-| **Gate 2.5 — Spatial Architecture & Plausibility Solve** | Remove blurry-ref micro-jitter (`0.5–1.5 m`) AND run automated **Common-Sense Plausibility Audits** (`SUSPECT_SPLIT_AXIS`, `WALL_STEP_JOG`, `ENCLOSURE_ASYMMETRY`, `STAIR_SLOPE_IMPLAUSIBLE`, zero `CATALOG_MIXES_SCREEN_RELIEF`) + 5-question human sanity review via `spatial_layout_solver.py` | [u3d-spatial-architecture](../u3d-spatial-architecture/SKILL.md) | `spatial-audit.png` `passed: true`, `0` errors (`drift <= 2.2 m`) |
-| **Gate 3 — Style-Aware Terrain & Graybox** | Extract biome/palette terrain mask (`rectified_to_terrain_mask.py`), Sculpt plateaus (`floorY - 0.03 m`, `SmoothStepEdge`) FIRST → Paint `<= 4` `TerrainLayer`s SECOND (ref-extracted PBR for Final, cliff rock/wall dressing `> 40°`), and place exact `W×D×H` Graybox proxies directly at True-3D `(x, baseRefY + yOffset, z)` with locked front-axis bars | [u3d-terrain-craft](../u3d-terrain-craft/SKILL.md) | Zero floating pads; zero stretched bare cliffs; True-3D coords locked |
-| **Gate 4 — Tri-View Overlay Gate (`HC-1`)** | Break isometric ray ambiguity: verify (1) Macro + Micro 2× `overlay_compare.py`, (2) True-3D `TopDown90` (`spatial-audit.png`), AND (3) rotated close-up **Elevation-Junction** capture. Fix mismatches in `elevationTiers` / `placement-catalog.json` until locked! | [u3d-camera-calib](../u3d-camera-calib/SKILL.md) | All 3 views pass → **STOP at `HC-1`** |
+| **Gate 1 — Clarify** | Sharpen blurry regions (`< 100 px` buildings) via `crop_ref.py` + Template 1 (0% layout change) | [u3d-camera-calib](../u3d-camera-calib/SKILL.md) | Crop vs. clarified verified |
+| **Gate 2 — Calibrate (`world3d`)** | Solve `ortho_3pt` / `perspective_4pt` (`rectify_ground_plane.py`), triangulate `elevationTiers`, pick per-tier ground-contact anchors (`anchor-check.png`) on Manhattan `0°/90°` grid → `"coordinateSpace": "world3d"` `placement-catalog.json` | [u3d-camera-calib](../u3d-camera-calib/SKILL.md) | `reprojectionErrorPx < 1.5 px`; 0 roof picks |
+| **Gate 2.5 — Spatial Solve** | Remove pixel jitter and run architectural plausibility + frontage audits via `spatial_layout_solver.py` | [u3d-spatial-architecture](../u3d-spatial-architecture/SKILL.md) | `spatial-audit.png` `passed: true`, 0 errors (`drift <= 2.2 m`) |
+| **Gate 3 — Terrain & Graybox** | Extract biome/palette mask (`rectified_to_terrain_mask.py`), sculpt pads (`floorY - 0.03 m`) first → paint `<= 4` layers second, place `W×D×H` Graybox proxies at True-3D coords with front-axis bars | [u3d-terrain-craft](../u3d-terrain-craft/SKILL.md) | Grounded pads; 0 bare steep cliffs; True-3D locked |
+| **Gate 4 — Tri-View Overlay (`HC-1`)** | Break isometric ray ambiguity across: (1) Macro + Micro 2× `overlay_compare.py`, (2) True-3D `TopDown90`, (3) rotated Elevation-Junction close-up | [u3d-camera-calib](../u3d-camera-calib/SKILL.md) | All 3 views locked + `VerifySceneGeometry` `0` err → **STOP at `HC-1`** |
 
-## Mode B Additions & Zero Post-Gate Drift
+## Mode B Notes
 
-- **Mode B (Design-First Direct Source Placement — No Premature Optimization!):** Pair Gate 3/5 with [u3d-asset-library-ops](../u3d-asset-library-ops/SKILL.md) to index assets (`IndexAssetLibrary.cs` → `asset-library-summary.json`), query offline (`query_asset_catalog.py`), and place original source FBX/Prefabs **directly read-only** via `LevelAssemblyTools.cs` (grounded `Slot_<Id>` wrappers, zero copying/optimizing until Level Design is approved!).
-- **Zero Post-Gate Drift & Pre-`HC-1` Self-QA:** Fix all `(x, z)` and `yawDeg` errors inside Graybox. Before `HC-1`, run `VerifySceneGeometry.cs` (`0` errors) + Macro/Micro overlays + `spatial-audit.png`, update `docs/scenes/<sceneId>/production-plan.md`, and **WAIT for explicit user approval**!
+- Pair Gate 3/5 with [u3d-asset-library-ops](../u3d-asset-library-ops/SKILL.md) (Design-First read-only placement via `LevelAssemblyTools.cs`; no premature optimization).
+- Resolve all `(x, z)` and `yawDeg` drift during Graybox before updating `production-plan.md` and requesting `HC-1` approval.

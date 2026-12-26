@@ -13,17 +13,17 @@ unity-agent-workflow/
 ├── plugin.json                  # Manifest Antigravity Plugin gốc (tự nhận skills + rules)
 ├── .agents/skills.json          # Đăng ký auto-discovery 1 cấp cho workspace/inherits
 ├── rules/AGENTS.md              # Bộ luật cốt lõi tự nạp khi bật Plugin
-├── skills/                      # 20 skills phẳng 1 cấp (6 Core + 14 Specialized, <= 6 KB/skill)
-│   ├── skill-router.json        # Bộ định tuyến 3 tầng JSON (Core -> Specialized -> Lessons & Styles)
+├── skills/                      # 20 skills phẳng 1 cấp (6 Core + 14 Specialized, <= 4.5 KB/skill)
+│   ├── skill-router.json        # Bộ định tuyến 3 tầng JSON (Core -> Specialized -> Lessons, Styles & Packages)
 │   ├── README.md                # Mục lục 20 skills & kiến trúc 3 tầng
 │   └── u3d-*/SKILL.md
-├── lessons/                     # Tầng 3: Kinh nghiệm thực chiến xuyên dự án (<= 12 KB/file)
+├── lessons/                     # Tầng 3: Kinh nghiệm thực chiến xuyên dự án (<= 9 KB/file, 56 lessons)
 │   ├── README.md
-│   ├── mesh-and-roof-lessons.md # L-MESH-01..09 (mái đa khối, UV song song, bevel rim 2.5D, rồng góc)
-│   ├── proportion-and-ref-lessons.md # L-REF-01..05 (5 góc 2A+2B, Overlay 50/50 khóa bệ đá, 16:9 RT)
-│   ├── pbr-and-weathering-lessons.md # L-PBR-01..05 (weathering, wa dang, _MainTex_ST, world-UV, sink-don't-squish)
-│   ├── layout-spatial-lessons.md     # L-LAY-01..09 (world3d, plausibility, road-graph, 4-angle turntable, wall/fence seams)
-│   ├── unity-cli-and-ops-lessons.md  # L-CLI-01..05 (Design-First Direct Source, Hash128, Multi-Scene, Pre-HC Self-QA)
+│   ├── mesh-and-roof-lessons.md # L-MESH-01..11 (mái đa khối, UV song song, bevel rim 2.5D, modular prefab, LH winding & Z-fighting)
+│   ├── proportion-and-ref-lessons.md # L-REF-01..06 (5 góc 2A+2B, Overlay 50/50 khóa bệ đá, 16:9 RT, turnaround-first)
+│   ├── pbr-and-weathering-lessons.md # L-PBR-01..06 (weathering, eave trim lock, ASTC, _MainTex_ST, world-UV, continuous curbs)
+│   ├── layout-spatial-lessons.md     # L-LAY-01..11 (world3d, plausibility, road-graph, frontage, 4-angle turntable, wall/fence seams)
+│   ├── unity-cli-and-ops-lessons.md  # L-CLI-01..06 (Unity 6 CLI, Design-First, Hash128, Multi-Scene, Pre-HC Self-QA, ask_question)
 │   ├── foliage-and-organic-lessons.md # L-FOL-01..08 (#FFFFFF cutout, S-curve, 5-hue woodland & Slice 3D anchor-driven grass)
 │   ├── terrain-lessons.md       # L-TER-01..08 (Gaussian coast, ref PBR, cliff > 40°, anti-tile & Slice 3D _TerrainColorMap grass blend)
 │   ├── arch-styles/             # Thể loại kiến trúc (chỉ nạp đúng 1 style đang làm!)

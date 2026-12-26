@@ -15,11 +15,11 @@ unity-agent-workflow/
 ├── AGENTS.md                        # Entry-point gọn khi mở trực tiếp repo kit
 ├── README.md                        # Hướng dẫn cài đặt & tự kiểm
 ├── rules/AGENTS.md                  # Bộ luật cốt lõi tự nạp khi bật Plugin
-├── skills/                          # 20 skills u3d-* phẳng 1 cấp (<= 6 KB/skill, 0 file .yaml)
-│   ├── skill-router.json            # Bộ định tuyến 3 tầng JSON (6 core + 14 specialized + lessons + styles)
+├── skills/                          # 20 skills u3d-* phẳng 1 cấp (<= 4.5 KB/skill, 0 file .yaml)
+│   ├── skill-router.json            # Bộ định tuyến 3 tầng JSON (6 core + 14 specialized + lessons + styles + packages)
 │   ├── README.md
 │   └── u3d-*/SKILL.md
-├── lessons/                         # Tầng 3: 7 bộ kinh nghiệm kỹ thuật + 3 arch-styles + 5 art-styles (<= 12 KB/file)
+├── lessons/                         # Tầng 3: 7 bộ kinh nghiệm kỹ thuật + 3 arch-styles + 5 art-styles (<= 9 KB/file)
 │   ├── README.md
 │   ├── mesh-and-roof-lessons.md
 │   ├── proportion-and-ref-lessons.md

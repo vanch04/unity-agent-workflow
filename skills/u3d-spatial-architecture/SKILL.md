@@ -5,32 +5,31 @@ description: "Specialized Stage 1 Gate 2.5 skill (called by u3d-level-layout): a
 
 # Spatial Architecture & Constraint-Solved Level Reasoning (Gate 2.5)
 
-Bridge raw pixel-measured anchors (`anchors-metric.json`) and believable close-up 3D architecture inside [u3d-level-layout](../u3d-level-layout/SKILL.md) (after `rectify_ground_plane.py`, before Dual-Scale Graybox Gate).
+Bridge noisy pixel anchors (`anchors-metric.json`) and believable 3D architecture inside [u3d-level-layout](../u3d-level-layout/SKILL.md) before the Graybox Gate.
 
-Read [the 10 spatial laws & solver contract](references/ten-spatial-laws-and-solver-contract.md) and [layout-spatial-lessons.md](../../lessons/layout-spatial-lessons.md) (`L-LAY-01..10`) for JSON schemas, ergonomic tables, and site archetypes.
+Read [the 10 spatial laws & solver contract](references/ten-spatial-laws-and-solver-contract.md) for JSON schemas/ergonomics and [layout-spatial-lessons.md](../../lessons/layout-spatial-lessons.md) (`L-LAY-02..11`) when debugging plausibility errors.
 
-## Core Principles
+## Core Reasoning Principles
 
-- **Observe First, Question Absurdities Second, Regularize Third:** Never blindly trust raw pixel picks that violate architectural common sense! If a ceremonial gate measures `1–8 m` off-axis across a stair, suspect uncompensated elevation parallax (`Δy_implied = -ΔX / (cot φ · sin az)`) — never "legalize" it as two split axes.
-- **True-3D Coordinates Only:** `placement-catalog.json` MUST store True-3D World `(x, z, yOffset)` (`"coordinateSpace": "world3d"`) after per-tier de-projection in `rectify_ground_plane.py`.
-- **Architectural Order vs. Organic Flow:** Enforce symmetry, colinearity, urban frontage, and flush junctions on built architecture; keep terrain, trails, and groves organic (`Big–Medium–Small`). Tag occluded inferences `"inferredByRule"` in `spatial-constraints.json`.
+- **Observe → Question Absurdities → Regularize:** Do not blindly preserve raw pixel noise that breaks architectural sense. If a ceremonial axis splits `1–8 m` across a terrace step, investigate uncompensated elevation parallax (`Δy`) rather than legalizing split axes.
+- **True-3D World Space:** Operate strictly on `"coordinateSpace": "world3d"` catalogs. Apply geometric order to built architecture (symmetry, colinearity, urban frontage, flush junctions) while keeping terrain, trails, and groves organic (`Big–Medium–Small`). Tag inferred occluded placements `"inferredByRule"`.
 
-## The 10 Spatial Laws (Checklist)
+## The 10 Spatial Laws
 
-1. **Primary Axis & Bilateral Symmetry:** Lock ceremonial sequences (`AXIS_ALIGN`) and mirror flanking wings/ponds/paths (`MIRROR_PAIR`).
-2. **Modular Rhythm & Equal Margins:** Space repeating props evenly (`d = L / N`), equalize margins (`EQUAL_MARGIN_FLANK`), close 90° corners (`WALL_CLOSE_CORNER`).
-3. **Massing Hierarchy:** Hero Main Hall (`100%`) > Secondary Wings (`65%–75%`) > Side Pavilions (`50%–60%`) > Perimeter Walls (`25%–35%`).
-4. **Human Scale (`1.70 m`) & Entry Buffers:** Doors/stairs `2.4–4.5 m`, alleys `>= 1.8 m`, clear **`>= 2.2 m` front entry clearance**.
-5. **Road-First Circulation, Urban Frontage & Mutual-Facing (`L-LAY-06`, `L-LAY-10`):** Author connected `roads[]` matching REAL visible ref paths (`Main 5.5–7.5 m`, `Secondary 3.8–5.0 m`, `Feeder 2.2–3.2 m`) linking every door, plaza, gate, and dock. Enforce **Urban Frontage (`L-LAY-10`)**: (a) **Face Main Streets** (never turn building backs to a primary street/plaza); (b) **Mutual-Facing Rows** (opposite rows across a street face each other); (c) **Gate/Plaza Convergence** (front rows facing a Paifang/Grand Gate orient inward toward the gate); (d) **Perimeter Backing** (houses near outer walls back onto the wall and face inward — **NEVER** invent fake back-alley roads behind backwards houses!). Decompress 2D→3D clusters (`>= 2.2–3.5 m` gaps, `>= 1.2–2.0 m` setback); enforce `FLUSH_STAIR` & `BRIDGE_SPAN` (`>= 0.8 m`).
-6. **Terracing & Retaining Logic:** Flat stone quays in built tiers, mossy rock cliffs in natural tiers (opening strictly at stairs).
-7. **Enclosure & Sightline Vista:** Frame courtyards with clear edges, punctuate gates/archways, keep axial vistas open.
-8. **Organic Contrast & Seam Blending:** Group natural trees/rocks in odd clusters (`3 / 5`), soften wall/cliff bases.
-9. **Isometric Foreground Readability:** Keep camera-side walls/foliage lower/sparser so rear doors remain legible at `28°–36°`.
-10. **Functional Storytelling:** Align props to real-world use (guardian lions, lanterns at turns/stairs, boats parallel to quays).
+1. **Axial & Bilateral Symmetry:** Lock ceremonial sequences (`AXIS_ALIGN`) and mirror flanking wings/ponds/paths (`MIRROR_PAIR`).
+2. **Modular Rhythm & Equal Margins:** Space repeating props evenly (`d = L / N`), equalize margins (`EQUAL_MARGIN_FLANK`), close 90° wall corners (`WALL_CLOSE_CORNER`).
+3. **Massing Hierarchy:** Hero landmark (`100%`) > Secondary wings (`65%–75%`) > Side pavilions (`50%–60%`) > Perimeter walls (`25%–35%`).
+4. **Human Scale (`1.70 m`) & Entry Clearance:** Doors/stairs `2.4–4.5 m`, alleys `>= 1.8 m`, clear `>= 2.2 m` front entry buffers.
+5. **Road-First Circulation & Urban Frontage (`L-LAY-06`, `L-LAY-10`):** Connect every door, plaza, gate, and dock via `roads[]` matching real ref paths (Main `5.5–7.5 m`, Secondary `3.8–5.0 m`, Feeder `2.2–3.2 m`). Face main streets, keep opposite rows facing each other across streets, orient gate-front rows inward, and back perimeter houses onto outer walls (never invent fake back-alleys!). Decompress tight 2D→3D clusters (`>= 2.2–3.5 m` gaps, `>= 1.2–2.0 m` setback) and enforce `FLUSH_STAIR` & `BRIDGE_SPAN`.
+6. **Terracing & Retaining Logic:** Built tiers use vertical masonry/quays; natural tiers use rock cliffs opening cleanly at stairs.
+7. **Enclosure & Sightline Vista:** Frame courtyards cleanly, punctuate gates, keep main vistas unobstructed.
+8. **Organic Contrast:** Group trees/rocks in odd clusters (`3 / 5`) to soften masonry edges.
+9. **Isometric Foreground Readability:** Keep camera-side walls/foliage lower or sparser so rear doorways read clearly at `28°–36°`.
+10. **Functional Storytelling:** Orient props to real-world use (lanterns at turns/stairs, boats parallel to quays).
 
-## Mandatory 4-Step Gate 2.5 Workflow (`spatial_layout_solver.py`)
+## 4-Step Gate 2.5 Workflow (`spatial_layout_solver.py`)
 
-1. **Analyze (`--analyze --calib <calib>`):** Detect near-axes, mirror pairs, and `suspectSplitAxes` (`impliedDeltaY` hints).
-2. **Author `spatial-constraints.json`:** Declare `primaryAxes`, `constraints`, `hierarchyTiers`, and `maxDriftMeters <= 2.2 m`.
-3. **Solve & Plausibility Audit:** Run `spatial_layout_solver.py` — confirm **`passed: true`, `0` errors** (zero `SUSPECT_SPLIT_AXIS`, `WALL_STEP_JOG`, `CATALOG_MIXES_SCREEN_RELIEF`, `HERO_GATE_AVENUE_CHOKED`, `ROAD_NETWORK_DISCONNECTED`, `DOOR_DISCONNECTED_FROM_ROAD`, `BUILDING_ON_ROAD`, **`DOOR_FACING_PERIMETER_WALL`** (`L-LAY-10`), plus resolved `BUILDING_BACK_TO_MAIN_ROAD`, `BUILDING_TOO_CLOSE`, `ENCLOSURE_ASYMMETRY`, `STAIR_SLOPE_IMPLAUSIBLE` warnings).
-4. **Pre-`HC-1` 6-Question Human Sanity Review:** Inspect `spatial-audit.png` (90° plan): (1) unbroken main axis across terraces? (2) colinear stairs/walls across steps? (3) symmetric gate enclosures? (4) evidence-backed `Δy`? (5) natural `1.70 m` walk-through? (6) **opposite rows facing each other across streets, front rows facing the grand gate/plaza, backs against perimeter walls (zero fake back-alleys)?**
+1. **Analyze (`--analyze --calib <calib>`):** Surface near-axes, mirror pairs, and `suspectSplitAxes` (`impliedDeltaY`).
+2. **Author `spatial-constraints.json`:** Define `primaryAxes`, `constraints`, `hierarchyTiers`, and `maxDriftMeters <= 2.2 m`.
+3. **Solve & Audit:** Pass `spatial_layout_solver.py` with `passed: true` and `0` errors (`SUSPECT_SPLIT_AXIS`, `WALL_STEP_JOG`, `CATALOG_MIXES_SCREEN_RELIEF`, `HERO_GATE_AVENUE_CHOKED`, `ROAD_NETWORK_DISCONNECTED`, `DOOR_DISCONNECTED_FROM_ROAD`, `BUILDING_ON_ROAD`, `DOOR_FACING_PERIMETER_WALL`, `BUILDING_WALL_INTERSECTION`).
+4. **Human Sanity Check (`spatial-audit.png`):** Confirm unbroken main axis across steps, colinear stairs/walls, symmetric gate enclosures, evidence-backed `Δy`, natural `1.70 m` walk-through, and coherent street-facing frontage.

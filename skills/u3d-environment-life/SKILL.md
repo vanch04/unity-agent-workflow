@@ -5,20 +5,15 @@ description: "Scatter/plant existing foliage prefabs, author weather dynamics (w
 
 # Unity Environment and Life
 
-Make landscape, weather, wildlife, and inhabitants enrich the architecture while staying deterministic, grounded, and performant.
+Enrich scenes with deterministic, grounded foliage ecosystems, weather, wildlife, and NPCs. Read [inhabitants and weather](references/inhabitants-and-weather.md) and `<project>/docs/PROJECT_CONTEXT.md`. Drive ambient motion, weather, wildlife, and schedules from the shared deterministic `WorldClock` so captures stay reproducible.
 
-Read [inhabitants and weather](references/inhabitants-and-weather.md) and [project context](../../docs/templates/PROJECT_CONTEXT.template.md). All ambient motion, weather progression, wildlife navigation, and NPC schedules must read the shared deterministic `WorldClock` so paused/still states and regression runs remain reproducible.
+## Foliage & Weather (`Slice 3D`)
 
-## Foliage and weather
+- Place pre-authored foliage prefabs (read-only source assets in Design-First Mode, or crafted via [u3d-foliage-craft](../u3d-foliage-craft/SKILL.md)) with **multi-hue canopy palettes, 3-tier scale hierarchy (`Mother -> Mid -> Sapling`), organic trunk lean (`±4–5.5°`), and Anchor-Driven Ecological Composition** (`L-FOL-07`, `L-FOL-08` in [foliage-and-organic-lessons.md](../../lessons/foliage-and-organic-lessons.md)): anchor `>= 85%` of ground flora to physical structures, roots, boulders, beds, or shorelines (avoid uniform Perlin blobs), blend Terrain Detail grass via `URP/BIRP_MobileTerrainGrassBlended.shader` (`com.vanch.u3d-workflow.{urp,birp}`), and pass `VerifySceneGeometry.cs` + `verify_terrain_grass_blend.py`. Partition vegetation by region for culling.
+- Verify trunk roots, colliders, and shadows clear walkways and building footprints. Drive wind/rain/snow from shared global shader properties synchronized with `ShadowCaster`.
 
-- Place pre-authored foliage prefabs (**directly read-only from the source library in Design-First Mode**, or crafted via [u3d-foliage-craft](../u3d-foliage-craft/SKILL.md)) with **multi-hue canopy palettes, 3-tier scale hierarchy (`Mother -> Mid -> Sapling`), organic trunk lean (`±4–5.5°`), and Anchor-Driven Intentional Ecological Composition** (`L-FOL-07`, `L-FOL-08` in [foliage-and-organic-lessons.md](../../lessons/foliage-and-organic-lessons.md)): give every grass/fern/sedge/wildflower species a clear physical anchor (walls, fences, trees, orchards, boulders, shoreline — `anchoredPct >= 85%`, zero random Perlin blobs), blend grass roots to the baked Terrain Color Map via `URP/BIRP_MobileTerrainGrassBlended.shader`, and pass `VerifySceneGeometry.cs` (`0` errors) + `verify_terrain_grass_blend.py` (`passed: true`) before `HC-3`. Partition vegetation by region for frustum/occlusion culling rather than building a single global foliage mesh.
-- Check actual trunk roots, colliders, and shadows against building footprints and walkways.
-- Drive wind sway, storm gusts, rain runoff, and snow coverage from shared global shader properties updated by the Weather controller (`QualityProfile`-aware). Keep vertex wind synchronized with the `ShadowCaster` pass.
+## Wildlife & NPCs
 
-## Wildlife and NPCs
-
-- **Wildlife:** Simulate deterministic roaming (fixed tick, seeded RNG) using **C# Jobs + Burst** or zero-allocation fixed updates, enforcing clearance from buildings, roads, water, restricted yards, and neighboring animals. Implement camera follow sightline thinning via Shader Graph dither rather than disabling entire foliage meshes.
-- **NPCs:** Preserve approved world anchors in a `ScriptableObject` / JSON catalog (`NpcPositions`). Ground soles precisely onto rendered terrain, flagstones, and stair treads (`FootingSolver` / raycast + IK via `Animation Rigging` or custom C# limb solver). Validate sole contact error, rigid prop hand-socket alignment, zone bounds, and non-sliding gaits in automated PlayMode tests.
-- When advancing into full RPG gameplay, delegate pathfinding setup to Unity's `initialize-ai-navigation` (NavMesh) and audio ambience to `optimize-audio` / `route-audio-to-mixer-groups`.
-
-Use [u3d-urp-rendering](../u3d-urp-rendering/SKILL.md) for shader/render-pass bugs and [u3d-qa-release](../u3d-qa-release/SKILL.md) for unpaused motion verification.
+- **Wildlife:** Run deterministic fixed-tick roaming with **C# Jobs + Burst** (zero per-frame GC allocations), respecting building/road/water/yard exclusions. Use shader dithering for camera sightlines rather than hiding whole canopies.
+- **NPCs:** Store approved anchors in a `ScriptableObject` / JSON catalog, ground soles accurately onto terrain/flagstones/stairs (`FootingSolver` / IK), and verify contact error, hand sockets, and non-sliding gaits in PlayMode tests.
+- Delegate NavMesh setup to `initialize-ai-navigation`, audio ambience to `optimize-audio` / `route-audio-to-mixer-groups`, shader bugs to `u3d-urp-rendering` / `u3d-birp-rendering`, and motion captures to [u3d-qa-release](../u3d-qa-release/SKILL.md).
