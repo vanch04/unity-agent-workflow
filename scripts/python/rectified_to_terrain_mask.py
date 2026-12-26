@@ -58,6 +58,21 @@ BIOME_PALETTES: Dict[str, List[Tuple[str, Tuple[int, int, int]]]] = {
         ("W", (54, 112, 146)),
         ("M", (46, 50, 56)),
     ],
+    "steppe": [
+        ("G", (154, 164, 92)),
+        ("G", (134, 148, 78)),
+        ("D", (166, 140, 98)),
+        ("P", (148, 144, 134)),
+        ("W", (74, 128, 154)),
+        ("M", (88, 96, 54)),
+    ],
+    "jungle": [
+        ("G", (72, 124, 64)),
+        ("D", (126, 98, 72)),
+        ("P", (128, 132, 124)),
+        ("W", (46, 108, 96)),
+        ("M", (34, 66, 40)),
+    ],
 }
 
 
@@ -336,6 +351,12 @@ def self_test() -> None:
         }), encoding="utf-8")
         mp = extract_terrain_mask(snow_img, world_width=100.0, center_xz=(0.0, 0.0), grid_size=32, smooth_passes=0, palette_path=pal_path)
         assert mp["classCounts"].get("G", 0) > 300 and mp["classCounts"].get("D", 0) > 50, mp["classCounts"]
+
+        # Verify steppe & jungle presets classify cleanly
+        assert classify_pixel(152, 162, 90, biome="steppe") == "G"
+        assert classify_pixel(164, 138, 96, biome="steppe") == "D"
+        assert classify_pixel(36, 68, 42, biome="jungle") == "M"
+        assert classify_pixel(48, 110, 98, biome="jungle") == "W"
     print("PASS rectified_to_terrain_mask self-test")
 
 
@@ -347,7 +368,7 @@ def main() -> None:
     parser.add_argument("--center-xz", type=str, default="0,0")
     parser.add_argument("--grid", type=int, default=256)
     parser.add_argument("--smooth", type=int, default=1)
-    parser.add_argument("--biome", choices=["temperate", "autumn", "snow", "desert", "urban"], default="temperate", help="Built-in biome color classifier preset (default temperate)")
+    parser.add_argument("--biome", choices=["temperate", "autumn", "snow", "desert", "steppe", "jungle", "urban"], default="temperate", help="Built-in biome color classifier preset (default temperate)")
     parser.add_argument("--palette", type=Path, default=None, help="Custom biome RGB prototype palette JSON (overrides --biome)")
     parser.add_argument("--bg-rgb", type=str, default=None, help="Optional editor backdrop RGB to treat as '.' void, e.g. '73,73,73'")
     parser.add_argument("--out-json", type=Path, default=None)

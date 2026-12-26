@@ -2,12 +2,13 @@
 
 > Locked at **`HC-0`** via `u3d-art-direction`. All downstream Stage 1–4 skills (`u3d-terrain-craft`, `u3d-ref-blueprint`, `u3d-material-textures`, `u3d-mesh-architecture`, `u3d-foliage-craft`, `u3d-urp-rendering`/`u3d-birp-rendering`) read **this single file** instead of hardcoding pure PBR.
 
-## 1. Two-Axis Style Lock & Weighted Mix
+## 1. Three-Axis Style & Biome Lock (`HC-0`)
 
 - **Preset / Custom Mix:** `<e.g. wuxia_jx3d_signature>`
 - **Primary Visual Style (`50%–80%`):** `<semi_realistic_pbr>` — weight **`0.55`**
 - **Secondary Infusion(s) (`10%–35%`):** `<handpainted_stylized>` (**`0.30`**), `<ink_wash_painterly>` (**`0.15`**)
-- **Architectural / Cultural Style:** `<east_asian_classical>` (`lessons/arch-styles/east-asian-classical.md`)
+- **Architectural / Cultural Style:** `<east_asian_classical | wuxia_jiangnan_town | wuxia_frontier_desert | wuxia_nomad_tribal | european_medieval | modern_urban_scifi>`
+- **Environment Biome:** `<temperate_jiangnan | autumn_mountain | alpine_snow | arid_desert | steppe_grassland | highland_jungle | urban_ruins>` (`--biome` flag: `<temperate|autumn|snow|desert|steppe|jungle|urban>`)
 
 ### Layer Ownership (Conflict Resolution)
 | Layer | Owner Style | Concrete Direction |
@@ -28,7 +29,15 @@
 | `wrapLighting` / `translucency` | `<0.25–0.55>` | Soft diffuse wrap & backlit foliage glow |
 | `polyBudgetFactor` | `<0.35–1.00>` | Multiplier against `MOBILE_ASSET_STANDARDS.md` LOD0 ceiling |
 
-## 3. Concrete Visual Style DNA, Style Anchors & Foliage Grammar
+## 3. Biome & Environment Contract (Baked from `lessons/biome-recipes.md`)
+
+- **4 TerrainLayer Roles (`L0..L3`):** `L0` `<base>` · `L1` `<trail>` · `L2` `<contact AO / shade>` · `L3` `<edge/cobble/rock>`
+- **Anti-Tile Shader Tints:** `_Layer2Tint` `<#HEX>` · `_MacroWarmTint` `<#HEX>` · `_MacroCoolTint` `<#HEX>`
+- **Foliage Ecosystem & `Slice 3D` Grass:** Trees `<Mother / Mid species>` · Ground flora `<species>` · 3D Grass density `<0%–100%>` (`>= 85%` anchored)
+- **Cliff Geology & Water:** Cliffs `<rock type>` · Water `<color/clarity/shoreline>`
+- **Lighting, Fog & Weather:** Sun `<pitch deg + #HEX>` · Ambient `<#HEX>` · Fog `<range m + #HEX>` · Weather `<wind/rain/snow/mist>`
+
+## 4. Concrete Visual Style DNA, Style Anchors & Foliage Grammar
 
 - **Visual Style Anchor Assets (ALWAYS attach 1–2 to `image-generator` calls!):**
   - Map Mood/Palette Ref: `<artifacts/references/<sceneId>/01-overview.jpg>`
@@ -39,7 +48,7 @@
 - **Negative Style Guardrails (STRICTLY FORBIDDEN):** `<e.g. NO cartoon/vector outlines, NO pastel/cyan bounce, NO drawn dirt mounds beneath grass stems, NO flat plastic shading.>`
 - **3-Tier Asset Sourcing Lock:** `Tier 1` Direct Read-Only Library → `Tier 2` Reference-Guided Upgrade (inspect/attach existing asset first!) → `Tier 3` Full Scratch Only when library has zero match.
 
-## 4. Locked `STYLE_ANCHOR` (Paste Verbatim Into Every `image-generator` Prompt)
+## 5. Locked `STYLE_ANCHOR` (Paste Verbatim Into Every `image-generator` Prompt)
 
 ```text
 [STYLE_ANCHOR]

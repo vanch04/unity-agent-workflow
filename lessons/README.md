@@ -6,7 +6,7 @@ On-demand Tier 3 knowledge mapped by [skill-router.json](../skills/skill-router.
 | :--- | :--- | :---: | :--- |
 | **Tier 1 (Core)** | `skills/u3d-*/SKILL.md` (`6`) | `<= 4.5 KB` | Stage kickoff |
 | **Tier 2 (Specialized)** | `skills/u3d-*/SKILL.md` (`14`) | `<= 4.5 KB` | Active sub-step only |
-| **Tier 3 (Lessons & Styles)** | `lessons/` (`7` domain + `6` arch + `5` art) | `<= 9 KB` | On-demand troubleshooting / risk checks; `art-styles/` baked once at `HC-0` into `docs/art-direction.md` |
+| **Tier 3 (Lessons & Styles)** | `lessons/` (`7` domain + `1` biome + `6` arch + `5` art) | `<= 9 KB` | On-demand troubleshooting / risk checks; `art-styles/` & `biome-recipes.md` baked once at `HC-0` into `docs/art-direction.md` |
 
 ## Domain Lessons (`7` files — `56` lessons, biome & architecture agnostic)
 
@@ -23,6 +23,10 @@ On-demand Tier 3 knowledge mapped by [skill-router.json](../skills/skill-router.
 ## Visual Art Styles (`lessons/art-styles/` — read only at `HC-0`)
 
 - `semi_realistic_pbr` ([semi-realistic-pbr.md](art-styles/semi-realistic-pbr.md)) · `handpainted_stylized` ([handpainted-stylized.md](art-styles/handpainted-stylized.md)) · `anime_cel_toon` ([anime-cel-toon.md](art-styles/anime-cel-toon.md)) · `lowpoly_flat_minimal` ([lowpoly-flat-minimal.md](art-styles/lowpoly-flat-minimal.md)) · `ink_wash_painterly` ([ink-wash-painterly.md](art-styles/ink-wash-painterly.md)).
+
+## Environment & Biome Recipes (`lessons/biome-recipes.md` — read only at `HC-0`)
+
+- [biome-recipes.md](biome-recipes.md): 7 core biomes (`temperate_jiangnan`, `autumn_mountain`, `alpine_snow`, `arid_desert`, `steppe_grassland`, `highland_jungle`, `urban_ruins`) locking 4 `TerrainLayer` roles, `_Layer2Tint` Contact AO, macro warm/cool tints, foliage/3D grass density, cliff/water spec, lighting/fog mood & `--biome` mask flags.
 
 ## Architectural Styles (`lessons/arch-styles/` — load 1 active style only)
 
