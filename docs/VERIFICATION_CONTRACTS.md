@@ -1,99 +1,86 @@
 # Verification Contracts & Quantitative Invariants (Unity 6)
 
-Tài liệu này quy chuẩn hóa bộ tiêu chuẩn kiểm chứng định lượng cho **Unity 6 + `unity-cli` + `com.unity.pipeline`** dùng chung cho mọi dự án.
+Tài liệu quy chuẩn hóa bộ tiêu chuẩn kiểm chứng định lượng cho **Unity 6 (`unity-cli` + `com.unity.pipeline`)**, cổng **0-token Pre-QA Gate (`qa_precheck.py`)**, và **Blind QA Sandbox 6 lớp** dùng chung cho mọi dự án.
 
 ---
 
-## 1. Hợp đồng `RuntimeMetrics` JSON
+## 1. Hợp đồng `playmode-snapshot.json` (`SampleSceneProbe.cs`)
 
-Mọi kịch bản kiểm tra Play Mode đọc trạng thái qua `<kit>/scripts/unity/Checks/SampleSceneProbe.cs` (hoặc runtime service tương đương chỉ đọc trạng thái, không để lại log rác trong `Assets/`). Schema JSON tối thiểu:
+Mọi kịch bản kiểm tra Play Mode đọc trạng thái qua `<kit>/scripts/unity/Checks/SampleSceneProbe.cs` (chạy ngoài `Assets/`, không để lại log rác trong project). Schema JSON chuẩn:
 
 ```json
 {
-  "unityVersion": "6000.x",
+  "unityVersion": "6000.7.1f1",
   "graphicsDeviceType": "Direct3D12",
-  "qualityTier": "High",
-  "resolution": { "width": 1920, "height": 1080 },
+  "qualityTier": "URP-Mobile",
+  "isPlaying": true,
   "frameCount": 120,
-  "clock": { "elapsedSeconds": 0.0, "isPaused": true, "seed": 84261 },
+  "timeSeconds": 2.0,
+  "screenWidth": 1280,
+  "screenHeight": 720,
+  "loadedScenes": ["Map_MobilePilot"],
+  "activeRendererCount": 420,
   "camera": {
-    "preset": "Home",
-    "target": [0.0, 0.0, 0.0],
-    "yawDeg": 46.0,
-    "pitchDeg": 28.35,
-    "orthoSize": 12.71
-  },
-  "weather": {
-    "mode": "Sun",
-    "daylight": "Afternoon",
-    "storm": false,
-    "intensity": 0.0,
-    "reflections": true,
-    "snowfall": 0.0,
-    "coverage": 0.0
-  },
-  "activeRegions": ["Courtyard"],
-  "counts": { "wildlife": 0, "npcs": 0, "activeRenderers": 0 }
+    "name": "Main Camera",
+    "orthographic": true,
+    "orthographicSize": 18.0,
+    "fieldOfView": 45.0,
+    "position": { "x": 0.0, "y": 28.0, "z": -28.0 },
+    "eulerAngles": { "x": 35.0, "y": 45.0, "z": 0.0 }
+  }
 }
 ```
 
 ---
 
-## 2. Hợp đồng `ScenarioRunner` (thay cho URL Query Flags của web)
+## 2. Hợp đồng Chuyển trạng thái Tái lập (`unity-pipeline`)
 
-Thay vì phụ thuộc tham số URL (`?still`, `?low`, `?rain`, `?view=training`, `?npc=23&work`), điều khiển trạng thái tái lập bằng **1 hàm cấu hình kịch bản** gọi qua `unity command script run` / `script eval` (hoặc `ScenarioConfig` ScriptableObject):
+Điều khiển trạng thái chụp tái lập trực tiếp qua `unity command` / `script eval` / `script run` ngoài `Assets/`:
 
-| Tham số `jx3d` gốc | Tương đương trong Unity 6 | Mục đích kiểm chứng |
+| Mục đích kiểm chứng | Lệnh / API Unity 6 | Ghi chú |
 | --- | --- | --- |
-| `?still` | `WorldClock.PauseAt(0f)` | Đóng băng thời gian để chụp đối chiếu deterministically |
-| `?low` / `?quality=medium` | `QualitySettings.SetQualityLevel(tierIndex, true)` | Kiểm thử các URP Pipeline Asset (`High` / `Medium` / `Low`) |
-| `?rain` / `?storm` / `?snow` / `?time=dawn` | `WeatherController.ApplyPreset(mode, daylight, intensity, coverage)` | Chuyển nhanh thời tiết & ánh sáng không cần bấm UI thủ công |
-| `?view=training` / `?view=map` | `CameraController.JumpToPreset("Training")` | Nhảy chính xác tới mốc camera (bỏ qua lerp để chụp ổn định) |
-| `?npc=23&still` / `?npc=6&work` | `CameraController.FocusNpc(23, followWork: true)` | Soi từng NPC tại điểm neo hoặc khi đang diễn hoạt |
-| `?npc-check` (`sampleNpcMotion`) | `<kit>/scripts/unity/Checks/` gọi `WorldClock.Seek(t)` trong vòng lặp | Lấy mẫu chuyển động định lượng mà không phải đợi thời gian thực |
+| **Giữ Editor chạy nền ổn định** | `unity command editor set_auto_tick --enabled true` | Bắt buộc trên Windows khi cửa sổ Unity mất focus |
+| **Phát hiện hộp thoại treo** | `unity command editor status --format json` | Nếu `status == "blocked_by_dialog"` → dừng ngay, báo user |
+| **Chuyển Quality Tier** | `QualitySettings.SetQualityLevel(tierIndex, true)` | Kiểm thử các URP Pipeline Asset (`High` / `Medium` / `Low`) |
+| **Chụp Stress / Multi-View Panel** | `QaCaptureAndInspectTools.CaptureMultiViewPanelJson` | Ghép panel `2×1` / `2×2` (`(0,0,0)`, gầm cầu, mép nước, Eye-Level 1:1) |
+| **Chụp nhanh Game/Scene View** | `unity command capture game_view\|scene_view --output-path ...` | Kiểm tra nhanh khung hình/HUD không cần viết C# |
+| **Kiểm tiếp đất theo Root** | `SampleSceneProbe.AuditGroundingJson` | Đo khoảng hở tiếp xúc mặt đất `< 5 mm` cho công trình/prop |
 
 ---
 
-## 3. Bảng bất biến định lượng (Quantitative Invariants)
+## 3. Bảng Bất biến Định lượng (4 Tầng Kiểm định)
 
-Chia nhỏ theo 4 nhóm — mỗi nhóm chạy đúng tầng kiểm thử phù hợp:
+### A. Tầng 0 — Cổng 0-Token Pre-QA Gate (`scripts/orchestrator/qa_precheck.py`)
 
-### A. Bất biến thị giác có trạng thái (`<kit>/scripts/python/compare_captures.py`)
+| Stage | File đầu vào bắt buộc | Ngưỡng cứng (Fail ngay với 0 token AI nếu vi phạm) |
+| --- | --- | --- |
+| **`blender-asset`** | `lod-stats.json` | `0` non-manifold, `0` degenerate, đạt ngân sách tam giác theo Tier A–D, `LOD1 <= 65%`, `LOD2 <= 25%` |
+| **`shader-lookdev`** | `shader-audit.json` | `0` compile/lint errors, `0` warnings, `0` Ortho-safety violations (`unity_OrthoParams.w`) |
+| **`flora-terrain`** | `grass-report.json` | `useInstancing == false`, `renderMode == "Grass"` (cấm `VertexLit`), `anchoredPct >= 85%`, cầu `>= 0.55 m`, bến `>= 0.45 m`, `|meanLumaDelta| <= 18`, `meanHueDeltaDeg <= 18`, `clashPixelPct <= 8%` |
+| **`level-assembly`** | `budget.json`, `playmode-snapshot.json`, *(tùy chọn `ai-asset-report.md`)* | `consoleErrors == 0`, `shaderErrors == 0`, Mobile LOD0 `<= 150,000` tris, `allOriginalsIntact == true` |
 
-| Loại kiểm chứng | Cờ lệnh `compare_captures.py` | Ngưỡng tham khảo (rút từ `jx3d`) | Ý nghĩa |
+### B. Tầng 1 — Hình học & Bố cục (`VerifySceneGeometry.cs` + `spatial_layout_solver.py`)
+
+| Hệ thống | Kịch bản kiểm chứng | Ngưỡng bắt buộc |
+| --- | --- | --- |
+| **Bố cục Gate 2.5** | `spatial_layout_solver.py --audit` | `0` errors (`drift <= 2.2 m`, khoảng đệm giao thông `>= 1.70 m`) |
+| **Hiệu chuẩn Camera** | `rectify_ground_plane.py` + `overlay_compare.py` | `reprojectionErrorPx < 1.5 px`; Stage 2 Plinth overlay lệch `<= 2–3%` |
+| **Tiếp xúc & Khớp nối Scene** | `VerifySceneGeometry.cs` + `SampleSceneProbe.AuditGroundingJson` | `0` floating objects, `0` boats on land, `0` disconnected docks, `0` pink shaders, khoảng hở đế `< 5 mm` |
+
+### C. Tầng 2 — Bất biến Thị giác Có trạng thái (`scripts/python/compare_captures.py`)
+
+| Loại kiểm chứng | Cờ lệnh `compare_captures.py` | Ngưỡng chuẩn | Ý nghĩa |
 | --- | --- | --- | --- |
-| **Ảnh không trống / không bị lock màn hình** | *(mặc định)* | `8 < meanLuma < 245` và `lumaStdDev > 12` | Bắt màn hình đen/trắng hoặc màn hình xanh đặc khi lock Windows |
-| **Hoàn nguyên về baseline (Reversible)** | `--max-mean-delta 2.0` | `Home` sau orbit/pan, `Sun` sau `Rain/Snow` | Chứng minh reset camera / thời tiết không để rò rỉ trạng thái |
-| **Chặn hồi quy ngoài phạm vi** | `--max-changed <P>` | Ví dụ `<= 1.0%` cho vùng không sửa | Đảm bảo sửa khu vực A không làm hỏng khung hình khu vực B |
-| **Chứng minh hiệu ứng có tác dụng (Delta)** | `--min-changed <P>` | Mưa `> 40%`, Bão vs Mưa `> 25%`, Phủ tuyết `> 30%`, Tuyết rơi `> 0.02%`, Phản chiếu `> 0.1%`, Camera orbit/zoom `> 10%`, Chuyển động `> 0.005%` | Bắt nút bấm chết, shader mất tác dụng, hoặc animation đứng im |
-| **Bỏ qua viền HUD / lề Studio** | `--roi x,y,w,h` | Vùng trung tâm model (vd: 60% × 76%) | Chống lệch kết quả do nhãn chữ hoặc nền ngoài |
-
-### B. Bất biến mô phỏng thuần logic (EditMode Tests — Không cần GPU)
-
-| Hệ thống | Kịch bản kiểm chứng | Ngưỡng bắt buộc |
-| --- | --- | --- |
-| **`CoordBridge`** | Round-trip Three.js ↔ Unity, đảo yaw, đảo winding | Sai số `< 1e-5` m / rad |
-| **Đàn thú hoang (`Wildlife`)** | Mô phỏng `>= 300s` trên `>= 3` seed độc lập | Đủ số lượng từng loài; mọi con đều di chuyển (`travel > 0`); không lọt vào vùng cấm/làng/sân tập; cách bờ nước `> 6 m`; cách đường `> 1 m`; khoảng cách cặp thú `> 2.12 m` |
-| **Deterministic Replay** | Chạy `Seek(0)` → `Seek(300)` hai lần cùng seed | Vị trí & góc quay khớp **bit-for-bit** |
-
-### C. Bất biến cơ học & tiếp xúc (PlayMode Tests / `<kit>/scripts/unity/Checks/`)
-
-| Hệ thống | Kịch bản kiểm chứng | Ngưỡng bắt buộc |
-| --- | --- | --- |
-| **Định vị NPC tĩnh (Anchor & Sole Contact)** | Đo 2 bàn chân × 3 điểm đế trên collider/terrain thật | Đúng anchor `worldX/worldZ` đã duyệt; sai số hở/lún đế chân `< 5 mm` (`0.005 m`) |
-| **Hoạt ảnh & Lịch trình NPC (Routine Cycle)** | Lấy mẫu chu kỳ (vd `96s` ở `24 Hz`) cho toàn bộ NPC | Trong bán kính vùng cho phép (`<= radius + 5 mm`); đủ hoạt động chính & biến thể; không đi giật lùi (`backstep < 0.05 m/s`); `0` va chạm vật cản; chạm đất khi đứng `< 9 mm`; trượt chân trụ `< 9 mm`; sai số IK `< 9 mm`; sai số socket đạo cụ tay `< 13 mm`; cự ly tối thiểu giữa 2 NPC `> 0.80 m` |
-| **Tương tác cặp NPC (Dialogue)** | Hai NPC hẹn gặp trò chuyện | Khoảng cách `< 1.65 m`, hướng mặt đối diện (`dot < -0.99`), luân phiên nói/nghe đồng bộ |
-
-### D. Bất biến Camera & Input (PlayMode Tests)
-
-- **Xoay đủ 360° vượt biên `±180°`:** Thực hiện 4 lượt kéo `90°` liên tiếp — mỗi lượt đạt `90° ± 1°` (bắt lỗi kẹp góc / lật dấu Euler).
-- **WASD theo hướng camera:** Kiểm tra tích vô hướng vector dịch chuyển với trục `right`/`forward` của camera; sai lệch hướng `< 3 cm` trên bước `> 0.5 m`.
-- **Mất focus (`OnApplicationFocus(false)`):** Nhả sạch phím giữ và trạng thái kéo chuột, không bị trôi camera khi quay lại cửa sổ.
+| **Ảnh không trống / không lock màn hình** | *(mặc định)* | `8 < meanLuma < 245` và `lumaStdDev > 12` | Bắt khung hình đen/trắng hoặc xanh đặc khi lock Windows |
+| **Hoàn nguyên về baseline (Reversible)** | `--max-mean-delta 2.0` | Khung hình sau khi reset camera / lighting / Play Mode | Chứng minh không rò rỉ trạng thái |
+| **Chặn hồi quy ngoài phạm vi** | `--max-changed <P>` | `<= 1.0%` cho vùng không sửa | Đảm bảo sửa khu vực A không hỏng khu vực B |
+| **Chứng minh hiệu ứng có tác dụng (Delta)** | `--min-changed <P>` | Thay đổi lighting/mist/reflection/camera `> 5–10%` | Bắt shader hoặc preset không kích hoạt |
+| **Bỏ qua viền HUD / lề Studio** | `--roi x,y,w,h` | Vùng trung tâm đối tượng (vd: 60% × 76%) | Chống nhiễu do nhãn chữ hoặc nền ngoài |
 
 ---
 
-## 4. Hợp đồng duyệt trực quan (Visual Evidence Packaging)
+## 4. Hợp đồng Đóng gói Bằng chứng Trực quan
 
-1. **Multi-Asset / Multi-Angle Contact Sheet:** Dùng `python -B <kit>/scripts/python/build_contact_sheet.py` gom các ảnh chụp trong `artifacts/qa-runs/<run>/` thành 1 ảnh lưới có nhãn ID/tên/chiều cao (và 1 ảnh `scale-lineup.png` nếu là bộ nhân vật/công trình) trước khi review.
-2. **Before/After Slider:** Mở [compare.html](templates/compare.html) (hoặc bản copy `<project>/artifacts/compare.html` kèm tham số `?ref=...&cur=...`) để đối chiếu 3 chế độ (`Kéo so sánh`, `Chồng ảnh`, `Sai khác`) ở từng vùng zoom.
-3. **Không bao giờ ghi đè `artifacts/qa-baseline/`** trong các lần chạy thường xuyên; chỉ cập nhật baseline khi có quyết định rõ ràng kèm Unity version, Graphics API, GPU và revision commit.
+1. **Consolidated Contact Sheet (Giảm ~50–65% vision tokens):** Gom nhiều góc máy vào bảng `2×1` / `2×2` / `3×2` qua `QaCaptureAndInspectTools.CaptureMultiViewPanelJson` hoặc `scripts/python/build_contact_sheet.py` trước khi stage vào `qa-sandbox/evidence/`.
+2. **Before/After Slider:** Dùng [compare.html](templates/compare.html) (copy sang `<project>/artifacts/compare.html`) để đối chiếu trực quan 3 chế độ (`Slider`, `Overlay`, `Diff`).
+3. **Bảo vệ Baseline:** Không tự ý ghi đè `artifacts/qa-baseline/`; chỉ cập nhật khi người dùng phê duyệt mốc mới kèm ghi chú Unity version, Graphics API và commit SHA.

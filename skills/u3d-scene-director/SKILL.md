@@ -26,14 +26,14 @@ Drive work step-by-step, update `production-plan.md`, and present every `HC-0..H
 | **Stage 1 (`HC-1`)** | [u3d-level-layout](../u3d-level-layout/SKILL.md) | `u3d-camera-calib`, `u3d-spatial-architecture`, `u3d-terrain-craft` | Spatial audit + Tri-View overlay + `VerifySceneGeometry` → **STOP** |
 | **Stage 2 (`HC-2` Type B)** | [u3d-asset-library-ops](../u3d-asset-library-ops/SKILL.md) | `u3d-asset-generation` (approved gaps only) | Source mapping + 4-angle turntable + `ExportAiAssetReport` → **STOP** |
 | **Stage 2 (`HC-2` Type A / Gaps)** | [u3d-asset-generation](../u3d-asset-generation/SKILL.md) | `u3d-ref-blueprint`, `u3d-material-textures`, `u3d-mesh-architecture`, `u3d-foliage-craft`, `u3d-study-verification` | Max 1–2 assets/batch; Study & `AssetStudyTools` PASS → **STOP** |
-| **Stage 3 (`HC-3` `3A–3D`)** | [u3d-world-expansion](../u3d-world-expansion/SKILL.md) | `u3d-terrain-craft`, `u3d-urp-rendering` or `u3d-birp-rendering`, `u3d-environment-life`, `u3d-interaction` | `3A→3B→3C→3D` + Pre-HC Self-QA (`VerifySceneGeometry` `0` err) → **STOP** |
+| **Stage 3 (`HC-3` `3A–3D`)** | [u3d-world-expansion](../u3d-world-expansion/SKILL.md) | `u3d-terrain-craft`, `u3d-urp-rendering` or `u3d-birp-rendering`, `u3d-foliage-craft` | `3A→3B→3C→3D` + Pre-HC Self-QA (`VerifySceneGeometry` `0` err) → **STOP** |
 | **Stage 4 (QA / Opt-In Opt)** | [u3d-qa-release](../u3d-qa-release/SKILL.md) | `u3d-mobile-optimization` (opt-in only on Type B) | Play Mode probe + `ExportAiAssetReport` + `PROJECT_WORKTREE.md` |
 
-## 3. Unified Dual-Mode Pipeline (`v4.2` — Shared `pipeline.json`)
+## 3. Unified Dual-Mode Orchestrator (`v4.4` — Shared `pipeline.json`)
 
-- **One Spec for UI & CLI (`docs/templates/pipeline.template.json` → `artifacts/dispatch/pipeline.json`):** Both runners share `roles.json`, `qa-skills/qa-*.md`, JSON schemas, and auto-skip `"done"` steps for seamless cross-mode resume ([AGY_DISPATCH_BRIDGE.md](../../docs/AGY_DISPATCH_BRIDGE.md)).
-  - **AGY UI (default):** `run_workflow` with [u3d_stage_qa_workflow.py](../../scripts/workflows/u3d_stage_qa_workflow.py) (`Args: {"pipelinePath": "..."}`); use `invoke_subagent` (`flash`) for quick read/parallel fan-outs.
-  - **CLI (`%TEMP%` OS-isolated Blind QA):** `scripts/run_pipeline.ps1 -Mode cli|watch|status -ProjectPath <project>`.
+- **One Spec (`artifacts/dispatch/pipeline.json`):** Both runners in `scripts/orchestrator/` share `config/roles.json`, `tool-registry.json`, 0-token `qa_precheck.py`, `qa-skills/qa-*.md`, `schemas/*.json`, persistent 6-layer `qa-sandbox/`, and auto-skip `"done"` ([AGY_DISPATCH_BRIDGE.md](../../docs/AGY_DISPATCH_BRIDGE.md)).
+  - **AGY UI:** `run_workflow` on [u3d_stage_qa_workflow.py](../../scripts/orchestrator/runners/u3d_stage_qa_workflow.py) (`Args: {"pipelinePath": "..."}`); `invoke_subagent` for quick fan-outs.
+  - **CLI:** `scripts/orchestrator/run_pipeline.ps1 -Mode cli|watch|status -ProjectPath <project>`.
 
 ## 4. Handoff
 

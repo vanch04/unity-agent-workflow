@@ -1,6 +1,6 @@
-# Unity 6 Agent Workflow Kit v4.0 (`unity-agent-workflow`)
+# Unity 6 Agent Workflow Kit v4.4 (`unity-agent-workflow`)
 
-Bộ **Portable Skill Pack & Antigravity Plugin** khép kín cho quy trình thiết kế Level, tạo Asset 3D Mobile **100% Blender-Only → Cycles PBR → 3-LOD FBX**, **Specialist Pipeline + Blind QA Sandbox cô lập vật lý**, tối ưu kho Asset sẵn có không phá bản gốc (BIRP & URP), và kiểm thử Play Mode tự động trên **Unity 6 (`unity-cli` + `com.unity.pipeline`)**.
+Bộ **Portable Skill Pack & Antigravity Plugin** khép kín cho quy trình thiết kế Level, tạo Asset 3D Mobile **100% Blender-Only → Cycles PBR → 3-LOD FBX**, **Unified Dual-Mode Orchestrator (`scripts/orchestrator/`, 100% `gemini-4-neon`, 0-token `qa_precheck.py` + `tool-registry.json`) + Blind QA Sandbox 6 lớp cô lập lưu lịch sử trong dự án**, tối ưu kho Asset sẵn có không phá bản gốc (BIRP & URP), và tích hợp plugin chính chủ **Unity (`using-unity` + `unity-pipeline`)** trên **Unity 6**.
 
 > **Thiết kế Độc lập (Zero Project Nesting):** Kho này **chỉ chứa bộ skill, kinh nghiệm, script và tài liệu chuẩn** — mang thả thẳng vào **bất kỳ dự án Unity nào** mà không cần lồng project game vào làm thư mục con.
 
@@ -13,9 +13,9 @@ unity-agent-workflow/
 ├── plugin.json                  # Manifest Antigravity Plugin gốc (tự nhận skills + rules)
 ├── .agents/skills.json          # Đăng ký auto-discovery 1 cấp cho workspace/inherits
 ├── rules/AGENTS.md              # Bộ luật cốt lõi tự nạp khi bật Plugin
-├── skills/                      # 20 skills phẳng 1 cấp (6 Core + 14 Specialized, <= 4.5 KB/skill)
-│   ├── skill-router.json        # Bộ định tuyến 3 tầng JSON (Core -> Specialized -> Lessons, Styles & Packages)
-│   ├── README.md                # Mục lục 20 skills & kiến trúc 3 tầng
+├── skills/                      # 18 skills phẳng 1 cấp (6 Core + 12 Specialized, <= 4.5 KB/skill)
+│   ├── skill-router.json        # Bộ định tuyến 3 tầng JSON (Core -> Specialized -> Lessons, Styles, Packages & Official Unity Plugin)
+│   ├── README.md                # Mục lục 18 skills & kiến trúc 3 tầng
 │   └── u3d-*/SKILL.md
 ├── lessons/                     # Tầng 3: Kinh nghiệm thực chiến xuyên dự án (<= 9 KB/file, 58 lessons)
 │   ├── README.md
@@ -24,7 +24,7 @@ unity-agent-workflow/
 │   ├── proportion-and-ref-lessons.md # L-REF-01..06 (5 góc 2A+2B, Overlay 50/50 khóa bệ đá, 16:9 RT, turnaround-first)
 │   ├── pbr-and-weathering-lessons.md # L-PBR-01..07 (weathering, eave trim lock, ASTC, _MainTex_ST, continuous curbs, WeatheredArch 0-tri)
 │   ├── layout-spatial-lessons.md     # L-LAY-01..11 (world3d, plausibility, road-graph, frontage, 4-angle turntable, wall/fence seams)
-│   ├── unity-cli-and-ops-lessons.md  # L-CLI-01..06 (Unity 6 CLI, Design-First, Hash128, Multi-Scene, Pre-HC Self-QA, ask_question)
+│   ├── unity-cli-and-ops-lessons.md  # L-CLI-01..07 (Unity 6 CLI/pipeline, Design-First, Hash128, Multi-Scene, Pre-HC Self-QA, ask_question, Official Unity Plugin)
 │   ├── foliage-and-organic-lessons.md # L-FOL-01..09 (#FFFFFF 0%-twig cutout, S-curve, FBM grass DetailRenderMode.Grass, archetype silhouettes)
 │   ├── terrain-lessons.md       # L-TER-01..08 (Gaussian coast, ref PBR, cliff > 40°, anti-tile, live Contact AO & _TerrainColorMap)
 │   ├── arch-styles/             # 6 thể loại kiến trúc (chỉ nạp đúng 1 style đang làm!)
@@ -46,13 +46,14 @@ unity-agent-workflow/
 │   └── com.vanch.u3d-workflow.urp/  # 5 shaders URP 6: TerrainAntiTile, TerrainGrassBlended, FoliageCutout, WeatheredArch, OrthoSafeMist
 ├── scripts/                     # Out-of-Assets CLI tools (0 Domain Reload, chạy với mọi --project-path)
 │   ├── README.md
-│   ├── blender/                 # Mẫu Blender 5.2 headless (blender_asset_template.py -> Cycles PBR + 3-LOD FBX + lod-stats.json)
-│   ├── dispatch/                # Specialist Pipeline + Blind QA Sandbox (watch_dispatch.ps1, roles.json, 4 qa-*.md)
+│   ├── tool-registry.json       # ★ Danh mục 17 tool đã kiểm định (<= 4 KB) tự bơm vào prompt Builder theo role
+│   ├── orchestrator/            # ★ Điều phối Dual-Mode UI + CLI (run_pipeline.ps1, qa_precheck.py 0-token, runners/, config/, schemas/, qa-skills/)
+│   ├── blender/                 # Thư viện u3d_blender_lib/ + blender_asset_template.py (Cycles PBR + 3-LOD FBX + studio render)
 │   ├── python/                  # 16 công cụ Python (validate_pack, lint_shaders, index/query_ref_catalog, rectify, image_to_pbr, ...)
 │   └── unity/
 │       ├── Checks/              # 6 C# Checks ngoài Assets/ (BootstrapAiSandbox, VerifySceneGeometry, IndexAssetLibrary, ExportAiAssetReport, AuditMobileBudget, SampleSceneProbe)
-│       └── Tools/               # 2 C# Tools ngoài Assets/: AssetStudyTools.cs (audit LOD/winding, ASTC, Study 16:9, turntable) & LevelAssemblyTools.cs (xếp source, tường/rào, mượt bờ, bake TerrainColorMap)
-└── docs/                        # Đặc tả v4.0 (WORKFLOW_V4_UPGRADE_PLAN, AGY_DISPATCH_BRIDGE, ...) + mẫu khởi tạo dự án
+│       └── Tools/               # 4 C# Tools ngoài Assets/: AssetStudyTools, LevelAssemblyTools, FloraAndTerrainTools, QaCaptureAndInspectTools
+└── docs/                        # Đặc tả v4.3 (AGY_DISPATCH_BRIDGE, WORKFLOW_V4_UPGRADE_PLAN, ...) + mẫu khởi tạo dự án
     ├── PROJECT_STRUCTURE_RULES.md
     ├── MOBILE_ASSET_STANDARDS.md
     ├── AI_REF_PROMPT_TEMPLATES.md
@@ -72,7 +73,7 @@ Copy hoặc `git clone` kho này vào thư mục plugin toàn cục của Antigr
 ```powershell
 git clone https://github.com/vanch04/unity-agent-workflow.git "$env:USERPROFILE\.gemini\config\plugins\unity-agent-workflow"
 ```
-→ Mở bất kỳ dự án Unity nào, Agent tự động nạp `rules/AGENTS.md` + 20 skills `u3d-*` ngay lập tức.
+→ Mở bất kỳ dự án Unity nào, Agent tự động nạp `rules/AGENTS.md` + 18 skills `u3d-*` ngay lập tức.
 
 ### Cách B — Thả trực tiếp vào 1 Dự án Unity cụ thể (Team VCS / Git Submodule)
 Đặt vào `.agents/plugins/unity-agent-workflow/` ở thư mục gốc dự án Unity của team:

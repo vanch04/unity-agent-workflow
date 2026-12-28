@@ -1,41 +1,45 @@
 {
-  "version": "4.1",
+  "version": "4.4",
   "meshPolicy": "blender-only",
   "defaultMaxQaRetries": 2,
   "roles": {
     "blender-asset": {
       "description": "All 3D mesh modeling, sculpting, UV unwrapping, Cycles PBR baking (_D/_N/_M/_E), and 3-LOD FBX export via Blender 5.2 headless. Zero C# mesh generation.",
-      "model": "gemini-4-neon-high",
+      "model": "gemini-4-neon",
       "mode": "accept-edits",
-      "effort": "high",
-      "skills": ["u3d-asset-generation", "u3d-mesh-architecture"],
+      "effort": "xhigh",
+      "skills": ["u3d-asset-generation", "u3d-ref-blueprint", "u3d-mesh-architecture", "u3d-study-verification"],
+      "unityPluginSkills": ["unity-pipeline"],
       "lessons": ["mesh-and-roof-lessons.md", "proportion-and-ref-lessons.md"],
       "pairedQa": "qa-blender-asset"
     },
     "shader-lookdev": {
       "description": "URP/BIRP shader authoring, WeatheredArch/OrthoSafeMist/Water/Terrain lookdev, lint_shaders.py Ortho-safety linting, and 3-copy material variation proof.",
-      "model": "gemini-4-neon-high",
+      "model": "gemini-4-neon",
       "mode": "accept-edits",
-      "effort": "high",
+      "effort": "xhigh",
       "skills": ["u3d-material-textures", "u3d-urp-rendering"],
+      "unityPluginSkills": ["using-unity", "unity-pipeline", "urp-postprocessing", "validate-urp-render-graph-renderer-feature", "shader-graph-create-custom-node", "migrate-birp-to-urp"],
       "lessons": ["pbr-and-weathering-lessons.md"],
       "pairedQa": "qa-shader"
     },
     "flora-terrain": {
       "description": "Blender-built trees/shrubs/tufts (FBX), pure-leaf 0%-twig cutouts, 5-species Studio Lineup, TerrainAntiTile, and Domain-Warped FBM grass (DetailRenderMode.Grass, useInstancing=false).",
-      "model": "gemini-4-neon-high",
+      "model": "gemini-4-neon",
       "mode": "accept-edits",
       "effort": "high",
-      "skills": ["u3d-foliage-craft", "u3d-terrain-craft", "u3d-environment-life"],
+      "skills": ["u3d-foliage-craft", "u3d-terrain-craft"],
+      "unityPluginSkills": ["using-unity", "unity-pipeline", "initialize-ai-navigation"],
       "lessons": ["foliage-and-organic-lessons.md", "terrain-lessons.md"],
       "pairedQa": "qa-flora"
     },
     "level-assembly": {
       "description": "Data-driven JSON scene assembly (3A-3D) using approved Blender FBX prefabs, bridge/deck exclusions, lighting, stress cameras, and Play Mode probes.",
-      "model": "gemini-4-carbon-high",
+      "model": "gemini-4-neon",
       "mode": "accept-edits",
-      "effort": "medium",
+      "effort": "high",
       "skills": ["u3d-world-expansion", "u3d-qa-release"],
+      "unityPluginSkills": ["using-unity", "unity-pipeline", "unity-cli", "generate-editor-search-query", "unity-package-management", "fix-3d-physics-collisions", "create-ui"],
       "lessons": ["layout-spatial-lessons.md"],
       "pairedQa": "qa-level"
     }
@@ -43,32 +47,32 @@
   "qaCritics": {
     "qa-blender-asset": {
       "stage": "blender-asset",
-      "skillFile": "scripts/dispatch/qa-skills/qa-blender-asset.md",
-      "model": "gemini-4-carbon-medium",
+      "skillFile": "scripts/orchestrator/qa-skills/qa-blender-asset.md",
+      "model": "gemini-4-neon",
       "mode": "plan",
       "effort": "medium",
       "isolatedSandbox": true
     },
     "qa-shader": {
       "stage": "shader-lookdev",
-      "skillFile": "scripts/dispatch/qa-skills/qa-shader.md",
-      "model": "gemini-4-carbon-medium",
+      "skillFile": "scripts/orchestrator/qa-skills/qa-shader.md",
+      "model": "gemini-4-neon",
       "mode": "plan",
       "effort": "medium",
       "isolatedSandbox": true
     },
     "qa-flora": {
       "stage": "flora-terrain",
-      "skillFile": "scripts/dispatch/qa-skills/qa-flora.md",
-      "model": "gemini-4-carbon-medium",
+      "skillFile": "scripts/orchestrator/qa-skills/qa-flora.md",
+      "model": "gemini-4-neon",
       "mode": "plan",
       "effort": "medium",
       "isolatedSandbox": true
     },
     "qa-level": {
       "stage": "level-assembly",
-      "skillFile": "scripts/dispatch/qa-skills/qa-level.md",
-      "model": "gemini-4-carbon-medium",
+      "skillFile": "scripts/orchestrator/qa-skills/qa-level.md",
+      "model": "gemini-4-neon",
       "mode": "plan",
       "effort": "medium",
       "isolatedSandbox": true

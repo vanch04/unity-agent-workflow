@@ -1,18 +1,18 @@
-﻿<#
+<#
 .SYNOPSIS
-    Unity Agent Workflow v4.2 — Unified Dual-Mode Launcher (CLI + AGY UI sharing 100% the same pipeline.json).
+    Unity Agent Workflow v4.4 -- Unified Dual-Mode Launcher (CLI + AGY UI sharing 100% the same pipeline.json).
 
 .DESCRIPTION
     Single entry point for running, inspecting, or handing off the EXACT same `artifacts/dispatch/pipeline.json`:
-      - `-Mode status` : Validate `pipeline.json` against `roles.json`, show per-step state, and print
+      - `-Mode status` : Validate `pipeline.json` against `config/roles.json`, show per-step state, and print
                          both the CLI command AND the exact AGY UI `run_workflow` call to resume it.
-      - `-Mode cli`    : Run one shot of `scripts/dispatch/watch_dispatch.ps1 -Once` (with %TEMP% Blind QA Sandbox).
-      - `-Mode watch`  : Start continuous `scripts/dispatch/watch_dispatch.ps1` watcher loop.
+      - `-Mode cli`    : Run one shot of `runners/watch_dispatch.ps1 -Once` (persistent in-project Blind QA Sandbox).
+      - `-Mode watch`  : Start continuous `runners/watch_dispatch.ps1` watcher loop.
 
 .EXAMPLE
-    .\scripts\run_pipeline.ps1 -Mode status -ProjectPath .
-    .\scripts\run_pipeline.ps1 -Mode cli -ProjectPath . -AllowAllTools
-    .\scripts\run_pipeline.ps1 -Mode watch -ProjectPath "samples\jx3d-urp-sample" -AllowAllTools
+    .\scripts\orchestrator\run_pipeline.ps1 -Mode status -ProjectPath .
+    .\scripts\orchestrator\run_pipeline.ps1 -Mode cli -ProjectPath . -AllowAllTools
+    .\scripts\orchestrator\run_pipeline.ps1 -Mode watch -ProjectPath "samples\jx3d-urp-sample" -AllowAllTools
 #>
 [CmdletBinding()]
 param(
@@ -21,13 +21,14 @@ param(
     [string]$ProjectPath = "",
     [string]$PipelinePath = "",
     [switch]$AllowAllTools,
-    [switch]$KeepQaSandbox
+    [switch]$CleanQaSandbox
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$KitRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$OrchestratorRoot = $PSScriptRoot
+$KitRoot = (Resolve-Path (Join-Path $OrchestratorRoot "..\..")).Path
 if ([string]::IsNullOrWhiteSpace($ProjectPath)) {
     $ProjectPath = $KitRoot
 } else {
@@ -40,9 +41,9 @@ if ([string]::IsNullOrWhiteSpace($PipelinePath)) {
     $PipelinePath = Join-Path $ProjectPath $PipelinePath
 }
 
-$RolesPath = Join-Path $KitRoot "scripts\dispatch\roles\roles.json"
-$WatcherPath = Join-Path $KitRoot "scripts\dispatch\watch_dispatch.ps1"
-$UiWorkflowPath = (Join-Path $KitRoot "scripts\workflows\u3d_stage_qa_workflow.py").Replace("\", "/")
+$RolesPath = Join-Path $OrchestratorRoot "config\roles.json"
+$WatcherPath = Join-Path $OrchestratorRoot "runners\watch_dispatch.ps1"
+$UiWorkflowPath = (Join-Path $OrchestratorRoot "runners\u3d_stage_qa_workflow.py").Replace("\", "/")
 
 function Show-PipelineStatus {
     param([string]$PipeFile)
@@ -57,7 +58,7 @@ function Show-PipelineStatus {
     } else { $null }
 
     Write-Host "============================================================" -ForegroundColor DarkCyan
-    Write-Host " Shared Pipeline (100% UI + CLI) : $($pipe.pipelineId)" -ForegroundColor Cyan
+    Write-Host " Shared Pipeline v4.4 (100% UI + CLI) : $($pipe.pipelineId)" -ForegroundColor Cyan
     Write-Host " File   : $PipeFile"
     Write-Host " Status : $($pipe.status)"
     Write-Host "------------------------------------------------------------" -ForegroundColor DarkCyan
@@ -74,8 +75,8 @@ function Show-PipelineStatus {
     }
     Write-Host "------------------------------------------------------------" -ForegroundColor DarkCyan
     $pipePosix = (Resolve-Path -LiteralPath $PipeFile).Path.Replace("\", "/")
-    Write-Host " Run in CLI (OS-isolated %TEMP% Blind QA):" -ForegroundColor Green
-    Write-Host "   powershell -ExecutionPolicy Bypass -File `"$KitRoot\scripts\run_pipeline.ps1`" -Mode cli -ProjectPath `"$ProjectPath`" -AllowAllTools"
+    Write-Host " Run in CLI (In-project 6-layer isolated Blind QA Sandbox):" -ForegroundColor Green
+    Write-Host "   powershell -ExecutionPolicy Bypass -File `"$OrchestratorRoot\run_pipeline.ps1`" -Mode cli -ProjectPath `"$ProjectPath`" -AllowAllTools"
     Write-Host " Run in AGY UI (native run_workflow, zero watcher):" -ForegroundColor Green
     Write-Host "   run_workflow(ScriptPath=`"$UiWorkflowPath`", Args={`"pipelinePath`": `"$pipePosix`"})"
     Write-Host "============================================================" -ForegroundColor DarkCyan
@@ -89,7 +90,7 @@ if ($Mode -eq "status") {
 
 $watchArgs = @("-NoLogo", "-ExecutionPolicy", "Bypass", "-File", $WatcherPath, "-ProjectPath", $ProjectPath)
 if ($AllowAllTools) { $watchArgs += "-AllowAllTools" }
-if ($KeepQaSandbox) { $watchArgs += "-KeepQaSandbox" }
+if ($CleanQaSandbox) { $watchArgs += "-CleanQaSandbox" }
 if ($Mode -eq "cli") { $watchArgs += "-Once" }
 
 & powershell @watchArgs

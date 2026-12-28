@@ -1,8 +1,8 @@
 {
   "name": "unity-agent-workflow",
   "displayName": "Unity 6 Agent Workflow Kit",
-  "version": "4.0.0",
-  "description": "Portable v4.0 Unity 6 (URP & BIRP) level-design, Blender-only 3D asset pipeline, Specialist + Blind QA Sandbox, non-destructive library ops, and Play Mode QA kit.",
+  "version": "4.4.0",
+  "description": "Portable v4.4 Unity 6 (URP & BIRP) level-design, Blender-only shared asset library, Unified Orchestrator with 0-token Pre-QA Gate, Verified Tool Registry, 6-Layer Persistent Blind QA Sandbox, non-destructive library ops, and Play Mode QA kit.",
   "repository": "https://github.com/vanch04/unity-agent-workflow",
   "suggestedPrompts": [
     "Analyze this reference image and build a Phase 0 production plan (HC-0) for my Unity 6 project",

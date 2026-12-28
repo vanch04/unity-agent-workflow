@@ -7,7 +7,7 @@ description: "Specialized Stage 2 organic & foliage asset skill (paired with u3d
 
 Author mobile-ready trees, blossoms, shrubs, and grass cards inside [u3d-asset-generation](../u3d-asset-generation/SKILL.md) with crisp mipmap-safe silhouettes, volumetric crowns, and scene-scale budgets.
 
-Read `<project>/docs/art-direction.md`, `Template 4D` in [AI_REF_PROMPT_TEMPLATES.md](../../docs/AI_REF_PROMPT_TEMPLATES.md), and consult [foliage-and-organic-lessons.md](../../lessons/foliage-and-organic-lessons.md) (`L-FOL-01..09`; `Slice 3D` scattering uses `u3d-environment-life`).
+Read `<project>/docs/art-direction.md`, `Template 4D` in [AI_REF_PROMPT_TEMPLATES.md](../../docs/AI_REF_PROMPT_TEMPLATES.md), and consult [foliage-and-organic-lessons.md](../../lessons/foliage-and-organic-lessons.md) (`L-FOL-01..09`; `L-FOL-07..08` cover `Slice 3D` multi-hue forest scattering, `FloraAndTerrainTools.cs` Domain-Warped grass, and `ShadowCaster`-synced wind).
 
 ## 1. Blender-Only Foliage & Style Mode
 

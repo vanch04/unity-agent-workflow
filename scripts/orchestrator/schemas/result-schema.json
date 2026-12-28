@@ -17,7 +17,7 @@
   "properties": {
     "taskId": {
       "type": "string",
-      "description": "Identifier copied from artifacts/dispatch/task.json."
+      "description": "Identifier copied from pipeline.json stepId or task.json taskId."
     },
     "status": {
       "type": "string",
@@ -45,11 +45,11 @@
           "note": { "type": "string" }
         }
       },
-      "description": "Key unity-cli, Python, or git commands executed during this task."
+      "description": "Key unity-cli, blender, Python, or git commands executed during this task."
     },
     "qaChecks": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "properties": {
         "verifySceneGeometry": {
           "type": "string",
@@ -60,6 +60,18 @@
           "enum": ["pass", "fail", "skipped"]
         },
         "auditMobileBudget": {
+          "type": "string",
+          "enum": ["pass", "fail", "skipped"]
+        },
+        "lintShaders": {
+          "type": "string",
+          "enum": ["pass", "fail", "skipped"]
+        },
+        "blenderLodCheck": {
+          "type": "string",
+          "enum": ["pass", "fail", "skipped"]
+        },
+        "grassBlendCheck": {
           "type": "string",
           "enum": ["pass", "fail", "skipped"]
         },
@@ -77,7 +89,7 @@
     "qaArtifacts": {
       "type": "array",
       "items": { "type": "string" },
-      "description": "Project-relative paths to captured QA PNGs, contact sheets, or reports for Orchestrator visual review."
+      "description": "Project-relative paths to captured QA PNGs, contact sheets, or raw audit JSONs for Blind QA review."
     },
     "blockers": {
       "type": "array",

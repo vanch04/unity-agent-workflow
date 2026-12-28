@@ -41,17 +41,16 @@ Never build an entire map, region, or multi-asset set in one uninterrupted promp
 
 ### A. Procedural / Bulk Construction (0 Domain Reload)
 ```bash
-unity command script run --project-path "<project>" --caller plugin --skill u3d-mesh-architecture -- \
-  --file AgentBuilders/BuildAsset.cs --dry-run
-unity command script run --project-path "<project>" --caller plugin --skill u3d-mesh-architecture -- \
-  --file AgentBuilders/BuildAsset.cs --entry BuildAsset.Run
+unity command editor set_auto_tick --project-path "<project>" --enabled true
+unity command script run --project-path "<project>" --file AgentBuilders/BuildAsset.cs --dry-run
+unity command script run --project-path "<project>" --file AgentBuilders/BuildAsset.cs --entry BuildAsset.Run
 ```
 
 ### B. Runtime C# / Shader Changes (Inside `Assets/`)
-1. Record console cursor first: `unity command console status --project-path "<project>" --caller plugin --skill u3d-scene-director --format json`
+1. Record console cursor first: `unity command console status --project-path "<project>" --format json`
 2. Edit files, then run `script recompile` and poll `script recompile_status` until completed.
-3. For rapid Play Mode iteration, tag methods `[MethodReload]` before Play Mode and patch with `script.methodreload reload`.
-4. Never hand-edit `Packages/manifest.json` or `ProjectSettings/ProjectSettings.asset`.
+3. For rapid Play Mode iteration, tag methods `[MethodReload]` before Play Mode and patch with `script.methodreload reload`; for 1-line runtime state reads use `unity command script eval "<expr>" --auto-import`.
+4. Never hand-edit `Packages/manifest.json` or `ProjectSettings/ProjectSettings.asset`. Discover live Editor commands with `unity command --project-path "<project>" --query <term>`.
 
 ### C. One-Variable Isolation (Debugging Render & Performance)
 Change **only one variable** per capture on a fixed camera preset, `WorldClock`, Quality Tier, and resolution:
@@ -67,24 +66,24 @@ See [VERIFICATION_CONTRACTS.md](VERIFICATION_CONTRACTS.md) for `RuntimeMetrics`,
 
 ### Tier 1 — Mandatory Pre-HC Self-QA (`VerifySceneGeometry.cs`), Console & Unit Tests (Always)
 ```bash
-unity command console get --project-path "<project>" --caller plugin --skill u3d-qa-release -- --since <cursor> --level error
-unity command script run --project-path "<project>" --caller plugin --skill u3d-qa-release -- \
+unity command console get --project-path "<project>" --since <cursor> --level error
+unity command script run --project-path "<project>" \
   --file "<kit>/scripts/unity/Checks/VerifySceneGeometry.cs" --entry VerifySceneGeometry.RunJson \
   --args '["Assets/_AI_Generated/Maps/<sceneId>/Data/placement-catalog.json"]'
-unity command script run --project-path "<project>" --caller plugin --skill u3d-asset-library-ops -- \
+unity command script run --project-path "<project>" \
   --file "<kit>/scripts/unity/Checks/ExportAiAssetReport.cs" --entry ExportAiAssetReport.RunJson
 # Run AuditMobileBudget ONLY on Type A scratch or when user explicitly enables an Optimization Pass:
-# unity command script run --project-path "<project>" --caller plugin --skill u3d-qa-release -- \
+# unity command script run --project-path "<project>" \
 #   --file "<kit>/scripts/unity/Checks/AuditMobileBudget.cs" --entry AuditMobileBudget.RunJson
-unity command test run --project-path "<project>" --caller plugin --skill u3d-qa-release --mode editor
-unity command test run --project-path "<project>" --caller plugin --skill u3d-qa-release --mode playmode --async-tests true
+unity command test run --project-path "<project>" --mode editor
+unity command test run --project-path "<project>" --mode playmode --async-tests true
 ```
 
 ### Tier 2 — Play-Mode Verification & Visual Evidence
-1. Check `unity command editor status --project-path "<project>" --format json` (never hijack an active Play session).
-2. Enable background ticking: `editor set_auto_tick` and `editor.playmode set_run_in_background`.
-3. Enter Play Mode (`editor.playmode start`), wait until ready (`unity status --until-ready`), and prove frames advance (`job wait` on `UnityEngine.Time.frameCount`).
-4. Capture into gitignored `artifacts/qa-runs/<run>/` (`--source camera` when desktop may be locked; `--source screen` for Overlay UI), run `<kit>/scripts/unity/Checks/SampleSceneProbe.cs` (`SampleSceneProbe.SnapshotJson`), and check `console get -- --since <cursor> --level error`.
+1. Check `unity command editor status --project-path "<project>" --format json` (stop immediately if `blocked_by_dialog`; never hijack an active Play session).
+2. Enable background ticking: `editor set_auto_tick --enabled true` and `editor.playmode set_run_in_background --enabled true`.
+3. Enter Play Mode (`editor.playmode start`), wait until ready (`unity status --until-ready`), and verify live state with `script eval "<expr>" --auto-import` or `SampleSceneProbe.SnapshotJson`.
+4. Capture into gitignored `artifacts/qa-runs/<run>/` (`unity command capture game_view|scene_view --output-path ...` or `QaCaptureAndInspectTools.CaptureMultiViewPanelJson`), and check `console get --since <cursor> --level error`.
 5. Stop Play Mode and revert both `set_run_in_background --enabled false` and `set_auto_tick --enabled false`.
 6. Verify reversible & stateful delta assertions + contact sheets:
    ```bash

@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
-"""Build Contact-Sheet Grids and Scale Lineups from Unity capture PNGs.
+"""Build Contact-Sheet Grids and Scale Lineups from Unity & Blender capture PNGs.
 
-Inspired by jx3d's check-npc.mjs & verify-village-npcs.mjs (7x5 grids + scale lineup),
-allowing AI agents and reviewers to inspect multi-angle studies or dozens of NPCs/props
-in one labeled PNG instead of opening dozens of separate screenshots.
+Consolidates multi-angle asset studies, stress cameras, or species/prop lineups into one
+labeled PNG panel before Blind QA staging, cutting vision tokens by ~50-65%.
 
 Usage:
     # 4-angle architectural study turnaround (front, quarter, side, rear)
-    python scripts/build_contact_sheet.py artifacts/qa-runs/house/*.png \
+    python -B scripts/python/build_contact_sheet.py artifacts/qa-runs/house/*.png \
         --out artifacts/qa-runs/house/sheet.png --cols 2 --tile 480x320
 
-    # 35-NPC contact sheet ordered by JSON manifest
-    python -B scripts/python/build_contact_sheet.py --manifest Assets/Data/npc-manifest.json \
-        --input-dir artifacts/qa-runs/npcs --out artifacts/qa-runs/npcs/front-grid.png \
+    # Asset/species lineup ordered by JSON manifest
+    python -B scripts/python/build_contact_sheet.py --manifest Assets/Data/asset-manifest.json \
+        --input-dir artifacts/qa-runs/lineup --out artifacts/qa-runs/lineup/sheet.png \
         --cols 7 --tile 240x360 --crop 340,115,240,360
 
     # Shared-scale lineup with horizontal height guide lines

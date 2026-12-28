@@ -232,6 +232,13 @@ def check_pack(pack: Path, kit_root: Path = None):
                     if sname not in disk_skills:
                         errors.append(f"Unknown skill '{sname}' in stage '{stage_name}' of skill-router.json")
 
+        ext_unity = router.get("externalUnityPlugin") or {}
+        for sk_name, ext_list in (ext_unity.get("delegatesBySkill") or {}).items():
+            if sk_name not in disk_skills:
+                errors.append(f"Unknown skill '{sk_name}' in externalUnityPlugin.delegatesBySkill of skill-router.json")
+            if not isinstance(ext_list, list) or not all(isinstance(x, str) and x.strip() for x in ext_list):
+                errors.append(f"Invalid externalUnityPlugin delegates list for '{sk_name}' in skill-router.json")
+
     # 5. Validate .agents/skills.json discovery entries point to real 1-level skill directories.
     if kit_root is not None:
         skills_json = kit_root / ".agents/skills.json"
@@ -296,31 +303,39 @@ def check_pack(pack: Path, kit_root: Path = None):
                     if not spath or not (pdir / spath).is_dir():
                         errors.append(f"Missing UPM sample path '{spath}' in {pjson}")
 
-    # 7. Validate v4.0 Specialist Dispatch & Blind QA Sandbox configs (`scripts/dispatch/`).
+    # 7. Validate v4.4 Specialist Orchestrator, Pre-QA Gate, Tool Registry & Pure-ASCII PowerShell scripts.
     if kit_root is not None:
-        dispatch_dir = kit_root / "scripts/dispatch"
-        if dispatch_dir.is_dir():
+        orch_dir = kit_root / "scripts/orchestrator"
+        known_roles = set()
+        if orch_dir.is_dir():
+            if not (orch_dir / "qa_precheck.py").is_file():
+                errors.append(f"Missing deterministic Pre-QA gate: {orch_dir / 'qa_precheck.py'}")
             for jf in (
-                dispatch_dir / "roles/roles.json",
-                dispatch_dir / "qa-report-schema.json",
-                dispatch_dir / "agy-session-settings.json",
-                dispatch_dir / "qa-session-settings.json",
-                kit_root / "artifacts/dispatch/result-schema.json",
+                orch_dir / "config/roles.json",
+                orch_dir / "config/builder-settings.json",
+                orch_dir / "config/qa-settings.json",
+                orch_dir / "schemas/result-schema.json",
+                orch_dir / "schemas/qa-report-schema.json",
             ):
                 if jf.is_file():
                     try:
                         json.loads(jf.read_text(encoding="utf-8-sig"))
                     except (ValueError, TypeError) as exc:
                         errors.append(f"Invalid JSON in {jf}: {exc}")
-            roles_json = dispatch_dir / "roles/roles.json"
+            roles_json = orch_dir / "config/roles.json"
             if roles_json.is_file():
                 try:
                     rcfg = json.loads(roles_json.read_text(encoding="utf-8-sig"))
                     qa_critics = rcfg.get("qaCritics") or {}
+                    known_roles = set((rcfg.get("roles") or {}).keys())
                     for rname, rmeta in (rcfg.get("roles") or {}).items():
                         for sk in rmeta.get("skills") or []:
                             if sk not in disk_skills:
                                 errors.append(f"Unknown skill '{sk}' in roles.json role '{rname}'")
+                        if "unityPluginSkills" in rmeta:
+                            ups = rmeta.get("unityPluginSkills")
+                            if not isinstance(ups, list) or not all(isinstance(x, str) and x.strip() for x in ups):
+                                errors.append(f"Invalid unityPluginSkills list in roles.json role '{rname}'")
                         for ls in rmeta.get("lessons") or []:
                             lp = kit_root / "lessons" / ls if not str(ls).startswith("lessons/") else kit_root / ls
                             if not lp.is_file():
@@ -334,6 +349,46 @@ def check_pack(pack: Path, kit_root: Path = None):
                             errors.append(f"Missing QA skillFile '{sf}' for critic '{qname}' in roles.json")
                 except (ValueError, TypeError):
                     pass
+
+        tool_reg_path = kit_root / "scripts/tool-registry.json"
+        if tool_reg_path.is_file():
+            try:
+                raw_reg = tool_reg_path.read_bytes()
+                reg = json.loads(raw_reg.decode("utf-8-sig"))
+                max_reg = int(reg.get("maxRegistryBytes", 4096))
+                if len(raw_reg) > max_reg:
+                    errors.append(f"Tool registry bloat at {tool_reg_path}: {len(raw_reg)} bytes exceeds {max_reg}-byte budget")
+                req_tool_keys = {"id", "roles", "path", "entry", "verifiedOn", "argsSummary", "outputs", "forbidsRewriting"}
+                seen_ids = set()
+                for t in reg.get("tools") or []:
+                    if not isinstance(t, dict):
+                        errors.append(f"Invalid tool entry in {tool_reg_path}: expected object")
+                        continue
+                    missing_k = sorted(req_tool_keys - set(t.keys()))
+                    if missing_k:
+                        errors.append(f"Tool '{t.get('id', '?')}' in {tool_reg_path} missing fields: {missing_k}")
+                    tid = str(t.get("id") or "")
+                    if tid in seen_ids:
+                        errors.append(f"Duplicate tool id '{tid}' in {tool_reg_path}")
+                    seen_ids.add(tid)
+                    tpath = str(t.get("path") or "")
+                    if not tpath or not (kit_root / tpath).exists():
+                        errors.append(f"Missing tool path '{tpath}' for '{tid}' in {tool_reg_path}")
+                    if known_roles:
+                        for tr in t.get("roles") or []:
+                            if tr not in known_roles:
+                                errors.append(f"Unknown role '{tr}' for tool '{tid}' in {tool_reg_path}")
+            except (ValueError, TypeError) as exc:
+                errors.append(f"Invalid JSON in {tool_reg_path}: {exc}")
+
+        scripts_dir = kit_root / "scripts"
+        if scripts_dir.is_dir():
+            for ps1 in sorted(scripts_dir.rglob("*.ps1")):
+                raw_ps = ps1.read_bytes()
+                bad_pos = next((i for i, b in enumerate(raw_ps) if b > 127), None)
+                if bad_pos is not None:
+                    line_no = raw_ps[:bad_pos].count(b"\n") + 1
+                    errors.append(f"Non-ASCII byte in PowerShell script {ps1}:{line_no} (must be pure ASCII for PS 5.1)")
 
     # 8. Check ALL local Markdown links across the entire portable kit.
     md_files = list(pack.rglob("*.md"))
@@ -439,24 +494,55 @@ def self_test():
         assert any("scripts/unity/Templates" in e for e in check_pack(pack, kit)[0]), "Duplicate Templates dir undetected"
         (kit / "scripts/unity/Templates").rmdir()
 
-        # Validate v4.0 dispatch config (catch unknown role skill / missing QA skillFile)
-        (kit / "scripts/dispatch/roles").mkdir(parents=True)
-        (kit / "scripts/dispatch/qa-skills").mkdir(parents=True)
-        (kit / "scripts/dispatch/qa-skills/qa-test.md").write_text("# QA\n", encoding="utf-8")
-        (kit / "scripts/dispatch/roles/roles.json").write_text(json.dumps({
+        # Validate v4.4 orchestrator config, qa_precheck.py, tool-registry.json, and pure ASCII .ps1
+        (kit / "scripts/orchestrator/config").mkdir(parents=True)
+        (kit / "scripts/orchestrator/qa-skills").mkdir(parents=True)
+        (kit / "scripts/orchestrator/qa-skills/qa-test.md").write_text("# QA\n", encoding="utf-8")
+        (kit / "scripts/orchestrator/config/roles.json").write_text(json.dumps({
             "roles": {"r1": {"skills": ["u3d-boss"], "lessons": ["mesh.md"], "pairedQa": "qa-test"}},
-            "qaCritics": {"qa-test": {"skillFile": "scripts/dispatch/qa-skills/qa-test.md"}},
+            "qaCritics": {"qa-test": {"skillFile": "scripts/orchestrator/qa-skills/qa-test.md"}},
         }), encoding="utf-8")
-        assert not check_pack(pack, kit)[0], "Valid dispatch roles.json rejected"
-        (kit / "scripts/dispatch/roles/roles.json").write_text(json.dumps({
+        assert any("qa_precheck.py" in e for e in check_pack(pack, kit)[0]), "Missing qa_precheck.py undetected"
+        (kit / "scripts/orchestrator/qa_precheck.py").write_text("# precheck\n", encoding="utf-8")
+        assert not check_pack(pack, kit)[0], "Valid orchestrator config rejected"
+
+        # Validate tool-registry.json path check & size budget
+        (kit / "scripts/tool-registry.json").write_text(json.dumps({
+            "version": "4.4",
+            "maxRegistryBytes": 4096,
+            "tools": [{
+                "id": "t1", "roles": ["r1"], "path": "scripts/orchestrator/qa_precheck.py",
+                "entry": "CLI", "verifiedOn": "Py3", "argsSummary": "--self-test",
+                "outputs": ["qa-report.json"], "forbidsRewriting": True,
+            }],
+        }), encoding="utf-8")
+        assert not check_pack(pack, kit)[0], "Valid tool-registry.json rejected"
+        (kit / "scripts/tool-registry.json").write_text(json.dumps({
+            "version": "4.4",
+            "maxRegistryBytes": 4096,
+            "tools": [{
+                "id": "t1", "roles": ["r1"], "path": "scripts/missing.py",
+                "entry": "CLI", "verifiedOn": "Py3", "argsSummary": "", "outputs": [], "forbidsRewriting": True,
+            }],
+        }), encoding="utf-8")
+        assert any("Missing tool path" in e for e in check_pack(pack, kit)[0]), "Missing tool path undetected"
+        (kit / "scripts/tool-registry.json").unlink()
+
+        # Detect non-ASCII byte in .ps1 script
+        (kit / "scripts/orchestrator/test.ps1").write_text("# bad em-dash \u2014 here\n", encoding="utf-8")
+        assert any("Non-ASCII byte" in e for e in check_pack(pack, kit)[0]), "Non-ASCII .ps1 undetected"
+        (kit / "scripts/orchestrator/test.ps1").write_text("# clean ascii -- here\n", encoding="ascii")
+        assert not check_pack(pack, kit)[0], "Clean ASCII .ps1 rejected"
+
+        (kit / "scripts/orchestrator/config/roles.json").write_text(json.dumps({
             "roles": {"r1": {"skills": ["u3d-missing"], "pairedQa": "qa-test"}},
-            "qaCritics": {"qa-test": {"skillFile": "scripts/dispatch/qa-skills/missing.md"}},
+            "qaCritics": {"qa-test": {"skillFile": "scripts/orchestrator/qa-skills/missing.md"}},
         }), encoding="utf-8")
         disp_errs = check_pack(pack, kit)[0]
         assert any("Unknown skill" in e for e in disp_errs) and any("Missing QA skillFile" in e for e in disp_errs), disp_errs
-        (kit / "scripts/dispatch/roles/roles.json").write_text(json.dumps({
+        (kit / "scripts/orchestrator/config/roles.json").write_text(json.dumps({
             "roles": {"r1": {"skills": ["u3d-boss"], "lessons": ["mesh.md"], "pairedQa": "qa-test"}},
-            "qaCritics": {"qa-test": {"skillFile": "scripts/dispatch/qa-skills/qa-test.md"}},
+            "qaCritics": {"qa-test": {"skillFile": "scripts/orchestrator/qa-skills/qa-test.md"}},
         }), encoding="utf-8")
 
         # Detect skill bloat

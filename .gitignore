@@ -31,7 +31,7 @@ Thumbs.db
 *.pem
 *.ulf
 
-# Transient dispatch runtime files (keep result-schema.json tracked)
+# Transient dispatch runtime files (all schemas now live under scripts/orchestrator/schemas/)
 artifacts/dispatch/task.json
 artifacts/dispatch/task.md
 artifacts/dispatch/pipeline.json
@@ -44,4 +44,5 @@ artifacts/dispatch/qa-stderr-*.log
 artifacts/dispatch/qa-sandbox/
 artifacts/dispatch/quota.json
 artifacts/dispatch/quota-*.json
-!artifacts/dispatch/result-schema.json
+artifacts/dispatch/quota/
+artifacts/dispatch/runs/

@@ -6,14 +6,14 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 /// <summary>
-/// Template read-only verification probe kept OUTSIDE Assets/ so no debug hooks pollute production scripts.
+/// Read-only Unity 6 Play Mode verification probe kept OUTSIDE Assets/ (0 domain reload, zero debug hooks in production).
 /// Run via unity-cli + com.unity.pipeline:
-///   unity command script run --project-path <project> --caller plugin --skill u3d-qa-release \
+///   unity command script run --project-path "<project>" \
 ///     --file "<kit>/scripts/unity/Checks/SampleSceneProbe.cs" --entry SampleSceneProbe.SnapshotJson
 ///
-///   unity command script run --project-path <project> --caller plugin --skill u3d-qa-release \
+///   unity command script run --project-path "<project>" \
 ///     --file "<kit>/scripts/unity/Checks/SampleSceneProbe.cs" --entry SampleSceneProbe.AuditGroundingJson \
-///     --args '["NPC_Root", 0.005]'
+///     --args '["DirectPlaced_Slots", 0.005]'
 /// </summary>
 public static class SampleSceneProbe
 {
@@ -75,7 +75,7 @@ public static class SampleSceneProbe
     }
 
     /// <summary>
-    /// Captures a comparable RuntimeMetrics snapshot (Unity equivalent of jx3d window.metrics).
+    /// Captures a comparable Play Mode RuntimeMetrics snapshot (`playmode-snapshot.json` for qa_precheck.py / qa-level).
     /// </summary>
     public static string SnapshotJson()
     {
@@ -138,8 +138,8 @@ public static class SampleSceneProbe
     }
 
     /// <summary>
-    /// Audits vertical ground contact under each direct child of rootObjectName using downward Physics.Raycasts.
-    /// Mirrors jx3d's verify-village-npcs.mjs sole contact check (default tolerance: 5 mm = 0.005 m).
+    /// Audits vertical ground contact under each direct child of rootObjectName using downward Physics.Raycasts
+    /// (verifies building plinths/props sit cleanly on terrain or slabs within maxGapMeters, default 5 mm = 0.005 m).
     /// </summary>
     public static string AuditGroundingJson(string rootObjectName, float maxGapMeters)
     {
@@ -163,7 +163,7 @@ public static class SampleSceneProbe
                 bounds.Encapsulate(renderers[i].bounds);
             }
 
-            // Sample center + left/right base offsets (mirrors multi-point sole/plinth sampling).
+            // Sample center + left/right base offsets for multi-point plinth/prop grounding.
             var footprintOffset = Mathf.Min(bounds.extents.x, bounds.extents.z) * 0.45f;
             var samples = new[]
             {

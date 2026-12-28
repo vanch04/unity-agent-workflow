@@ -22,4 +22,4 @@ Read [BIRP standards and migration guide](references/birp-standards-and-migratio
 
 ## 3. Non-Destructive BIRP → URP Migration (When Requested)
 
-Do not run in-place "Upgrade Project Materials" over original artist folders. Clone needed materials into `Assets/_AI_Generated/Shared/Optimized/Materials/`, remap `_MainTex → _BaseMap`, `_Color → _BaseColor`, `_BumpMap`, `_MetallicGlossMap`, `_Cutoff → _AlphaClip` onto `Universal Render Pipeline/Lit`, and run `ExportAiAssetReport.cs`.
+Do not run in-place "Upgrade Project Materials" over original artist folders. Delegate URP conversion rules and shader caveats to Unity's official `migrate-birp-to-urp` skill (via `using-unity`), clone needed materials into `Assets/_AI_Generated/Shared/Optimized/Materials/`, remap `_MainTex → _BaseMap`, `_Color → _BaseColor`, `_BumpMap`, `_MetallicGlossMap`, `_Cutoff → _AlphaClip` onto `Universal Render Pipeline/Lit`, and run `ExportAiAssetReport.cs`.
