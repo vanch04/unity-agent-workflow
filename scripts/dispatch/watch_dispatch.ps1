@@ -1,24 +1,30 @@
 ﻿<#
 .SYNOPSIS
-    Unity Agent Workflow v4.0 — Local Dispatch Watcher with Per-Stage Physically Isolated Blind QA Sandbox.
+    Unity Agent Workflow v4.1 — Local Dispatch Watcher with Role-Scoped Builders & %TEMP% Physically Isolated Blind QA Sandbox.
 
 .DESCRIPTION
     Supports two dispatch contracts inside `<ProjectPath>\artifacts\dispatch\`:
-      1. `pipeline.json` (v4.0 multi-step specialist pipeline with per-step Blind QA Gate)
+      1. `pipeline.json` (multi-step specialist pipeline with per-step Blind QA Gate & circuit breaker)
       2. `task.json` (single-task dispatch, with optional `"role"` and `"qa"` Blind QA Gate)
 
-    For every step/task with a `"qa"` block (or `"qaRole"`), after the Builder succeeds, the watcher:
-      - Creates a clean ephemeral sandbox at `artifacts/dispatch/qa-sandbox/<stepId>/`
-      - Copies ONLY `qa-skill.md`, `ref/*`, and `evidence/*` (zero docs, zero builder logs, zero code)
-      - Runs `agy -p` INSIDE that sandbox with NO `--add-dir`, `--mode plan`, and read-only `qa-session-settings.json`
-      - Saves `artifacts/dispatch/qa-report-<stepId>.json`
-      - If verdict != "PASS", halts immediately with `status: "qa_failed"` so the Orchestrator can re-dispatch.
+    Key guarantees:
+      - Reads `scripts/dispatch/roles/roles.json` for BOTH Builders (model, mode, effort, skills, lessons, pairedQa)
+        AND QA Critics (skillFile, model, effort). Per-step JSON fields override role defaults.
+      - Parses Builder `structured_output.status` (`blocked` / `failed` / `partial`) and halts immediately
+        without wasting Blind QA quota.
+      - Builds the Blind QA Sandbox OUTSIDE the Git repo & Unity project at `$env:TEMP\u3d-qa-sandbox\<stepId>-<stamp>\`,
+        copies ONLY `qa-skill.md`, `ref/*`, and `evidence/*` (collision-safe, blocks raw mega-catalogs & docs),
+        runs `agy -p` with `--mode plan --sandbox`, NO `--add-dir`, and read-only
+        `qa-session-settings.json`, then deletes the temp sandbox (unless `-KeepQaSandbox` is passed).
+      - Enforces `maxQaRetries` circuit breaker (default 2): stops with `status: "needs_human"` so the
+        Orchestrator escalates via `ask_question` instead of looping endlessly.
 #>
 [CmdletBinding()]
 param(
     [string]$ProjectPath = "",
     [int]$PollIntervalSeconds = 2,
     [switch]$AllowAllTools,
+    [switch]$KeepQaSandbox,
     [switch]$Once
 )
 
@@ -53,9 +59,20 @@ if (-not (Test-Path $SchemaPath)) {
     exit 1
 }
 
-$agyCmd = Get-Command agy -ErrorAction SilentlyContinue
-if (-not $agyCmd) {
-    Write-Error "Command 'agy' not found on PATH. Ensure Antigravity CLI is installed and available in this PowerShell."
+function Resolve-AgyExecutable {
+    $cmd = Get-Command agy -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    if (-not [string]::IsNullOrWhiteSpace($env:AGY_BIN) -and (Test-Path -LiteralPath $env:AGY_BIN)) {
+        return (Resolve-Path -LiteralPath $env:AGY_BIN).Path
+    }
+    $localFallback = Join-Path $env:LOCALAPPDATA "agy\bin\agy.exe"
+    if (Test-Path -LiteralPath $localFallback) { return $localFallback }
+    return ""
+}
+
+$AgyExe = Resolve-AgyExecutable
+if ([string]::IsNullOrWhiteSpace($AgyExe)) {
+    Write-Error "Command 'agy' not found on PATH or at '$env:LOCALAPPDATA\agy\bin\agy.exe'. Install Antigravity CLI or set AGY_BIN."
     exit 1
 }
 
@@ -82,6 +99,12 @@ if (-not [string]::IsNullOrWhiteSpace($BlenderExe)) {
 $AllowedModes = @("accept-edits", "auto", "plan")
 $AllowedEfforts = @("none", "low", "medium", "high", "xhigh", "max")
 
+function Test-ModelHasPinnedEffort {
+    param([string]$ModelName)
+    if ([string]::IsNullOrWhiteSpace($ModelName)) { return $false }
+    return ($ModelName -match '-(none|low|medium|high|xhigh|max)$')
+}
+
 function Save-JsonAtomic {
     param(
         [Parameter(Mandatory = $true)][string]$Path,
@@ -101,7 +124,7 @@ function Capture-QuotaSnapshot {
         [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
         $ErrorActionPreference = "Continue"
         try {
-            $lines = & $agyCmd.Source usage --json 2>$null
+            $lines = & $AgyExe usage --json 2>$null
             if ($LASTEXITCODE -eq 0 -and $null -ne $lines) {
                 [System.IO.File]::WriteAllText($OutPath, (($lines -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
             }
@@ -117,6 +140,24 @@ function Get-RolesConfig {
         try {
             return ([System.IO.File]::ReadAllText($RolesConfigPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json)
         } catch {}
+    }
+    return $null
+}
+
+function Get-RoleMeta {
+    param([object]$RolesCfg, [string]$RoleName)
+    if ($null -eq $RolesCfg -or [string]::IsNullOrWhiteSpace($RoleName)) { return $null }
+    if ($RolesCfg.PSObject.Properties["roles"] -and $RolesCfg.roles.PSObject.Properties[$RoleName]) {
+        return $RolesCfg.roles.$RoleName
+    }
+    return $null
+}
+
+function Get-QaCriticMeta {
+    param([object]$RolesCfg, [string]$QaRole)
+    if ($null -eq $RolesCfg -or [string]::IsNullOrWhiteSpace($QaRole)) { return $null }
+    if ($RolesCfg.PSObject.Properties["qaCritics"] -and $RolesCfg.qaCritics.PSObject.Properties[$QaRole]) {
+        return $RolesCfg.qaCritics.$QaRole
     }
     return $null
 }
@@ -145,9 +186,20 @@ function Invoke-AgyBuilder {
         [object]$ExtraAddDirs,
         [string]$OutResultPath,
         [string]$OutStderrPath,
-        [string]$RoleName = ""
+        [string]$RoleName = "",
+        [object]$RoleMeta = $null
     )
 
+    # Apply roles.json defaults when step/task omitted explicit overrides
+    if ([string]::IsNullOrWhiteSpace($Mode) -and $null -ne $RoleMeta -and $RoleMeta.PSObject.Properties["mode"]) {
+        $Mode = [string]$RoleMeta.mode
+    }
+    if ([string]::IsNullOrWhiteSpace($Effort) -and $null -ne $RoleMeta -and $RoleMeta.PSObject.Properties["effort"]) {
+        $Effort = [string]$RoleMeta.effort
+    }
+    if ([string]::IsNullOrWhiteSpace($Model) -and $null -ne $RoleMeta -and $RoleMeta.PSObject.Properties["model"]) {
+        $Model = [string]$RoleMeta.model
+    }
     if ($AllowedModes -notcontains $Mode) { $Mode = "accept-edits" }
     if ($AllowedEfforts -notcontains $Effort) { $Effort = "medium" }
 
@@ -157,13 +209,23 @@ function Invoke-AgyBuilder {
     }
 
     $taskFileForPrompt = if ($ExecProjectPath.TrimEnd('\') -ieq $ProjectPath.TrimEnd('\')) { $TaskFileRel } else { $taskFileAbs }
-    $rolePrefix = if (-not [string]::IsNullOrWhiteSpace($RoleName)) { "[Role: $RoleName] " } else { "" }
-    $promptText = "${rolePrefix}Execute the dispatched task in '$taskFileForPrompt' (taskId: $StepId). Follow rules/AGENTS.md strictly (Blender-only for all 3D mesh generation, zero C# procedural meshes), load ONLY the exact skills/lessons listed in '$taskFileForPrompt', run all required checks, and return ONLY a valid JSON object matching the provided schema."
+    $roleContract = ""
+    if (-not [string]::IsNullOrWhiteSpace($RoleName)) {
+        $skillCsv = if ($null -ne $RoleMeta -and $RoleMeta.PSObject.Properties["skills"]) { ($RoleMeta.skills -join ", ") } else { "" }
+        $lessonCsv = if ($null -ne $RoleMeta -and $RoleMeta.PSObject.Properties["lessons"]) { ($RoleMeta.lessons -join ", ") } else { "" }
+        $roleContract = "[Role: $RoleName"
+        if ($skillCsv) { $roleContract += " | Allowed Skills: $skillCsv" }
+        if ($lessonCsv) { $roleContract += " | Lessons: $lessonCsv" }
+        $roleContract += "] "
+    }
+    $promptText = "${roleContract}Execute the dispatched task in '$taskFileForPrompt' (taskId: $StepId). Follow rules/AGENTS.md strictly (Blender-only for all 3D mesh generation, zero C# procedural meshes; use `$env:BLENDER_BIN` or `blender`), load ONLY the allowed role/task skills and lessons, run all required checks, and return ONLY a valid JSON object matching the provided schema."
 
     $argsList = [System.Collections.Generic.List[string]]::new()
     $argsList.Add("-p"); $argsList.Add($promptText)
     $argsList.Add("--mode"); $argsList.Add($Mode)
-    $argsList.Add("--effort"); $argsList.Add($Effort)
+    if (-not (Test-ModelHasPinnedEffort -ModelName $Model)) {
+        $argsList.Add("--effort"); $argsList.Add($Effort)
+    }
     $argsList.Add("--output-format"); $argsList.Add("json")
     $argsList.Add("--json-schema"); $argsList.Add($SchemaPath)
 
@@ -197,14 +259,14 @@ function Invoke-AgyBuilder {
     Push-Location $ExecProjectPath
     try {
         $modelDisplay = if ([string]::IsNullOrWhiteSpace($Model)) { "default" } else { $Model }
-        Write-Host "[$(Get-Date -Format 'HH:mm:ss')] [Builder:$StepId] agy -p ... --model $modelDisplay --mode $Mode --effort $Effort" -ForegroundColor DarkGray
+        Write-Host "[$(Get-Date -Format 'HH:mm:ss')] [Builder:$StepId] role=$($RoleName -replace '^$','none') model=$modelDisplay mode=$Mode effort=$Effort" -ForegroundColor DarkGray
         $prevOutEnc = [Console]::OutputEncoding
         $prevEap = $ErrorActionPreference
         [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
         $ErrorActionPreference = "Continue"
         try {
             $argArray = $argsList.ToArray()
-            $stdoutLines = & $agyCmd.Source @argArray 2> $OutStderrPath
+            $stdoutLines = & $AgyExe @argArray 2> $OutStderrPath
             $exitCode = $LASTEXITCODE
             $stdoutText = if ($null -ne $stdoutLines) { ($stdoutLines -join "`n") + "`n" } else { "" }
             [System.IO.File]::WriteAllText($OutResultPath, $stdoutText, [System.Text.UTF8Encoding]::new($false))
@@ -222,13 +284,31 @@ function Invoke-AgyBuilder {
 
     $finalStatus = if ($exitCode -eq 0) { "done" } else { "failed" }
     $deniedCount = 0
+    $errMsg = ""
     if ($exitCode -eq 0 -and (Test-Path $OutResultPath)) {
         try {
             $resObj = [System.IO.File]::ReadAllText($OutResultPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
-            if ($resObj.PSObject.Properties["denied_actions"] -and $resObj.denied_actions.Count -gt 0) {
+            if ($resObj.PSObject.Properties["denied_actions"] -and $null -ne $resObj.denied_actions -and $resObj.denied_actions.Count -gt 0) {
                 $deniedCount = $resObj.denied_actions.Count
                 $finalStatus = "blocked"
                 $exitCode = 2
+                $errMsg = "Builder had $deniedCount denied action(s)."
+            }
+            # Inspect Builder structured_output.status so blocked/failed/partial halts BEFORE wasting Blind QA quota!
+            $payload = if ($resObj.PSObject.Properties["structured_output"] -and $null -ne $resObj.structured_output) { $resObj.structured_output } else { $resObj }
+            if ($finalStatus -eq "done" -and $payload.PSObject.Properties["status"]) {
+                $bStatus = ([string]$payload.status).ToLowerInvariant()
+                if ($bStatus -eq "blocked") {
+                    $finalStatus = "blocked"
+                    $exitCode = 2
+                    if ($payload.PSObject.Properties["blockers"] -and $payload.blockers.Count -gt 0) {
+                        $errMsg = ($payload.blockers -join "; ")
+                    }
+                } elseif ($bStatus -eq "failed" -or $bStatus -eq "partial") {
+                    $finalStatus = $bStatus
+                    $exitCode = 1
+                    if ($payload.PSObject.Properties["summary"]) { $errMsg = [string]$payload.summary }
+                }
             }
         } catch {}
     }
@@ -238,7 +318,9 @@ function Invoke-AgyBuilder {
         exitCode = $exitCode
         deniedCount = $deniedCount
         durationSeconds = [math]::Round($sw.Elapsed.TotalSeconds, 2)
-        error = ""
+        modelUsed = $Model
+        effortUsed = $Effort
+        error = $errMsg
     }
 }
 
@@ -286,33 +368,59 @@ function Invoke-IsolatedBlindQa {
         [string]$StepId,
         [string]$ExecProjectPath,
         [object]$QaSpec,
-        [string]$DefaultModel
+        [string]$FallbackQaRole,
+        [string]$PipelineQaModel,
+        [string]$DefaultModel,
+        [object]$RolesCfg
     )
 
     if (-not (Test-Path $QaSchemaPath)) {
-        return [pscustomobject]@{ verdict = "FAIL"; exitCode = 1; reportPath = ""; durationSeconds = 0; summary = "Missing qa-report-schema.json at $QaSchemaPath" }
+        return [pscustomobject]@{ verdict = "FAIL"; exitCode = 1; reportPath = ""; durationSeconds = 0; modelUsed = ""; summary = "Missing qa-report-schema.json at $QaSchemaPath" }
     }
 
-    $rolesCfg = Get-RolesConfig
-    $qaRole = if ($QaSpec.PSObject.Properties["qaRole"] -and $QaSpec.qaRole) { [string]$QaSpec.qaRole } else { "qa-level" }
-    $qaEffort = if ($QaSpec.PSObject.Properties["effort"] -and $QaSpec.effort) { [string]$QaSpec.effort } else { "medium" }
-    $qaModel = if ($QaSpec.PSObject.Properties["model"] -and $QaSpec.model) { [string]$QaSpec.model } else { $DefaultModel }
+    $qaRole = if ($QaSpec.PSObject.Properties["qaRole"] -and $QaSpec.qaRole) {
+        [string]$QaSpec.qaRole
+    } elseif (-not [string]::IsNullOrWhiteSpace($FallbackQaRole)) {
+        $FallbackQaRole
+    } else {
+        "qa-level"
+    }
+
+    $criticMeta = Get-QaCriticMeta -RolesCfg $RolesCfg -QaRole $qaRole
+    $qaEffort = if ($QaSpec.PSObject.Properties["effort"] -and $QaSpec.effort) {
+        [string]$QaSpec.effort
+    } elseif ($null -ne $criticMeta -and $criticMeta.PSObject.Properties["effort"] -and $criticMeta.effort) {
+        [string]$criticMeta.effort
+    } else {
+        "medium"
+    }
+    # Model precedence for Blind QA: qa.model > roles.json critic model > pipeline.qaModel > fallback
+    $qaModel = if ($QaSpec.PSObject.Properties["model"] -and $QaSpec.model) {
+        [string]$QaSpec.model
+    } elseif ($null -ne $criticMeta -and $criticMeta.PSObject.Properties["model"] -and $criticMeta.model) {
+        [string]$criticMeta.model
+    } elseif (-not [string]::IsNullOrWhiteSpace($PipelineQaModel)) {
+        $PipelineQaModel
+    } else {
+        $DefaultModel
+    }
 
     $skillRel = "scripts/dispatch/qa-skills/$qaRole.md"
     $stageName = "level-assembly"
-    if ($null -ne $rolesCfg -and $rolesCfg.PSObject.Properties["qaCritics"] -and $rolesCfg.qaCritics.PSObject.Properties[$qaRole]) {
-        $criticMeta = $rolesCfg.qaCritics.$qaRole
+    if ($null -ne $criticMeta) {
         if ($criticMeta.PSObject.Properties["skillFile"]) { $skillRel = [string]$criticMeta.skillFile }
         if ($criticMeta.PSObject.Properties["stage"]) { $stageName = [string]$criticMeta.stage }
     }
     $skillAbs = Join-Path $KitRoot $skillRel
     if (-not (Test-Path $skillAbs)) {
-        return [pscustomobject]@{ verdict = "FAIL"; exitCode = 1; reportPath = ""; durationSeconds = 0; summary = "Missing QA skill file: $skillAbs" }
+        return [pscustomobject]@{ verdict = "FAIL"; exitCode = 1; reportPath = ""; durationSeconds = 0; modelUsed = $qaModel; summary = "Missing QA skill file: $skillAbs" }
     }
 
-    # Build physically isolated ephemeral sandbox (ZERO access to project/kit/docs/code)
-    $sandboxRoot = Join-Path $DispatchDir "qa-sandbox"
-    $sandboxDir = Join-Path $sandboxRoot $StepId
+    # Build physically isolated ephemeral sandbox OUTSIDE Git repo & Unity project (%TEMP%\u3d-qa-sandbox\...)
+    $safeStep = ($StepId -replace '[^A-Za-z0-9_-]', '_')
+    $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+    $sandboxRoot = Join-Path ([System.IO.Path]::GetTempPath()) "u3d-qa-sandbox"
+    $sandboxDir = Join-Path $sandboxRoot "${safeStep}-${stamp}"
     if (Test-Path $sandboxDir) {
         Remove-Item -LiteralPath $sandboxDir -Recurse -Force
     }
@@ -321,79 +429,89 @@ function Invoke-IsolatedBlindQa {
     New-Item -ItemType Directory -Path $refDir -Force | Out-Null
     New-Item -ItemType Directory -Path $evidenceDir -Force | Out-Null
 
-    Copy-Item -LiteralPath $skillAbs -Destination (Join-Path $sandboxDir "qa-skill.md") -Force
-    $refCount = Copy-SandboxItems -BaseDir $ExecProjectPath -PathsOrGlobs ($QaSpec.refFiles) -DestDir $refDir
-    $evCount = Copy-SandboxItems -BaseDir $ExecProjectPath -PathsOrGlobs ($QaSpec.evidenceFiles) -DestDir $evidenceDir
-
     $qaReportPath = Join-Path $DispatchDir "qa-report-$StepId.json"
     $qaStderrPath = Join-Path $DispatchDir "qa-stderr-$StepId.log"
-
-    if ($evCount -eq 0) {
-        $missingReport = [ordered]@{
-            stepId = $StepId
-            stage = $stageName
-            qaSkill = $qaRole
-            verdict = "FAIL"
-            summary = "No evidence files found to stage into Blind QA Sandbox."
-            evidenceReviewed = @()
-            defects = @(
-                [ordered]@{
-                    id = "QA-MISSING-EVIDENCE"
-                    severity = "blocker"
-                    evidenceImage = "none"
-                    region = "sandbox/evidence"
-                    observed = "0 evidence files matched qa.evidenceFiles."
-                    expected = "All required renders and raw audit JSONs present."
-                    fixHint = "Ensure Builder writes required QA PNGs and audit JSONs to the declared evidence paths."
-                }
-            )
-        }
-        Save-JsonAtomic -Path $qaReportPath -Object $missingReport
-        return [pscustomobject]@{ verdict = "FAIL"; exitCode = 0; reportPath = $qaReportPath; durationSeconds = 0; summary = $missingReport.summary }
-    }
-
-    $qaPrompt = "You are running in a physically isolated Blind QA Sandbox for stepId '$StepId' (stage: '$stageName', qaSkill: '$qaRole'). Read 'qa-skill.md' first, then inspect ALL files inside 'ref/' ($refCount files) and 'evidence/' ($evCount files) using your file-reading tools. Do NOT attempt to access any path outside this working directory. Judge strictly and objectively. Return ONLY valid JSON matching the provided schema."
-
-    $argsList = [System.Collections.Generic.List[string]]::new()
-    $argsList.Add("-p"); $argsList.Add($qaPrompt)
-    $argsList.Add("--mode"); $argsList.Add("plan")
-    $argsList.Add("--effort"); $argsList.Add($qaEffort)
-    $argsList.Add("--output-format"); $argsList.Add("json")
-    $argsList.Add("--json-schema"); $argsList.Add($QaSchemaPath)
-    # CRITICAL ISOLATION: NO --add-dir, NEVER --dangerously-skip-permissions
-    if (Test-Path $QaSessionSettingsPath) {
-        $argsList.Add("--settings"); $argsList.Add($QaSessionSettingsPath)
-    }
-    if (-not [string]::IsNullOrWhiteSpace($qaModel)) {
-        $argsList.Add("--model"); $argsList.Add($qaModel)
-    }
 
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     $exitCode = 1
     $qaRawOut = ""
-    Push-Location $sandboxDir
     try {
-        Write-Host "[$(Get-Date -Format 'HH:mm:ss')] [BlindQA:$qaRole] Staging $refCount ref + $evCount evidence -> isolated sandbox (mode=plan, effort=$qaEffort)" -ForegroundColor Magenta
-        $prevOutEnc = [Console]::OutputEncoding
-        $prevEap = $ErrorActionPreference
-        [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-        $ErrorActionPreference = "Continue"
-        try {
-            $argArray = $argsList.ToArray()
-            $stdoutLines = & $agyCmd.Source @argArray 2> $qaStderrPath
-            $exitCode = $LASTEXITCODE
-            $qaRawOut = if ($null -ne $stdoutLines) { ($stdoutLines -join "`n") + "`n" } else { "" }
-            [System.IO.File]::WriteAllText($qaReportPath, $qaRawOut, [System.Text.UTF8Encoding]::new($false))
-        } finally {
-            $ErrorActionPreference = $prevEap
-            [Console]::OutputEncoding = $prevOutEnc
+        Copy-Item -LiteralPath $skillAbs -Destination (Join-Path $sandboxDir "qa-skill.md") -Force
+        $refCount = Copy-SandboxItems -BaseDir $ExecProjectPath -PathsOrGlobs ($QaSpec.refFiles) -DestDir $refDir
+        $evCount = Copy-SandboxItems -BaseDir $ExecProjectPath -PathsOrGlobs ($QaSpec.evidenceFiles) -DestDir $evidenceDir
+
+        if ($evCount -eq 0) {
+            $missingReport = [ordered]@{
+                stepId = $StepId
+                stage = $stageName
+                qaSkill = $qaRole
+                verdict = "FAIL"
+                summary = "No evidence files found to stage into Blind QA Sandbox."
+                evidenceReviewed = @()
+                defects = @(
+                    [ordered]@{
+                        id = "QA-MISSING-EVIDENCE"
+                        severity = "blocker"
+                        evidenceImage = "none"
+                        region = "sandbox/evidence"
+                        observed = "0 evidence files matched qa.evidenceFiles."
+                        expected = "All required renders and raw audit JSONs present."
+                        fixHint = "Ensure Builder writes required QA PNGs and audit JSONs to the declared evidence paths."
+                    }
+                )
+            }
+            Save-JsonAtomic -Path $qaReportPath -Object $missingReport
+            return [pscustomobject]@{ verdict = "FAIL"; exitCode = 0; reportPath = $qaReportPath; durationSeconds = 0; modelUsed = $qaModel; summary = $missingReport.summary }
         }
-    } catch {
-        $exitCode = 1
-        [System.IO.File]::WriteAllText($qaStderrPath, $_.Exception.ToString(), [System.Text.UTF8Encoding]::new($false))
+
+        $qaPrompt = "You are running in a physically isolated Blind QA Sandbox for stepId '$StepId' (stage: '$stageName', qaSkill: '$qaRole'). Read 'qa-skill.md' first, then inspect ALL files inside 'ref/' ($refCount files) and 'evidence/' ($evCount files) using your file-reading tools. Do NOT attempt to access any path outside this working directory. Judge strictly and objectively. Return ONLY valid JSON matching the provided schema."
+
+        $argsList = [System.Collections.Generic.List[string]]::new()
+        $argsList.Add("-p"); $argsList.Add($qaPrompt)
+        $argsList.Add("--mode"); $argsList.Add("plan")
+        $argsList.Add("--sandbox")
+        if (-not (Test-ModelHasPinnedEffort -ModelName $qaModel)) {
+            $argsList.Add("--effort"); $argsList.Add($qaEffort)
+        }
+        $argsList.Add("--output-format"); $argsList.Add("json")
+        $argsList.Add("--json-schema"); $argsList.Add($QaSchemaPath)
+        # CRITICAL ISOLATION: NO --add-dir, NEVER --dangerously-skip-permissions, CWD = %TEMP%\u3d-qa-sandbox\...
+        if (Test-Path $QaSessionSettingsPath) {
+            $argsList.Add("--settings"); $argsList.Add($QaSessionSettingsPath)
+        }
+        if (-not [string]::IsNullOrWhiteSpace($qaModel)) {
+            $argsList.Add("--model"); $argsList.Add($qaModel)
+        }
+
+        Push-Location $sandboxDir
+        try {
+            $qaModelDisplay = if ([string]::IsNullOrWhiteSpace($qaModel)) { "default" } else { $qaModel }
+            Write-Host "[$(Get-Date -Format 'HH:mm:ss')] [BlindQA:$qaRole] Staging $refCount ref + $evCount evidence -> %TEMP% sandbox (model=$qaModelDisplay, effort=$qaEffort)" -ForegroundColor Magenta
+            $prevOutEnc = [Console]::OutputEncoding
+            $prevEap = $ErrorActionPreference
+            [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+            $ErrorActionPreference = "Continue"
+            try {
+                $argArray = $argsList.ToArray()
+                $stdoutLines = & $AgyExe @argArray 2> $qaStderrPath
+                $exitCode = $LASTEXITCODE
+                $qaRawOut = if ($null -ne $stdoutLines) { ($stdoutLines -join "`n") + "`n" } else { "" }
+                [System.IO.File]::WriteAllText($qaReportPath, $qaRawOut, [System.Text.UTF8Encoding]::new($false))
+            } finally {
+                $ErrorActionPreference = $prevEap
+                [Console]::OutputEncoding = $prevOutEnc
+            }
+        } catch {
+            $exitCode = 1
+            [System.IO.File]::WriteAllText($qaStderrPath, $_.Exception.ToString(), [System.Text.UTF8Encoding]::new($false))
+        } finally {
+            Pop-Location
+        }
     } finally {
-        Pop-Location
         $sw.Stop()
+        if (-not $KeepQaSandbox -and (Test-Path $sandboxDir)) {
+            Remove-Item -LiteralPath $sandboxDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
     }
 
     $verdict = "FAIL"
@@ -419,15 +537,18 @@ function Invoke-IsolatedBlindQa {
         exitCode = $exitCode
         reportPath = $qaReportPath
         durationSeconds = [math]::Round($sw.Elapsed.TotalSeconds, 2)
+        modelUsed = $qaModel
         summary = $summary
     }
 }
 
 Write-Host "============================================================" -ForegroundColor DarkCyan
-Write-Host " Unity Agent Workflow v4.0 - Specialist + Blind QA Watcher" -ForegroundColor Cyan
+Write-Host " Unity Agent Workflow v4.1 - Specialist + Blind QA Watcher" -ForegroundColor Cyan
 Write-Host " Kit Root     : $KitRoot"
 Write-Host " Project Path : $ProjectPath"
+Write-Host " agy CLI      : $AgyExe"
 Write-Host " Blender CLI  : $(if ($BlenderExe) { $BlenderExe } else { 'NOT FOUND (install Blender 5.2+ or set BLENDER_BIN)' })"
+Write-Host " QA Sandbox   : $(Join-Path ([System.IO.Path]::GetTempPath()) 'u3d-qa-sandbox') (ephemeral, --sandbox)"
 Write-Host " Watch Files  : pipeline.json | task.json"
 Write-Host " Press Ctrl+C to stop. (Auto-reload enabled on script update)"
 Write-Host "============================================================" -ForegroundColor DarkCyan
@@ -451,7 +572,7 @@ while ($true) {
     $didWork = $false
 
     # =========================================================================
-    # MODE A: v4.0 Specialist Pipeline (`artifacts/dispatch/pipeline.json`)
+    # MODE A: v4.1 Specialist Pipeline (`artifacts/dispatch/pipeline.json`)
     # =========================================================================
     if (Test-Path $PipelineJsonPath) {
         $pipe = $null
@@ -464,8 +585,9 @@ while ($true) {
 
         if ($null -ne $pipe -and $pipe.PSObject.Properties["status"] -and $pipe.status -eq "queued") {
             $didWork = $true
+            $rolesCfg = Get-RolesConfig
             $pipeId = if ($pipe.PSObject.Properties["pipelineId"]) { [string]$pipe.pipelineId } else { "pipe-$(Get-Date -Format 'yyyyMMdd-HHmmss')" }
-            Write-Host "`n[$(Get-Date -Format 'HH:mm:ss')] Picked up v4.0 pipeline: $pipeId" -ForegroundColor Green
+            Write-Host "`n[$(Get-Date -Format 'HH:mm:ss')] Picked up v4.1 pipeline: $pipeId" -ForegroundColor Green
 
             $pipe | Add-Member -NotePropertyName "status" -NotePropertyValue "running" -Force
             $pipe | Add-Member -NotePropertyName "startedAt" -NotePropertyValue (Get-Date -Format "o") -Force
@@ -477,17 +599,32 @@ while ($true) {
             try {
                 $execProjectPath = Resolve-TargetProjectPath -Obj $pipe -DefaultPath $ProjectPath
                 $defaultModel = if ($pipe.PSObject.Properties["model"]) { [string]$pipe.model } else { "" }
+                $pipelineQaModel = if ($pipe.PSObject.Properties["qaModel"]) { [string]$pipe.qaModel } else { "" }
                 $defaultTimeout = if ($pipe.PSObject.Properties["timeout"]) { [string]$pipe.timeout } else { "0s" }
                 $extraDirs = if ($pipe.PSObject.Properties["extraAddDirs"]) { $pipe.extraAddDirs } else { @() }
+                $maxQaRetries = if ($pipe.PSObject.Properties["maxQaRetries"] -and $null -ne $pipe.maxQaRetries) {
+                    [int]$pipe.maxQaRetries
+                } elseif ($null -ne $rolesCfg -and $rolesCfg.PSObject.Properties["defaultMaxQaRetries"]) {
+                    [int]$rolesCfg.defaultMaxQaRetries
+                } else { 2 }
 
                 foreach ($step in $pipe.steps) {
                     if ($step.PSObject.Properties["status"] -and $step.status -eq "done") { continue }
                     $sId = [string]$step.stepId
                     $sRole = if ($step.PSObject.Properties["role"]) { [string]$step.role } else { "" }
+                    $roleMeta = Get-RoleMeta -RolesCfg $rolesCfg -RoleName $sRole
                     $sTaskFile = [string]$step.taskFile
-                    $sMode = if ($step.PSObject.Properties["mode"] -and $step.mode) { [string]$step.mode } else { "accept-edits" }
-                    $sEffort = if ($step.PSObject.Properties["effort"] -and $step.effort) { [string]$step.effort } else { "high" }
-                    $sModel = if ($step.PSObject.Properties["model"] -and $step.model) { [string]$step.model } else { $defaultModel }
+                    $sMode = if ($step.PSObject.Properties["mode"] -and $step.mode) { [string]$step.mode } else { "" }
+                    $sEffort = if ($step.PSObject.Properties["effort"] -and $step.effort) { [string]$step.effort } else { "" }
+                    # Builder model precedence: step.model > roles.json role model > pipeline.model
+                    $sModel = if ($step.PSObject.Properties["model"] -and $step.model) {
+                        [string]$step.model
+                    } elseif ($null -ne $roleMeta -and $roleMeta.PSObject.Properties["model"] -and $roleMeta.model) {
+                        [string]$roleMeta.model
+                    } else {
+                        $defaultModel
+                    }
+                    $pairedQa = if ($null -ne $roleMeta -and $roleMeta.PSObject.Properties["pairedQa"]) { [string]$roleMeta.pairedQa } else { "" }
 
                     $step | Add-Member -NotePropertyName "status" -NotePropertyValue "running" -Force
                     $step | Add-Member -NotePropertyName "startedAt" -NotePropertyValue (Get-Date -Format "o") -Force
@@ -495,11 +632,13 @@ while ($true) {
 
                     $stepResultPath = Join-Path $DispatchDir "result-$sId.json"
                     $stepStderrPath = Join-Path $DispatchDir "stderr-$sId.log"
-                    $bRes = Invoke-AgyBuilder -StepId $sId -ExecProjectPath $execProjectPath -TaskFileRel $sTaskFile -Mode $sMode -Effort $sEffort -Model $sModel -Timeout $defaultTimeout -ExtraAddDirs $extraDirs -OutResultPath $stepResultPath -OutStderrPath $stepStderrPath -RoleName $sRole
+                    $bRes = Invoke-AgyBuilder -StepId $sId -ExecProjectPath $execProjectPath -TaskFileRel $sTaskFile -Mode $sMode -Effort $sEffort -Model $sModel -Timeout $defaultTimeout -ExtraAddDirs $extraDirs -OutResultPath $stepResultPath -OutStderrPath $stepStderrPath -RoleName $sRole -RoleMeta $roleMeta
 
                     $step | Add-Member -NotePropertyName "builderStatus" -NotePropertyValue $bRes.status -Force
+                    $step | Add-Member -NotePropertyName "builderModel" -NotePropertyValue $bRes.modelUsed -Force
                     $step | Add-Member -NotePropertyName "builderDurationSeconds" -NotePropertyValue $bRes.durationSeconds -Force
                     $step | Add-Member -NotePropertyName "resultFile" -NotePropertyValue "artifacts/dispatch/result-$sId.json" -Force
+                    if ($bRes.error) { $step | Add-Member -NotePropertyName "builderError" -NotePropertyValue $bRes.error -Force }
 
                     if ($bRes.status -ne "done") {
                         $step | Add-Member -NotePropertyName "status" -NotePropertyValue $bRes.status -Force
@@ -512,22 +651,33 @@ while ($true) {
 
                     # Run Per-Stage Physically Isolated Blind QA Gate if configured
                     if ($step.PSObject.Properties["qa"] -and $null -ne $step.qa) {
-                        $qaRes = Invoke-IsolatedBlindQa -StepId $sId -ExecProjectPath $execProjectPath -QaSpec $step.qa -DefaultModel $sModel
+                        $qaRes = Invoke-IsolatedBlindQa -StepId $sId -ExecProjectPath $execProjectPath -QaSpec $step.qa -FallbackQaRole $pairedQa -PipelineQaModel $pipelineQaModel -DefaultModel $sModel -RolesCfg $rolesCfg
                         $step | Add-Member -NotePropertyName "qaVerdict" -NotePropertyValue $qaRes.verdict -Force
+                        $step | Add-Member -NotePropertyName "qaModel" -NotePropertyValue $qaRes.modelUsed -Force
                         $step | Add-Member -NotePropertyName "qaDurationSeconds" -NotePropertyValue $qaRes.durationSeconds -Force
                         $step | Add-Member -NotePropertyName "qaReportFile" -NotePropertyValue "artifacts/dispatch/qa-report-$sId.json" -Force
                         $step | Add-Member -NotePropertyName "qaSummary" -NotePropertyValue $qaRes.summary -Force
 
                         if ($qaRes.verdict -ne "PASS") {
-                            Write-Host "[$(Get-Date -Format 'HH:mm:ss')] [BlindQA:$sId] FAIL -> halting pipeline for Orchestrator review!" -ForegroundColor Red
-                            $step | Add-Member -NotePropertyName "status" -NotePropertyValue "qa_failed" -Force
+                            $failCount = if ($step.PSObject.Properties["qaFailCount"] -and $null -ne $step.qaFailCount) { [int]$step.qaFailCount + 1 } else { 1 }
+                            $step | Add-Member -NotePropertyName "qaFailCount" -NotePropertyValue $failCount -Force
+                            $hitCap = ($maxQaRetries -gt 0 -and $failCount -ge $maxQaRetries)
+                            $failState = if ($hitCap) { "needs_human" } else { "qa_failed" }
+                            $failMsg = if ($hitCap) {
+                                "Blind QA failed $failCount/$maxQaRetries attempts -> circuit breaker tripped; escalate to user via ask_question."
+                            } else {
+                                "Blind QA failed ($failCount/$maxQaRetries) -> Orchestrator should patch task and requeue step."
+                            }
+                            Write-Host "[$(Get-Date -Format 'HH:mm:ss')] [BlindQA:$sId] FAIL ($failCount/$maxQaRetries) -> $failState" -ForegroundColor Red
+                            $step | Add-Member -NotePropertyName "status" -NotePropertyValue $failState -Force
+                            $step | Add-Member -NotePropertyName "qaNextAction" -NotePropertyValue $failMsg -Force
                             $step | Add-Member -NotePropertyName "finishedAt" -NotePropertyValue (Get-Date -Format "o") -Force
-                            $pipeStatus = "qa_failed"
-                            $pipeExitCode = 3
+                            $pipeStatus = $failState
+                            $pipeExitCode = if ($hitCap) { 4 } else { 3 }
                             Save-JsonAtomic -Path $PipelineJsonPath -Object $pipe
                             break
                         }
-                        Write-Host "[$(Get-Date -Format 'HH:mm:ss')] [BlindQA:$sId] PASS ($($qaRes.durationSeconds)s)" -ForegroundColor Green
+                        Write-Host "[$(Get-Date -Format 'HH:mm:ss')] [BlindQA:$sId] PASS ($($qaRes.durationSeconds)s, model=$($qaRes.modelUsed))" -ForegroundColor Green
                     }
 
                     $step | Add-Member -NotePropertyName "status" -NotePropertyValue "done" -Force
@@ -546,7 +696,7 @@ while ($true) {
             $pipe | Add-Member -NotePropertyName "finishedAt" -NotePropertyValue (Get-Date -Format "o") -Force
             Save-JsonAtomic -Path $PipelineJsonPath -Object $pipe
 
-            $pColor = if ($pipeStatus -eq "done") { "Green" } elseif ($pipeStatus -eq "qa_failed") { "Yellow" } else { "Red" }
+            $pColor = if ($pipeStatus -eq "done") { "Green" } elseif ($pipeStatus -in @("qa_failed", "needs_human", "blocked")) { "Yellow" } else { "Red" }
             Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Finished pipeline $pipeId -> $pipeStatus (exitCode=$pipeExitCode)" -ForegroundColor $pColor
             if ($Once) { exit $pipeExitCode }
         }
@@ -566,14 +716,22 @@ while ($true) {
 
         if ($null -ne $task -and $task.PSObject.Properties["status"] -and $task.status -eq "queued") {
             $didWork = $true
+            $rolesCfg = Get-RolesConfig
             $taskId = if ($task.PSObject.Properties["taskId"] -and $task.taskId) { [string]$task.taskId } else { "task-$(Get-Date -Format 'yyyyMMdd-HHmmss')" }
             $taskFileRel = if ($task.PSObject.Properties["taskFile"] -and $task.taskFile) { [string]$task.taskFile } else { "artifacts/dispatch/task.md" }
-            $mode = if ($task.PSObject.Properties["mode"] -and $task.mode) { [string]$task.mode } else { "accept-edits" }
-            $effort = if ($task.PSObject.Properties["effort"] -and $task.effort) { [string]$task.effort } else { "medium" }
+            $roleName = if ($task.PSObject.Properties["role"] -and $task.role) { [string]$task.role } else { "" }
+            $roleMeta = Get-RoleMeta -RolesCfg $rolesCfg -RoleName $roleName
+            $mode = if ($task.PSObject.Properties["mode"] -and $task.mode) { [string]$task.mode } else { "" }
+            $effort = if ($task.PSObject.Properties["effort"] -and $task.effort) { [string]$task.effort } else { "" }
             $model = if ($task.PSObject.Properties["model"] -and $task.model) { [string]$task.model } else { "" }
             $timeout = if ($task.PSObject.Properties["timeout"] -and $task.timeout) { [string]$task.timeout } else { "0s" }
-            $roleName = if ($task.PSObject.Properties["role"] -and $task.role) { [string]$task.role } else { "" }
             $extraDirs = if ($task.PSObject.Properties["extraAddDirs"]) { $task.extraAddDirs } else { @() }
+            $pairedQa = if ($null -ne $roleMeta -and $roleMeta.PSObject.Properties["pairedQa"]) { [string]$roleMeta.pairedQa } else { "" }
+            $maxQaRetries = if ($task.PSObject.Properties["maxQaRetries"] -and $null -ne $task.maxQaRetries) {
+                [int]$task.maxQaRetries
+            } elseif ($null -ne $rolesCfg -and $rolesCfg.PSObject.Properties["defaultMaxQaRetries"]) {
+                [int]$rolesCfg.defaultMaxQaRetries
+            } else { 2 }
 
             $execProjectPath = $ProjectPath
             try {
@@ -588,27 +746,31 @@ while ($true) {
                 continue
             }
 
-            Write-Host "`n[$(Get-Date -Format 'HH:mm:ss')] Picked up queued task: $taskId (role=$roleName, mode=$mode, effort=$effort)" -ForegroundColor Green
+            Write-Host "`n[$(Get-Date -Format 'HH:mm:ss')] Picked up queued task: $taskId (role=$($roleName -replace '^$','none'))" -ForegroundColor Green
             $task | Add-Member -NotePropertyName "status" -NotePropertyValue "running" -Force
             $task | Add-Member -NotePropertyName "startedAt" -NotePropertyValue (Get-Date -Format "o") -Force
             Save-JsonAtomic -Path $TaskJsonPath -Object $task
 
             Capture-QuotaSnapshot -OutPath $QuotaBeforeJsonPath
-            $bRes = Invoke-AgyBuilder -StepId $taskId -ExecProjectPath $execProjectPath -TaskFileRel $taskFileRel -Mode $mode -Effort $effort -Model $model -Timeout $timeout -ExtraAddDirs $extraDirs -OutResultPath $ResultJsonPath -OutStderrPath $StderrLogPath -RoleName $roleName
+            $bRes = Invoke-AgyBuilder -StepId $taskId -ExecProjectPath $execProjectPath -TaskFileRel $taskFileRel -Mode $mode -Effort $effort -Model $model -Timeout $timeout -ExtraAddDirs $extraDirs -OutResultPath $ResultJsonPath -OutStderrPath $StderrLogPath -RoleName $roleName -RoleMeta $roleMeta
 
             $finalStatus = $bRes.status
             $exitCode = $bRes.exitCode
             $totalSec = $bRes.durationSeconds
 
             if ($finalStatus -eq "done" -and $task.PSObject.Properties["qa"] -and $null -ne $task.qa) {
-                $qaRes = Invoke-IsolatedBlindQa -StepId $taskId -ExecProjectPath $execProjectPath -QaSpec $task.qa -DefaultModel $model
+                $qaRes = Invoke-IsolatedBlindQa -StepId $taskId -ExecProjectPath $execProjectPath -QaSpec $task.qa -FallbackQaRole $pairedQa -PipelineQaModel "" -DefaultModel $bRes.modelUsed -RolesCfg $rolesCfg
                 $totalSec = [math]::Round($totalSec + $qaRes.durationSeconds, 2)
                 $task | Add-Member -NotePropertyName "qaVerdict" -NotePropertyValue $qaRes.verdict -Force
+                $task | Add-Member -NotePropertyName "qaModel" -NotePropertyValue $qaRes.modelUsed -Force
                 $task | Add-Member -NotePropertyName "qaReportFile" -NotePropertyValue "artifacts/dispatch/qa-report-$taskId.json" -Force
                 $task | Add-Member -NotePropertyName "qaSummary" -NotePropertyValue $qaRes.summary -Force
                 if ($qaRes.verdict -ne "PASS") {
-                    $finalStatus = "qa_failed"
-                    $exitCode = 3
+                    $failCount = if ($task.PSObject.Properties["qaFailCount"] -and $null -ne $task.qaFailCount) { [int]$task.qaFailCount + 1 } else { 1 }
+                    $task | Add-Member -NotePropertyName "qaFailCount" -NotePropertyValue $failCount -Force
+                    $hitCap = ($maxQaRetries -gt 0 -and $failCount -ge $maxQaRetries)
+                    $finalStatus = if ($hitCap) { "needs_human" } else { "qa_failed" }
+                    $exitCode = if ($hitCap) { 4 } else { 3 }
                 }
             }
 
@@ -617,13 +779,14 @@ while ($true) {
             $task | Add-Member -NotePropertyName "finishedAt" -NotePropertyValue (Get-Date -Format "o") -Force
             $task | Add-Member -NotePropertyName "exitCode" -NotePropertyValue $exitCode -Force
             $task | Add-Member -NotePropertyName "durationSeconds" -NotePropertyValue $totalSec -Force
+            $task | Add-Member -NotePropertyName "builderModel" -NotePropertyValue $bRes.modelUsed -Force
             $task | Add-Member -NotePropertyName "resultFile" -NotePropertyValue "artifacts/dispatch/result.json" -Force
             if ($bRes.error) { $task | Add-Member -NotePropertyName "error" -NotePropertyValue $bRes.error -Force }
             if (Test-Path $QuotaBeforeJsonPath) { $task | Add-Member -NotePropertyName "quotaBeforeFile" -NotePropertyValue "artifacts/dispatch/quota-before.json" -Force }
             if (Test-Path $QuotaJsonPath) { $task | Add-Member -NotePropertyName "quotaFile" -NotePropertyValue "artifacts/dispatch/quota.json" -Force }
             Save-JsonAtomic -Path $TaskJsonPath -Object $task
 
-            $color = if ($finalStatus -eq "done") { "Green" } elseif ($finalStatus -eq "qa_failed" -or $finalStatus -eq "blocked") { "Yellow" } else { "Red" }
+            $color = if ($finalStatus -eq "done") { "Green" } elseif ($finalStatus -in @("qa_failed", "needs_human", "blocked")) { "Yellow" } else { "Red" }
             Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Finished $taskId -> $finalStatus (exitCode=$exitCode, denied=$($bRes.deniedCount), ${totalSec}s)" -ForegroundColor $color
             if ($Once) { exit $exitCode }
         }

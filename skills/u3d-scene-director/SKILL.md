@@ -29,7 +29,12 @@ Drive work step-by-step, update `production-plan.md`, and present every `HC-0..H
 | **Stage 3 (`HC-3` `3A–3D`)** | [u3d-world-expansion](../u3d-world-expansion/SKILL.md) | `u3d-terrain-craft`, `u3d-urp-rendering` or `u3d-birp-rendering`, `u3d-environment-life`, `u3d-interaction` | `3A→3B→3C→3D` + Pre-HC Self-QA (`VerifySceneGeometry` `0` err) → **STOP** |
 | **Stage 4 (QA / Opt-In Opt)** | [u3d-qa-release](../u3d-qa-release/SKILL.md) | `u3d-mobile-optimization` (opt-in only on Type B) | Play Mode probe + `ExportAiAssetReport` + `PROJECT_WORKTREE.md` |
 
-## 3. Handoff
+## 3. Hybrid Sub-Agent & Specialist Dispatch (`v4.1`)
+
+- **Native `invoke_subagent` (`Model: "flash"`):** Read-only/parallel fan-outs without Unity mutation (Vision tagging, `image-generator` batches, `research`).
+- **External Specialist Pipeline + Blind QA (`watch_dispatch.ps1`, [AGY_DISPATCH_BRIDGE.md](../../docs/AGY_DISPATCH_BRIDGE.md)):** Heavy Blender/Unity stages (`blender-asset`, `shader-lookdev`, `flora-terrain`, `level-assembly`) + `%TEMP%` Blind QA Critics (`qa-*`). `roles.json` auto-loads role skills, lessons, paired QA & tiered models. On `qa_failed`, patch task & set `step.status` + `pipeline.status = "queued"` to resume; on `needs_human`, escalate via `ask_question`.
+
+## 4. Handoff
 
 - Refresh `PROJECT_WORKTREE.md` (`export_context_worktree.py`), `artifacts/ai-asset-report.md` (`ExportAiAssetReport.cs`), `SCENE_CONTEXT.md`, and `SCENES_INDEX.json`.
 - Suggest `/compact` after `HC-1` and every `1–2` `HC-2` batches so accumulated PNGs do not dilute reasoning.
