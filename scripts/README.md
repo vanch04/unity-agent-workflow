@@ -43,7 +43,8 @@ Chạy trực tiếp qua `unity command script run --project-path "<project>" --
 | Thư mục / File | Vai trò |
 | --- | --- |
 | `blender/blender_asset_template.py` | **★ Mẫu chuẩn v4.0 Blender-Only:** dựng/sculpt 3D metric `1 unit = 1 m` + `-0.40 m` skirt → UV unwrap → Cycles CPU PBR bake (`_D/_N/_AO`) → tạo 3-LOD (`LOD0/LOD1/LOD2`) → xuất 1 file `.fbx` chuẩn Unity + `lod-stats.json` cho Blind QA `qa-blender-asset`. |
-| `dispatch/watch_dispatch.ps1` + `start_watcher.bat` | Cầu nối Specialist Pipeline + **Blind QA Sandbox cô lập vật lý 100%** (tự dò `blender.exe`, chống ghi đè tên file sandbox, chặn rò raw JSON catalog, dừng ngay trên `qa_failed`). Xem [AGY_DISPATCH_BRIDGE.md](../docs/AGY_DISPATCH_BRIDGE.md). |
+| `workflows/u3d_stage_qa_workflow.py` | **★ Mặc định trên AGY UI (`run_workflow`):** điều phối `Builder → QA Critic → Fix Retry` ngay trong UI (không cần watcher ngoài), ép `schema`, giới hạn `with_budget`, đọc `roles.json`, dừng `needs_human` sau `maxQaRetries`. |
+| `dispatch/watch_dispatch.ps1` + `start_watcher.bat` | Tùy chọn nâng cao khi cần headless ngoài UI hoặc **Blind QA Sandbox cô lập vật lý `%TEMP%`** (`--sandbox`, `allow: []`, tự dò `blender.exe`, chống ghi đè tên file, dừng ngay trên `qa_failed`/`needs_human`). Xem [AGY_DISPATCH_BRIDGE.md](../docs/AGY_DISPATCH_BRIDGE.md). |
 | `dispatch/roles/roles.json` & `qa-skills/qa-*.md` | 4 vai trò Builder (`blender-asset`, `shader-lookdev`, `flora-terrain`, `level-assembly`) ghép cặp 1:1 với 4 Blind QA Critic (`qa-blender-asset`, `qa-shader`, `qa-flora`, `qa-level`). |
 
 > **Shared Shaders & Runtime C# (`packages/`):** Toàn bộ 8 shader (`5` URP gồm `TerrainAntiTile`, `TerrainGrassBlended`, `FoliageCutout`, `WeatheredArch`, `OrthoSafeMist` + `3` BIRP), `WorkflowMath` và `IRegionController` được quản lý **duy nhất** qua 3 UPM Package tại [packages/README.md](../packages/README.md).
