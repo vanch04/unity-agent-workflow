@@ -8,17 +8,17 @@ On-demand Tier 3 knowledge mapped by [skill-router.json](../skills/skill-router.
 | **Tier 2 (Specialized)** | `skills/u3d-*/SKILL.md` (`14`) | `<= 4.5 KB` | Active sub-step only |
 | **Tier 3 (Lessons & Styles)** | `lessons/` (`7` domain + `1` biome + `6` arch + `5` art) | `<= 9 KB` | On-demand troubleshooting / risk checks; `art-styles/` & `biome-recipes.md` baked once at `HC-0` into `docs/art-direction.md` |
 
-## Domain Lessons (`7` files — `56` lessons, biome & architecture agnostic)
+## Domain Lessons (`7` files — `58` lessons, biome & architecture agnostic)
 
 | File | Scope | Mapped Skills |
 | :--- | :--- | :--- |
 | [mesh-and-roof-lessons.md](mesh-and-roof-lessons.md) | Compound roof valleys, `Pt(u,t)` soffits/rafters, world-parallel UVs, 2.5D bevel rims, modular semantic prefabs, LH winding & Z-fighting (`L-MESH-01..11`) | `u3d-mesh-architecture`, `u3d-asset-generation` |
 | [proportion-and-ref-lessons.md](proportion-and-ref-lessons.md) | 5-View (`2A+2B`), Plinth-Anchored 50/50 overlays, `16:9 RenderTexture`, crop-locked sub-parts, turnaround-first & permanent archival (`L-REF-01..06`) | `u3d-ref-blueprint`, `u3d-study-verification`, `u3d-asset-generation` |
-| [pbr-and-weathering-lessons.md](pbr-and-weathering-lessons.md) | Weathering patina, square masonry & eave trim-band lock, ASTC/instancing, `--make-seamless` anti-tile, `_MainTex_ST` world-UV slabs & continuous curbs (`L-PBR-01..06`) | `u3d-material-textures`, `u3d-urp-rendering`, `u3d-birp-rendering` |
+| [pbr-and-weathering-lessons.md](pbr-and-weathering-lessons.md) | Weathering patina, square masonry & eave trim-band lock, ASTC/instancing, `--make-seamless`, `_MainTex_ST` slabs, continuous curbs & world-space arch weathering (`L-PBR-01..07`) | `u3d-material-textures`, `u3d-urp-rendering`, `u3d-birp-rendering` |
 | [layout-spatial-lessons.md](layout-spatial-lessons.md) | Homography, `elevationTiers` (`world3d`), plausibility & urban frontage, 4-angle turntable, modular wall/fence seams & prefab stairs (`L-LAY-01..11`) | `u3d-level-layout`, `u3d-camera-calib`, `u3d-spatial-architecture`, `u3d-asset-library-ops`, `u3d-world-expansion` |
 | [unity-cli-and-ops-lessons.md](unity-cli-and-ops-lessons.md) | Unity 6 CLI/PowerShell, Design-First direct placement, `Hash128` indexing & offline query, multi-scene isolation, Pre-HC Self-QA & `ask_question` UI (`L-CLI-01..06`) | `u3d-scene-director`, `u3d-asset-library-ops`, `u3d-world-expansion`, `u3d-qa-release` |
-| [foliage-and-organic-lessons.md](foliage-and-organic-lessons.md) | Pure-white `#FFFFFF` cutouts + `--seat-bottom`, leader trunks, volumetric crown clusters, spherical normals, Hero/Grove budgets, multi-hue forests & anchor-driven blended grass (`L-FOL-01..08`) | `u3d-foliage-craft`, `u3d-study-verification`, `u3d-environment-life` |
-| [terrain-lessons.md](terrain-lessons.md) | Ref PBR terrain, cliff anti-stretching `> 40°`, biome masks & smooth coastlines, `-0.03 m` pad drop, `URP/BIRP_MobileTerrainAntiTile`, Contact AO & `_TerrainColorMap` grass blend (`L-TER-01..08`) | `u3d-terrain-craft`, `u3d-level-layout`, `u3d-world-expansion` |
+| [foliage-and-organic-lessons.md](foliage-and-organic-lessons.md) | Pure-white `#FFFFFF` cutouts, leader trunks, volumetric clusters, spherical normals, Hero/Grove budgets, domain-warped FBM grass & pure-leaf silhouette integrity (`L-FOL-01..09`) | `u3d-foliage-craft`, `u3d-study-verification`, `u3d-environment-life` |
+| [terrain-lessons.md](terrain-lessons.md) | Ref PBR terrain, cliff anti-stretching `> 40°`, biome masks & smooth coastlines, `-0.03 m` pad drop, `URP/BIRP_MobileTerrainAntiTile`, live Contact AO & `_TerrainColorMap` grass blend (`L-TER-01..08`) | `u3d-terrain-craft`, `u3d-level-layout`, `u3d-world-expansion` |
 
 ## Visual Art Styles (`lessons/art-styles/` — read only at `HC-0`)
 

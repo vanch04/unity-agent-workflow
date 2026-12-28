@@ -10,13 +10,13 @@ Assemble maps incrementally in 4 focused vertical slices using `<kit>/scripts/un
 ## 1. Four Vertical Slices (`3A → 3B → 3C → 3D`)
 
 1. **`3A` — Terrain, Water & Organic Trails ([u3d-terrain-craft](../u3d-terrain-craft/SKILL.md)):** Run `SmoothCoastlineTerrainJson`, tune rippled/shore-tinted water, paint organic 4-layer splatmaps (no grass details yet), and verify `TopDown90` + `OverviewIso`.
-2. **`3B` — 1 Hero Vertical Slice:** Assemble the core landmark quarter (`PlaceDirectSlotsJson` + `BuildWallAndFenceChainsJson` with 4-angle locked yaws), tune lighting/shadow contrast & world-UV paving (`L-PBR-05`), and confirm close-ups match Ref quality before scaling out.
+2. **`3B` — 1 Hero Vertical Slice:** Assemble the core landmark quarter (`PlaceDirectSlotsJson` + `BuildWallAndFenceChainsJson` with Blender FBX prefabs and 4-angle locked yaws), bind world-space architectural weathering shader (moss/damp/hue breakup, `0` extra tris), tune lighting/shadow contrast & world-UV paving (`L-PBR-05`), and confirm close-ups match Ref quality before scaling out.
 3. **`3C` — Remaining Quarters, Fences & Waterfronts:** Assemble outer quarters, closed `U`/`L` fence-and-gate circuits (`L-LAY-09`), and docks/boats (verify docks bridge land↔water and boats sit in water; flag poor matches as `GAP`).
-4. **`3D` — Multi-Hue Forest, Ground AO & Terrain-Blended Grass ([u3d-environment-life](../u3d-environment-life/SKILL.md) + `u3d-terrain-craft`):** Place tilted multi-silhouette trees, shrubs, and story props → repaint live-scene Contact AO (`Layer 2` + `_Layer2Tint`) → run `LevelAssemblyTools.BakeTerrainColorMapJson` / `BuildBlendedGrassPrefabsJson` & paint anchor-driven GPU-instanced Terrain Detail grass (`anchoredPct >= 85%`) → pass `verify_terrain_grass_blend.py`.
+4. **`3D` — Multi-Hue Forest, Ground AO & Domain-Warped Ecological Grass ([u3d-environment-life](../u3d-environment-life/SKILL.md) + `u3d-terrain-craft`):** Place Studio-approved multi-silhouette trees, shrubs, and story props → repaint live-scene Contact AO (`Layer 2` + `_Layer2Tint`) → bake `_TerrainColorMap` & paint Domain-Warped FBM Terrain Detail grass (`DetailRenderMode.Grass`, `useInstancing = false`, boardwalk exclusion `>= 0.55 m`, deck `>= 0.45 m`, `anchoredPct >= 85%`) → pass `verify_terrain_grass_blend.py`.
 
-## 2. Pre-`HC-3` Self-QA
+## 2. Pre-`HC-3` Blind QA Gate (`qa-level`)
 
-Before presenting `HC-3`, run `VerifySceneGeometry.cs` (`errorCount == 0`), confirm `0` new console errors/warnings, pass `verify_terrain_grass_blend.py` (`passed: true`), capture zone `Ref ↔ 3D` + close-ups via `LevelAssemblyTools.CaptureSelfQaViewsJson`, and resolve visible defects internally (2–3 passes).
+Before presenting `HC-3`, run `VerifySceneGeometry.cs` (`errorCount == 0`), confirm `0` new console/shader errors, pass `verify_terrain_grass_blend.py`, capture `OverviewIso`, **Eye-Level 1:1 zone close-ups**, and **Stress Cameras** (`(0,0,0)` origin, under-bridge, waterline), and pass isolated Blind QA (`qa-level`).
 
 ## 3. Multi-Region Contract
 

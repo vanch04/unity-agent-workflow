@@ -20,6 +20,7 @@ Shader "Custom/URP_MobileTerrainAntiTile"
         _MacroWarmTint("Macro Sunlit Warm Tint", Color) = (1.07, 1.04, 0.95, 1)
         _MacroCoolTint("Macro Shaded Cool Tint", Color) = (0.89, 0.94, 0.93, 1)
         _Layer2Tint("Layer 2 Moss Contact AO Tint", Color) = (1, 1, 1, 1)
+        [ToggleUI] _Layer3Orthogonal("Layer 3 Orthogonal (Skip Hex Rotation)", Float) = 0.0
 
         // Set automatically by Unity Terrain engine
         [HideInInspector] _Control("Control (RGBA)", 2D) = "red" {}
@@ -118,6 +119,7 @@ Shader "Custom/URP_MobileTerrainAntiTile"
             float _AntiTileStrength;
             float _HexGridScale;
             float _HexRotateAmount;
+            float _Layer3Orthogonal;
             float _MacroTintStrength;
             float _MacroScale1;
             float _MacroScale2;
@@ -322,11 +324,24 @@ Shader "Custom/URP_MobileTerrainAntiTile"
                     occlusion  += m.g * splatControl.b;
                     smoothness += lerp(_Smoothness2, m.a, _LayerHasMask2) * splatControl.b;
                 }
-                // Layer 3 (Wet Cobbles / Gravel Shoulder — full hex stochastic rotation)
+                // Layer 3 (Wet Cobbles / Orthogonal Flagstones — set _Layer3Orthogonal=1 to skip hex rotation like BIRP)
                 if (splatControl.a > 0.002h)
                 {
-                    SampleLayerAntiTile(TEXTURE2D_ARGS(_Splat3, sampler_Splat0), TEXTURE2D_ARGS(_Normal3, sampler_Normal0), TEXTURE2D_ARGS(_Mask3, sampler_Mask0),
-                        IN.uvSplat23.zw, _NormalScale3, _LayerHasMask3, _MaskMapRemapOffset3, _MaskMapRemapScale3, _HexRotateAmount, c, n, m);
+                    if (_Layer3Orthogonal > 0.5)
+                    {
+                        c = SAMPLE_TEXTURE2D(_Splat3, sampler_Splat0, IN.uvSplat23.zw);
+                        n = UseNormalMap() ? UnpackNormalScale(SAMPLE_TEXTURE2D(_Normal3, sampler_Normal0, IN.uvSplat23.zw), _NormalScale3) : half3(0.0h, 0.0h, 1.0h);
+                        #ifdef _MASKMAP
+                            m = lerp(half4(0.5h, 0.5h, 0.5h, 0.5h), SAMPLE_TEXTURE2D(_Mask3, sampler_Mask0, IN.uvSplat23.zw), _LayerHasMask3) * _MaskMapRemapScale3 + _MaskMapRemapOffset3;
+                        #else
+                            m = half4(0.5h, 0.5h, 0.5h, 0.5h) * _MaskMapRemapScale3 + _MaskMapRemapOffset3;
+                        #endif
+                    }
+                    else
+                    {
+                        SampleLayerAntiTile(TEXTURE2D_ARGS(_Splat3, sampler_Splat0), TEXTURE2D_ARGS(_Normal3, sampler_Normal0), TEXTURE2D_ARGS(_Mask3, sampler_Mask0),
+                            IN.uvSplat23.zw, _NormalScale3, _LayerHasMask3, _MaskMapRemapOffset3, _MaskMapRemapScale3, _HexRotateAmount, c, n, m);
+                    }
                     albedo     += c.rgb * _DiffuseRemapScale3.rgb * splatControl.a;
                     normalTS   += n * splatControl.a;
                     metallic   += lerp(_Metallic3, m.r, _LayerHasMask3) * splatControl.a;

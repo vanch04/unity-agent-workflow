@@ -1,6 +1,6 @@
 ---
 name: u3d-art-direction
-description: "Phase 0 (HC-0) Art Direction & Layered Style-Mix skill: analyzes refs to lock a 2-axis contract (visualStyleMix 1 primary + 1-2 secondary infusions with Layer Ownership and numeric knob blending x architecturalStyle), bakes one self-contained art-direction.md so downstream stages never hardcode pure PBR."
+description: "Phase 0 (HC-0) Art Direction & Layered Style-Mix skill: analyzes refs to lock a 3-axis contract (visualStyleMix 1 primary + 1-2 secondary infusions with Layer Ownership and numeric knob blending x architecturalStyle x biome), bakes one self-contained art-direction.md so downstream stages never hardcode pure PBR."
 ---
 
 # Art Direction & Layered Style-Mix Lock (`Phase 0 / HC-0`)

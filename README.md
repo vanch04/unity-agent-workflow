@@ -1,6 +1,6 @@
-# Unity 6 Agent Workflow Kit (`unity-agent-workflow`)
+# Unity 6 Agent Workflow Kit v4.0 (`unity-agent-workflow`)
 
-Bộ **Portable Skill Pack & Antigravity Plugin** khép kín cho quy trình thiết kế Level, tạo Asset 3D Mobile từ ảnh Ref, tối ưu kho Asset sẵn có không phá bản gốc (BIRP & URP), và kiểm thử Play Mode tự động trên **Unity 6 (`unity-cli` + `com.unity.pipeline`)**.
+Bộ **Portable Skill Pack & Antigravity Plugin** khép kín cho quy trình thiết kế Level, tạo Asset 3D Mobile **100% Blender-Only → Cycles PBR → 3-LOD FBX**, **Specialist Pipeline + Blind QA Sandbox cô lập vật lý**, tối ưu kho Asset sẵn có không phá bản gốc (BIRP & URP), và kiểm thử Play Mode tự động trên **Unity 6 (`unity-cli` + `com.unity.pipeline`)**.
 
 > **Thiết kế Độc lập (Zero Project Nesting):** Kho này **chỉ chứa bộ skill, kinh nghiệm, script và tài liệu chuẩn** — mang thả thẳng vào **bất kỳ dự án Unity nào** mà không cần lồng project game vào làm thư mục con.
 
@@ -17,36 +17,42 @@ unity-agent-workflow/
 │   ├── skill-router.json        # Bộ định tuyến 3 tầng JSON (Core -> Specialized -> Lessons, Styles & Packages)
 │   ├── README.md                # Mục lục 20 skills & kiến trúc 3 tầng
 │   └── u3d-*/SKILL.md
-├── lessons/                     # Tầng 3: Kinh nghiệm thực chiến xuyên dự án (<= 9 KB/file, 56 lessons)
+├── lessons/                     # Tầng 3: Kinh nghiệm thực chiến xuyên dự án (<= 9 KB/file, 58 lessons)
 │   ├── README.md
+│   ├── biome-recipes.md         # 7 công thức sinh cảnh (HC-0 bake vào art-direction.md)
 │   ├── mesh-and-roof-lessons.md # L-MESH-01..11 (mái đa khối, UV song song, bevel rim 2.5D, modular prefab, LH winding & Z-fighting)
 │   ├── proportion-and-ref-lessons.md # L-REF-01..06 (5 góc 2A+2B, Overlay 50/50 khóa bệ đá, 16:9 RT, turnaround-first)
-│   ├── pbr-and-weathering-lessons.md # L-PBR-01..06 (weathering, eave trim lock, ASTC, _MainTex_ST, world-UV, continuous curbs)
+│   ├── pbr-and-weathering-lessons.md # L-PBR-01..07 (weathering, eave trim lock, ASTC, _MainTex_ST, continuous curbs, WeatheredArch 0-tri)
 │   ├── layout-spatial-lessons.md     # L-LAY-01..11 (world3d, plausibility, road-graph, frontage, 4-angle turntable, wall/fence seams)
 │   ├── unity-cli-and-ops-lessons.md  # L-CLI-01..06 (Unity 6 CLI, Design-First, Hash128, Multi-Scene, Pre-HC Self-QA, ask_question)
-│   ├── foliage-and-organic-lessons.md # L-FOL-01..08 (#FFFFFF cutout, S-curve, 5-hue woodland & Slice 3D anchor-driven grass)
-│   ├── terrain-lessons.md       # L-TER-01..08 (Gaussian coast, ref PBR, cliff > 40°, anti-tile & Slice 3D _TerrainColorMap grass blend)
-│   ├── arch-styles/             # Thể loại kiến trúc (chỉ nạp đúng 1 style đang làm!)
+│   ├── foliage-and-organic-lessons.md # L-FOL-01..09 (#FFFFFF 0%-twig cutout, S-curve, FBM grass DetailRenderMode.Grass, archetype silhouettes)
+│   ├── terrain-lessons.md       # L-TER-01..08 (Gaussian coast, ref PBR, cliff > 40°, anti-tile, live Contact AO & _TerrainColorMap)
+│   ├── arch-styles/             # 6 thể loại kiến trúc (chỉ nạp đúng 1 style đang làm!)
 │   │   ├── east-asian-classical.md
+│   │   ├── wuxia-jiangnan-town.md
+│   │   ├── wuxia-frontier-desert.md
+│   │   ├── wuxia-nomad-tribal.md
 │   │   ├── european-medieval-fantasy.md
 │   │   └── modern-urban-scifi.md
-│   └── art-styles/              # Phong cách thị giác (mix 1 Primary + 1–2 Secondary tại HC-0 -> art-direction.md)
+│   └── art-styles/              # 5 phong cách thị giác (mix 1 Primary + 1–2 Secondary tại HC-0 -> art-direction.md)
 │       ├── semi-realistic-pbr.md
 │       ├── handpainted-stylized.md
 │       ├── anime-cel-toon.md
 │       ├── lowpoly-flat-minimal.md
 │       └── ink-wash-painterly.md
-├── packages/                    # 3 Unity 6 UPM Packages (Single Source of Truth: core math/interface/samples + 6 shaders 1:1 URP/BIRP)
-│   ├── com.vanch.u3d-workflow.core/ # WorkflowMath, IRegionController, Samples~/Builders/{SampleStudyBuilder,SampleTerrainBuilder}.cs
+├── packages/                    # 3 Unity 6 UPM Packages (Single Source of Truth: core math/interface + 8 shaders URP/BIRP)
+│   ├── com.vanch.u3d-workflow.core/ # WorkflowMath, IRegionController, Samples~/Builders/
 │   ├── com.vanch.u3d-workflow.birp/ # 3 shaders BIRP: TerrainAntiTile, TerrainGrassBlended, FoliageCutout
-│   └── com.vanch.u3d-workflow.urp/  # 3 shaders URP 6: TerrainAntiTile, TerrainGrassBlended, FoliageCutout
-├── scripts/                     # Out-of-Assets CLI tools (0 pip dependency, 0 Domain Reload, chạy với mọi --project-path)
+│   └── com.vanch.u3d-workflow.urp/  # 5 shaders URP 6: TerrainAntiTile, TerrainGrassBlended, FoliageCutout, WeatheredArch, OrthoSafeMist
+├── scripts/                     # Out-of-Assets CLI tools (0 Domain Reload, chạy với mọi --project-path)
 │   ├── README.md
-│   ├── python/                  # 13 công cụ Python (validate_pack, query_asset_catalog, rectify, spatial_solver, terrain_mask, image_to_pbr, verify_terrain_grass_blend, ...)
+│   ├── blender/                 # Mẫu Blender 5.2 headless (blender_asset_template.py -> Cycles PBR + 3-LOD FBX + lod-stats.json)
+│   ├── dispatch/                # Specialist Pipeline + Blind QA Sandbox (watch_dispatch.ps1, roles.json, 4 qa-*.md)
+│   ├── python/                  # 16 công cụ Python (validate_pack, lint_shaders, index/query_ref_catalog, rectify, image_to_pbr, ...)
 │   └── unity/
 │       ├── Checks/              # 6 C# Checks ngoài Assets/ (BootstrapAiSandbox, VerifySceneGeometry, IndexAssetLibrary, ExportAiAssetReport, AuditMobileBudget, SampleSceneProbe)
-│       └── Tools/               # 2 C# Tools ngoài Assets/: AssetStudyTools.cs (audit mesh/winding, ASTC, Study 16:9, turntable 4 góc) & LevelAssemblyTools.cs (xếp source read-only, tường/rào JSON, mượt bờ biển)
-└── docs/                        # Đặc tả kỹ thuật tinh gọn + mẫu khởi tạo dự án
+│       └── Tools/               # 2 C# Tools ngoài Assets/: AssetStudyTools.cs (audit LOD/winding, ASTC, Study 16:9, turntable) & LevelAssemblyTools.cs (xếp source, tường/rào, mượt bờ, bake TerrainColorMap)
+└── docs/                        # Đặc tả v4.0 (WORKFLOW_V4_UPGRADE_PLAN, AGY_DISPATCH_BRIDGE, ...) + mẫu khởi tạo dự án
     ├── PROJECT_STRUCTURE_RULES.md
     ├── MOBILE_ASSET_STANDARDS.md
     ├── AI_REF_PROMPT_TEMPLATES.md
@@ -117,6 +123,10 @@ Chạy tại thư mục gốc của kit sau mọi chỉnh sửa:
 
 ```bash
 python -B scripts/python/validate_pack.py --self-test
+python -B scripts/python/lint_shaders.py --self-test
+python -B scripts/blender/blender_asset_template.py --self-test
+python -B scripts/python/index_ref_catalog.py --self-test
+python -B scripts/python/query_ref_catalog.py --self-test
 python -B scripts/python/export_context_worktree.py --self-test
 python -B scripts/python/query_asset_catalog.py --self-test
 python -B scripts/python/rectify_ground_plane.py --self-test

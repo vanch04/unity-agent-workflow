@@ -29,6 +29,6 @@ Assemble proof sheets via `build_contact_sheet.py` and inspect every image befor
    - **(D) Gable Symmetry, `study-Low.png` Underside & `Y = 0` Grounding (`L-MESH-11`):** Symmetric gables, 0 mm pediment seam, uniform planar masonry UVs, solid undersides (`0` inverted faces/Z-fighting), `1.70 m` scale match.
 3. **Six-Axis Check & In-Scene Ref-vs-3D:** Verify (1) Massing/Footprint, (2) Roof Topology, (3) Facade Rhythm, (4) Material/UV Fidelity (`256–512 px/m`), (5) Grounding/Skirt, and (6) Playable Circulation (`>= 2.0 m` doors/stairs) in the live Region Scene.
 
-## 3. Reject / Redo Loop
+## 3. Reject / Redo Loop (Fail-Closed)
 
-If any gate fails, trace back to `u3d-ref-blueprint`, `u3d-material-textures`, `u3d-foliage-craft`, or `u3d-mesh-architecture`, fix, rebuild, and re-run Step 8 until spotless — then **STOP at `HC-2`**.
+Visually inspect `overlay-plinth` (`<= 3%` sub-band & `H/W` error; auto-reject any `> 5%` height/width drift) and all 4 zoomed junctions before stopping at `HC-2`. Any boxy/box-stacked Hero Focal Point (mask, dragon head, skull, statue) or missing turnaround motif is an automatic **REJECT**—trace back to `u3d-ref-blueprint`, `u3d-material-textures`, `u3d-foliage-craft`, or `u3d-mesh-architecture`, fix, rebuild, and re-run Step 8 until spotless. For complex Heroes, split into **Part A (Steps 1–4 + 2.5D Cutout Plates)** and **Part B (Steps 5–8 + Self-Fix Loop)** so timeouts never skip visual QA—then **STOP at `HC-2`**.

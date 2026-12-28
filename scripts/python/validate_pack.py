@@ -296,7 +296,46 @@ def check_pack(pack: Path, kit_root: Path = None):
                     if not spath or not (pdir / spath).is_dir():
                         errors.append(f"Missing UPM sample path '{spath}' in {pjson}")
 
-    # 7. Check ALL local Markdown links across the entire portable kit.
+    # 7. Validate v4.0 Specialist Dispatch & Blind QA Sandbox configs (`scripts/dispatch/`).
+    if kit_root is not None:
+        dispatch_dir = kit_root / "scripts/dispatch"
+        if dispatch_dir.is_dir():
+            for jf in (
+                dispatch_dir / "roles/roles.json",
+                dispatch_dir / "qa-report-schema.json",
+                dispatch_dir / "agy-session-settings.json",
+                dispatch_dir / "qa-session-settings.json",
+                kit_root / "artifacts/dispatch/result-schema.json",
+            ):
+                if jf.is_file():
+                    try:
+                        json.loads(jf.read_text(encoding="utf-8-sig"))
+                    except (ValueError, TypeError) as exc:
+                        errors.append(f"Invalid JSON in {jf}: {exc}")
+            roles_json = dispatch_dir / "roles/roles.json"
+            if roles_json.is_file():
+                try:
+                    rcfg = json.loads(roles_json.read_text(encoding="utf-8-sig"))
+                    qa_critics = rcfg.get("qaCritics") or {}
+                    for rname, rmeta in (rcfg.get("roles") or {}).items():
+                        for sk in rmeta.get("skills") or []:
+                            if sk not in disk_skills:
+                                errors.append(f"Unknown skill '{sk}' in roles.json role '{rname}'")
+                        for ls in rmeta.get("lessons") or []:
+                            lp = kit_root / "lessons" / ls if not str(ls).startswith("lessons/") else kit_root / ls
+                            if not lp.is_file():
+                                errors.append(f"Missing lesson '{ls}' in roles.json role '{rname}'")
+                        pq = rmeta.get("pairedQa")
+                        if pq and pq not in qa_critics:
+                            errors.append(f"Unknown pairedQa '{pq}' in roles.json role '{rname}'")
+                    for qname, qmeta in qa_critics.items():
+                        sf = qmeta.get("skillFile", "")
+                        if not sf or not (kit_root / sf).is_file():
+                            errors.append(f"Missing QA skillFile '{sf}' for critic '{qname}' in roles.json")
+                except (ValueError, TypeError):
+                    pass
+
+    # 8. Check ALL local Markdown links across the entire portable kit.
     md_files = list(pack.rglob("*.md"))
     if kit_root is not None:
         for extra in ("AGENTS.md", "README.md"):
@@ -399,6 +438,26 @@ def self_test():
         (kit / "scripts/unity/Templates").mkdir(parents=True)
         assert any("scripts/unity/Templates" in e for e in check_pack(pack, kit)[0]), "Duplicate Templates dir undetected"
         (kit / "scripts/unity/Templates").rmdir()
+
+        # Validate v4.0 dispatch config (catch unknown role skill / missing QA skillFile)
+        (kit / "scripts/dispatch/roles").mkdir(parents=True)
+        (kit / "scripts/dispatch/qa-skills").mkdir(parents=True)
+        (kit / "scripts/dispatch/qa-skills/qa-test.md").write_text("# QA\n", encoding="utf-8")
+        (kit / "scripts/dispatch/roles/roles.json").write_text(json.dumps({
+            "roles": {"r1": {"skills": ["u3d-boss"], "lessons": ["mesh.md"], "pairedQa": "qa-test"}},
+            "qaCritics": {"qa-test": {"skillFile": "scripts/dispatch/qa-skills/qa-test.md"}},
+        }), encoding="utf-8")
+        assert not check_pack(pack, kit)[0], "Valid dispatch roles.json rejected"
+        (kit / "scripts/dispatch/roles/roles.json").write_text(json.dumps({
+            "roles": {"r1": {"skills": ["u3d-missing"], "pairedQa": "qa-test"}},
+            "qaCritics": {"qa-test": {"skillFile": "scripts/dispatch/qa-skills/missing.md"}},
+        }), encoding="utf-8")
+        disp_errs = check_pack(pack, kit)[0]
+        assert any("Unknown skill" in e for e in disp_errs) and any("Missing QA skillFile" in e for e in disp_errs), disp_errs
+        (kit / "scripts/dispatch/roles/roles.json").write_text(json.dumps({
+            "roles": {"r1": {"skills": ["u3d-boss"], "lessons": ["mesh.md"], "pairedQa": "qa-test"}},
+            "qaCritics": {"qa-test": {"skillFile": "scripts/dispatch/qa-skills/qa-test.md"}},
+        }), encoding="utf-8")
 
         # Detect skill bloat
         (spec_skill / "SKILL.md").write_text(

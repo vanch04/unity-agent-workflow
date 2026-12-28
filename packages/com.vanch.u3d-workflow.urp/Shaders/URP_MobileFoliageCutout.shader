@@ -13,6 +13,12 @@ Shader "UnityAgentWorkflow/URP_MobileFoliageCutout"
         _InnerAOStrength("Vertex AO Strength", Range(0.0, 1.0)) = 0.65
         _WindStrength("Wind Flutter Amplitude", Range(0.0, 0.35)) = 0.04
         _WindSpeed("Wind Speed", Range(0.0, 5.0)) = 1.55
+        [Header(World Space Painterly Variation)]
+        _HueVarStrength("World Color Variation", Range(0.0, 1.0)) = 0.0
+        _WarmCrownTint("Warm Sunlit Variation Tint", Color) = (1.0, 1.0, 1.0, 1.0)
+        _CoolCrownTint("Cool Shaded Variation Tint", Color) = (1.0, 1.0, 1.0, 1.0)
+        _TipSunTint("Dawn Crown Tip Highlight", Color) = (1.0, 1.0, 1.0, 1.0)
+        _TipSunStrength("Crown Tip Highlight Strength", Range(0.0, 1.0)) = 0.0
     }
 
     SubShader
@@ -36,6 +42,9 @@ Shader "UnityAgentWorkflow/URP_MobileFoliageCutout"
             float4 _BaseMap_ST;
             half4 _BaseColor;
             half4 _TranslucencyColor;
+            half4 _WarmCrownTint;
+            half4 _CoolCrownTint;
+            half4 _TipSunTint;
             half _BumpScale;
             half _Cutoff;
             half _WrapLighting;
@@ -43,7 +52,28 @@ Shader "UnityAgentWorkflow/URP_MobileFoliageCutout"
             half _InnerAOStrength;
             half _WindStrength;
             half _WindSpeed;
+            half _HueVarStrength;
+            half _TipSunStrength;
         CBUFFER_END
+
+        half FoliageHash12(float2 p)
+        {
+            float3 p3 = frac(float3(p.xyx) * 0.1031);
+            p3 += dot(p3, p3.yzx + 33.33);
+            return (half)frac((p3.x + p3.y) * p3.z);
+        }
+
+        half FoliageValueNoise(float2 p)
+        {
+            float2 i = floor(p);
+            float2 f = frac(p);
+            float2 u = f * f * (3.0 - 2.0 * f);
+            half a = FoliageHash12(i + float2(0.0, 0.0));
+            half b = FoliageHash12(i + float2(1.0, 0.0));
+            half c = FoliageHash12(i + float2(0.0, 1.0));
+            half d = FoliageHash12(i + float2(1.0, 1.0));
+            return lerp(lerp(a, b, (half)u.x), lerp(c, d, (half)u.x), (half)u.y);
+        }
 
         // Shared deterministic WorldClock uniforms (set _GlobalWindScale = 0.0001 for static QA captures)
         float _GlobalWindTime;
@@ -51,7 +81,7 @@ Shader "UnityAgentWorkflow/URP_MobileFoliageCutout"
 
         float3 ApplyFoliageWindWS(float3 posWS, half flutterMask)
         {
-            float amp = _WindStrength * flutterMask * (_GlobalWindScale > 0.001 ? _GlobalWindScale : 1.0);
+            float amp = _WindStrength * flutterMask * (_GlobalWindScale > 0.00001 ? _GlobalWindScale : 1.0);
             if (amp <= 1e-5) return posWS;
             float t = (_GlobalWindTime > 0.0 ? _GlobalWindTime : _Time.y) * _WindSpeed;
             float phase = posWS.x * 0.65 + posWS.z * 0.55 + posWS.y * 0.9;
@@ -99,6 +129,7 @@ Shader "UnityAgentWorkflow/URP_MobileFoliageCutout"
                 half3  bitangentWS: TEXCOORD4;
                 half4  color      : TEXCOORD5;
                 half   fogFactor  : TEXCOORD6;
+                half   instVar    : TEXCOORD7;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -117,6 +148,14 @@ Shader "UnityAgentWorkflow/URP_MobileFoliageCutout"
                 OUT.bitangentWS = nrm.bitangentWS;
                 OUT.color = IN.color;
                 OUT.fogFactor = ComputeFogFactor(OUT.positionCS.z);
+
+                // Per-instance + crown-scale world-position color variation (works both instanced & static-batched!)
+                float3 objOrigin = GetObjectToWorldMatrix()._m03_m13_m23;
+                half worldMacro = FoliageValueNoise(posWS.xz * 0.085 + float2(11.3, 27.9));
+                half instHash = (abs(objOrigin.x) + abs(objOrigin.z) > 0.05)
+                    ? FoliageHash12(floor(objOrigin.xz * 0.5) + float2(3.7, 9.1))
+                    : worldMacro;
+                OUT.instVar = lerp(worldMacro, instHash, 0.55h);
                 return OUT;
             }
 
@@ -134,6 +173,13 @@ Shader "UnityAgentWorkflow/URP_MobileFoliageCutout"
                 half3 aoTint = lerp(half3(1.0h, 1.0h, 1.0h), IN.color.rgb, _InnerAOStrength);
                 half3 albedo = tex.rgb * _BaseColor.rgb * aoTint;
 
+                // Subtle painterly per-tree / world-space hue & value variation (zero extra tris!)
+                if (_HueVarStrength > 0.001h)
+                {
+                    half3 varTint = lerp(_CoolCrownTint.rgb, _WarmCrownTint.rgb, IN.instVar);
+                    albedo *= lerp(half3(1.0h, 1.0h, 1.0h), varTint, _HueVarStrength);
+                }
+
                 float4 shadowCoord = TransformWorldToShadowCoord(IN.posWS);
                 Light mainLight = GetMainLight(shadowCoord);
                 half3 L = normalize(mainLight.direction);
@@ -142,6 +188,15 @@ Shader "UnityAgentWorkflow/URP_MobileFoliageCutout"
                 half wrapped = saturate((dot(N, L) + _WrapLighting) / (1.0h + _WrapLighting));
                 half atten = lerp(0.45h, 1.0h, mainLight.shadowAttenuation) * mainLight.distanceAttenuation;
                 half3 direct = mainLight.color * (wrapped * atten);
+
+                // Sunlit upper/outer crown tip morning highlight (luminous painterly dawn leaf & blossom rims!)
+                if (_TipSunStrength > 0.001h)
+                {
+                    half outerMask = saturate(dot(IN.color.rgb, half3(0.33h, 0.34h, 0.33h)));
+                    half topMask = saturate(sphN.y * 0.55h + 0.45h) * saturate(dot(sphN, L) * 0.5h + 0.5h);
+                    half tipFactor = smoothstep(0.32h, 0.85h, outerMask * topMask) * atten * _TipSunStrength;
+                    albedo = lerp(albedo, albedo * _TipSunTint.rgb, tipFactor);
+                }
 
                 half backLit = pow(saturate(dot(V, -L) * 0.5h + 0.5h), 2.5h) * saturate(0.45h + 0.55h * atten);
                 half3 trans = mainLight.color * _TranslucencyColor.rgb * (backLit * _Translucency);

@@ -30,3 +30,18 @@ Thumbs.db
 *.key
 *.pem
 *.ulf
+
+# Transient dispatch runtime files (keep result-schema.json tracked)
+artifacts/dispatch/task.json
+artifacts/dispatch/task.md
+artifacts/dispatch/pipeline.json
+artifacts/dispatch/result.json
+artifacts/dispatch/result-*.json
+artifacts/dispatch/last-run.stderr.log
+artifacts/dispatch/stderr-*.log
+artifacts/dispatch/qa-report-*.json
+artifacts/dispatch/qa-stderr-*.log
+artifacts/dispatch/qa-sandbox/
+artifacts/dispatch/quota.json
+artifacts/dispatch/quota-*.json
+!artifacts/dispatch/result-schema.json

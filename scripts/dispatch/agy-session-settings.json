@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "command(python *)",
+      "command(python:*)",
+      "command(py *)",
+      "command(py:*)",
+      "command(blender *)",
+      "command(blender:*)",
+      "command(unity *)",
+      "command(unity:*)",
+      "command(git status*)",
+      "command(git diff*)",
+      "command(git log*)"
+    ]
+  }
+}

@@ -19,6 +19,12 @@ Store per-scene layout JSONs in `Assets/_AI_Generated/Maps/<sceneId>/Data/` (or 
 | **Gate 3 — Terrain & Graybox** | Extract biome/palette mask (`rectified_to_terrain_mask.py`), sculpt pads (`floorY - 0.03 m`) first → paint `<= 4` layers second, place `W×D×H` Graybox proxies at True-3D coords with front-axis bars | [u3d-terrain-craft](../u3d-terrain-craft/SKILL.md) | Grounded pads; 0 bare steep cliffs; True-3D locked |
 | **Gate 4 — Tri-View Overlay (`HC-1`)** | Break isometric ray ambiguity across: (1) Macro + Micro 2× `overlay_compare.py`, (2) True-3D `TopDown90`, (3) rotated Elevation-Junction close-up | [u3d-camera-calib](../u3d-camera-calib/SKILL.md) | All 3 views locked + `VerifySceneGeometry` `0` err → **STOP at `HC-1`** |
 
+## Anti-Compression & Fail-Closed Macro Rules (Mandatory)
+
+- **Fail-Closed Ref Requirement:** Never invent coordinates, hand-code fake ponds/islands, or skip `rectify_ground_plane.py`, `rectified_to_terrain_mask.py`, or `overlay_compare.py` when ref images are missing on disk — return `status: "blocked"` until refs exist in `artifacts/references/<sceneId>/`. Before `HC-1`, emit `rectified-ground.png`, `anchor-check.png`, `terrain-mask-preview.png`, `overlay-macro-overview.png`, and `tri-view-gate-sheet.png`.
+- **Full-Map Span (`>= 75%`) & Compound Masses:** Spread zones, loops, and clearings across `75–85%` of playable terrain; preserve multi-wing silhouettes (dual halls, U/L-galleries, 2-tier terraces, diamond/lotus bridge decks).
+- **Connected Loops & Dense Forest Walls:** Keep every secondary loop, footbridge, and door connected (`0` dead-end stubs); frame narrow channels with dense overlapping canopy walls & accent trees within mobile LOD0/instancing budgets.
+
 ## Mode B Notes
 
 - Pair Gate 3/5 with [u3d-asset-library-ops](../u3d-asset-library-ops/SKILL.md) (Design-First read-only placement via `LevelAssemblyTools.cs`; no premature optimization).

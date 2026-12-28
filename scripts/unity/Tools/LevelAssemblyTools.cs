@@ -781,7 +781,19 @@ public static class LevelAssemblyTools
         }
 
         string meshPath = spec.tuftMeshPath.Replace("\\", "/");
-        Mesh tuftMesh = EnsureCrossedGrassTuftMesh(meshPath);
+        // v4.0 Blender-Only priority: load Blender-exported FBX/Mesh asset directly when present;
+        // fall back to legacy crossed tuft helper only if no pre-authored mesh asset exists.
+        Mesh tuftMesh = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath);
+        if (tuftMesh == null)
+        {
+            var fbxGo = AssetDatabase.LoadAssetAtPath<GameObject>(meshPath);
+            if (fbxGo != null)
+            {
+                var mfSrc = fbxGo.GetComponentInChildren<MeshFilter>(true);
+                if (mfSrc != null) tuftMesh = mfSrc.sharedMesh;
+            }
+        }
+        if (tuftMesh == null) tuftMesh = EnsureCrossedGrassTuftMesh(meshPath);
 
         string matDir = spec.materialDir.Replace("\\", "/").TrimEnd('/');
         string prefabDir = spec.prefabDir.Replace("\\", "/").TrimEnd('/');

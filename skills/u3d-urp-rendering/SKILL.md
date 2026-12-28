@@ -11,7 +11,7 @@ Read [Render Graph checklist](references/render-graph-checklist.md) before writi
 
 ## Shared URP UPM Package (`packages/com.vanch.u3d-workflow.urp`)
 
-Install the reusable URP shaders (`URP_MobileTerrainAntiTile`, `URP_MobileTerrainGrassBlended`, `URP_MobileFoliageCutout`) and pipeline-agnostic core (`com.vanch.u3d-workflow.core`) via Unity Package Manager UI or `unity command package add` (never hand-edit `Packages/manifest.json`; see [packages/README.md](../../packages/README.md)):
+Install the reusable URP shaders (`URP_MobileTerrainAntiTile`, `URP_MobileTerrainGrassBlended`, `URP_MobileFoliageCutout`, `URP_MobileWeatheredArch`, `URP_MobileOrthoSafeMist`) and pipeline-agnostic core (`com.vanch.u3d-workflow.core`) via Unity Package Manager UI or `unity command package add` (never hand-edit `Packages/manifest.json`; see [packages/README.md](../../packages/README.md)):
 - Local relative/disk path: `unity command package add --project-path <project> --name "file:<relPathToKit>/packages/com.vanch.u3d-workflow.core" --confirm true --wait true` and `.../com.vanch.u3d-workflow.urp` (or Git URL `?path=/packages/com.vanch.u3d-workflow.urp`). Single Source of Truth — never copy duplicate shaders into `Assets/_AI_Generated/` once the UPM package is installed.
 
 ## Keep rendering contracts explicit
@@ -25,6 +25,6 @@ Install the reusable URP shaders (`URP_MobileTerrainAntiTile`, `URP_MobileTerrai
 
 Before signing off any custom Render Graph pass (such as static rain height catchment or planar puddle reflections), verify all 8 Render Graph rules (static render function, fresh `PassData` per recording, explicit `UseTexture` / `SetRenderAttachment`, graph-derived descriptors, simplified blit/copy passes, minimal global exposure, `ConfigureInput`). Also delegate deep audits to Unity's `validate-urp-render-graph-renderer-feature` and `urp-postprocessing` skills.
 
-Diagnose rendering failures in order: zero console/shader errors (`console status`), direct scene view vs. Volume/Feature isolation, Rendering Layer mask verification, then profiling (CPU main thread, SRP Batcher compatibility, alpha overdraw, shadow cost, render target memory). Never guess bottlenecks from triangle count alone.
+Diagnose rendering failures in order: static lint (`scripts/python/lint_shaders.py <dir> --out shader-audit.json` verifying `unity_OrthoParams.w` Ortho-safety & SRP Batcher), zero console/shader errors (`console status`), direct scene view vs. Volume/Feature isolation, Rendering Layer mask verification, then profiling (CPU main thread, SRP Batcher compatibility, alpha overdraw, shadow cost, render target memory). Never guess bottlenecks from triangle count alone.
 
 Use [u3d-mobile-optimization](../u3d-mobile-optimization/SKILL.md) when enforcing Android/iOS Mobile hardware budgets (ASTC, triangle/batch caps, Early-Z overdraw), [u3d-environment-life](../u3d-environment-life/SKILL.md) for foliage/weather behavior, and [u3d-qa-release](../u3d-qa-release/SKILL.md) for capture proof.

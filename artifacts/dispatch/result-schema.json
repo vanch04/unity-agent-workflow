@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "UnityAgentWorkflowDispatchResult",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "taskId",
+    "status",
+    "summary",
+    "filesChanged",
+    "commandsRun",
+    "qaChecks",
+    "qaArtifacts",
+    "blockers",
+    "nextRecommendedStep"
+  ],
+  "properties": {
+    "taskId": {
+      "type": "string",
+      "description": "Identifier copied from artifacts/dispatch/task.json."
+    },
+    "status": {
+      "type": "string",
+      "enum": ["success", "partial", "blocked", "failed"],
+      "description": "Execution outcome of this dispatched step."
+    },
+    "summary": {
+      "type": "string",
+      "description": "Concise technical summary of what was completed (no pleasantries)."
+    },
+    "filesChanged": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Project-relative paths created, modified, or deleted."
+    },
+    "commandsRun": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["command", "exitCode"],
+        "properties": {
+          "command": { "type": "string" },
+          "exitCode": { "type": "integer" },
+          "note": { "type": "string" }
+        }
+      },
+      "description": "Key unity-cli, Python, or git commands executed during this task."
+    },
+    "qaChecks": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "verifySceneGeometry": {
+          "type": "string",
+          "enum": ["pass", "fail", "skipped"]
+        },
+        "auditPrefabGeometry": {
+          "type": "string",
+          "enum": ["pass", "fail", "skipped"]
+        },
+        "auditMobileBudget": {
+          "type": "string",
+          "enum": ["pass", "fail", "skipped"]
+        },
+        "validatePack": {
+          "type": "string",
+          "enum": ["pass", "fail", "skipped"]
+        },
+        "consoleErrors": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "description": "Summary of automated QA gates executed in this step."
+    },
+    "qaArtifacts": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Project-relative paths to captured QA PNGs, contact sheets, or reports for Orchestrator visual review."
+    },
+    "blockers": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Missing inputs, errors, or human approvals required before continuing."
+    },
+    "nextRecommendedStep": {
+      "type": "string",
+      "description": "Single concrete next step for the Orchestrator to dispatch."
+    }
+  }
+}

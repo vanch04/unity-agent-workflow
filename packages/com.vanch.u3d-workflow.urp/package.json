@@ -1,8 +1,8 @@
 {
   "name": "com.vanch.u3d-workflow.urp",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "displayName": "U3D Workflow — Universal Render Pipeline (URP 6)",
-  "description": "Mobile-optimized URP 6 shaders for Unity 6: 1-pass Hex-Grid Anti-Tile Terrain and SRP-Batcher Soft-Wrap Cutout Foliage.",
+  "description": "Mobile-optimized URP 6 shaders for Unity 6: Hex-Grid Anti-Tile Terrain, Terrain-Blended Grass, Soft-Wrap Foliage Cutout, World-Space WeatheredArch, and Ortho-Safe Drifting Mist.",
   "unity": "6000.0",
   "keywords": [
     "unity6",

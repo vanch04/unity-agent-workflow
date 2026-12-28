@@ -8,9 +8,9 @@ Bộ **3 Unity Package dùng chung** tách bạch rõ phần **Pipeline-Agnostic
 
 | Package | Tên UPM | Phụ thuộc | Nội dung chính |
 | --- | --- | --- | --- |
-| **Core** | `com.vanch.u3d-workflow.core` | Không (0 phụ thuộc pipeline) | `WorkflowMath` (`SmoothStepEdge`, `CoordBridge`), `IRegionController`, và `Samples~/Builders/` (`SampleStudyBuilder`, `SampleTerrainBuilder`). |
+| **Core** | `com.vanch.u3d-workflow.core` | Không (0 phụ thuộc pipeline) | `WorkflowMath` (`SmoothStepEdge`, `CoordBridge`), `IRegionController`, và `Samples~/Builders/` (`SampleTerrainBuilder` + legacy `SampleStudyBuilder` wiring reference; mọi 3D mesh v4.0 dùng `scripts/blender/blender_asset_template.py`). |
 | **BIRP** | `com.vanch.u3d-workflow.birp` | Không *(khuyên cài kèm `core`)* | 3 shader Built-in Mobile: `BIRP_MobileTerrainAntiTile`, `BIRP_MobileTerrainGrassBlended`, `BIRP_MobileFoliageCutout`. |
-| **URP** | `com.vanch.u3d-workflow.urp` | `com.unity.render-pipelines.universal` *(khuyên cài kèm `core`)* | 3 shader URP 6 Mobile (đồng bộ 1:1 với BIRP): `URP_MobileTerrainAntiTile`, `URP_MobileTerrainGrassBlended`, `URP_MobileFoliageCutout`. |
+| **URP** | `com.vanch.u3d-workflow.urp` | `com.unity.render-pipelines.universal` *(khuyên cài kèm `core`)* | 5 shader URP 6 Mobile: `URP_MobileTerrainAntiTile`, `URP_MobileTerrainGrassBlended`, `URP_MobileFoliageCutout`, `URP_MobileWeatheredArch`, `URP_MobileOrthoSafeMist`. |
 
 > **Vì sao không khai báo `com.vanch.u3d-workflow.core` trong `dependencies` của `birp`/`urp`?** Khi cài package qua Git URL hoặc cài `birp`/`urp` trước `core`, Unity UPM sẽ tra dependency theo semver trên Unity Official Registry và báo lỗi nếu `core` chưa được publish lên registry. Tách độc lập giúp cài theo bất kỳ thứ tự nào đều xanh ngay!
 

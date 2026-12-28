@@ -12,8 +12,8 @@
   ],
   "samples": [
     {
-      "displayName": "Out-of-Assets Builder Templates",
-      "description": "Reference procedural Study and Terrain C# builder scripts (keep outside Assets/ in AgentBuilders/ for 0 Domain Reload).",
+      "displayName": "Out-of-Assets Scene/Terrain Builder Samples",
+      "description": "Reference out-of-Assets Unity 6 C# scripts for Terrain and Prefab/LOD wiring (all 3D meshes in v4.0 are authored in Blender via scripts/blender/blender_asset_template.py).",
       "path": "Samples~/Builders"
     }
   ]

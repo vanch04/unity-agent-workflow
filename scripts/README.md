@@ -2,11 +2,12 @@
 
 Toàn bộ công cụ Python và C# dùng chung được gom tại đây — **gọi trực tiếp từ `<kit>/scripts/` vào bất kỳ dự án Unity nào qua `--project-path`, tuyệt đối không copy trùng sang dự án đích**.
 
-## 1. Python Pipeline & QA Tools (`scripts/python/` — `15` scripts)
+## 1. Python Pipeline & QA Tools (`scripts/python/` — `16` scripts)
 
 | Script | Vai trò |
 | --- | --- |
-| `validate_pack.py` | Kiểm định 3 tầng: `plugin.json`, `.agents/skills.json`, `skill-router.json`, frontmatter, giới hạn dung lượng (`<= 4.5 KB` skill / `<= 9 KB` lesson), `packages/` single source (cấm mirror `Templates/`), `0` file `.yaml`, chống lọt đường dẫn cứng máy tính, và toàn bộ liên kết Markdown. |
+| `validate_pack.py` | Kiểm định toàn bộ Kit v4.0: `plugin.json`, `.agents/skills.json`, `skill-router.json`, frontmatter, giới hạn dung lượng (`<= 4.5 KB` skill / `<= 9 KB` lesson), `packages/` single source (cấm mirror `Templates/`), `scripts/dispatch/` (`roles.json` + `qa-skills/*.md` + schemas), `0` file `.yaml`, chống lọt đường dẫn cứng máy tính, và toàn bộ liên kết Markdown. |
+| `lint_shaders.py` | **★ Static Shader & Ortho-Safety Linter (`qa-shader`):** Quét `.shader`/`.hlsl`, bắt lỗi `LinearEyeDepth`/`SampleSceneDepth` thiếu nhánh `unity_OrthoParams.w`, lỗi `CGPROGRAM` trong URP, thiếu `CBUFFER_START(UnityPerMaterial)` / `multi_compile_instancing` và xuất thẳng `shader-audit.json`. |
 | `export_context_worktree.py` | Tự động xuất `<project>/docs/PROJECT_WORKTREE.md` theo đường dẫn portable cho bất kỳ dự án Unity nào (`--project <path>`) để phiên AI mới nắm ngay Unity version, packages, scenes, catalogs & cây `Assets/`. |
 | `query_asset_catalog.py` | Truy vấn offline siêu nhẹ (`~300–500 tokens`) trên `asset-library-catalog.json` (`--category`, `--region`, `--target-size WxDxH` tự so khớp xoay 90°, `--needs-opt`, `--terrain-layers`, `--format table\|paths\|json`) và `artifacts/ai-asset-report.json` (`--mode report`) để chống tràn context. |
 | `index_ref_catalog.py` | Lập chỉ mục thư viện ảnh ref cục bộ theo SHA256 incremental (`scan` đóng gói Contact Sheet `4×4` chỉ cho ảnh mới chưa gắn nhãn; `merge` hợp nhất kết quả Vision vào `ref-catalog.json` + xuất `ref-catalog-summary.json` gọn). |
@@ -31,13 +32,21 @@ Chạy trực tiếp qua `unity command script run --project-path "<project>" --
 | `Checks/BootstrapAiSandbox.cs` | Khởi tạo nhanh sandbox đa scene cho **mọi dự án Unity 6 (URP/BIRP)** mà không sửa bản gốc (`InitProjectJson`, `InitSceneJson`, `UpdateSceneStageJson`). |
 | `Checks/VerifySceneGeometry.cs` | **★ Bộ tự QA hình học bắt buộc trước mọi `HC-1`/`HC-2`/`HC-3` (`L-CLI-05`):** tự động bắt lỗi lơ lửng (`FLOATING_OBJECT`), thuyền cắm sườn đồi/bay trên nước (`BOAT_ON_DRY_LAND`, `BOAT_FLOATING_ABOVE_WATER`), bến tàu hở bờ/nước (`DOCK_DISCONNECTED_FROM_SHORE`), cây đâm đường/nhà (`FOLIAGE_ON_ROAD`), khe tường/rào, vách dốc trơ `> 50°`, đường bờ răng cưa & shader hồng. |
 | `Tools/AssetStudyTools.cs` | **★ Bộ công cụ Stage 2 dùng chung (URP + BIRP, 0 Domain Reload):** `AuditPrefabGeometryJson` (bắt mặt lộn LH, Z-fighting đồng phẳng, scale âm, Study slab lọt Prefab, cổng bắt buộc LOD Tier A–D & tỷ lệ giảm lưới, Collider/Instancing), `ConfigurePbrTextureSetJson` (ASTC + `mipMapsPreserveCoverage`), `CaptureStudySheetJson` (khóa `LOD0` chụp 6 góc `1280×720` gồm `-low` + tọa độ `--ren-plinth` + tự xuất dải ảnh `study-LODs.png` khi có đa tầng LOD), và `RenderTurntableJson` (4 góc `0/90/180/270°` chuẩn camera map `L-LAY-07`). |
-| `Tools/LevelAssemblyTools.cs` | **★ Bộ lắp ráp dữ liệu dùng chung cho mọi map (thay thế file C# 2,000 dòng cứng):** `PlaceDirectSlotsJson` (xếp thẳng source read-only có `Slot_*` giữ Z-up & `pivotMinY`, không copy/optimize), `BuildWallAndFenceChainsJson` (tường/rào khép kín `U`/`L` bám dốc địa hình + cổng), `SmoothCoastlineTerrainJson` (làm mượt đường bờ Gaussian chống răng cưa), `CaptureSelfQaViewsJson` (chụp `1280×720` 16:9), **`BakeTerrainColorMapJson`** (bake `_TerrainColorMap` sRGB + `_TerrainBounds` chuẩn URP/BIRP), và **`BuildBlendedGrassPrefabsJson`** (dựng búi cỏ 24-tri + đo `_BladeMeanColor` GPU + bind shader cỏ URP/BIRP). |
+| `Tools/LevelAssemblyTools.cs` | **★ Bộ lắp ráp dữ liệu dùng chung cho mọi map (thay thế file C# 2,000 dòng cứng):** `PlaceDirectSlotsJson` (xếp thẳng source read-only có `Slot_*` giữ Z-up & `pivotMinY`, không copy/optimize), `BuildWallAndFenceChainsJson` (tường/rào khép kín `U`/`L` bám dốc địa hình + cổng), `SmoothCoastlineTerrainJson` (làm mượt đường bờ Gaussian chống răng cưa), `CaptureSelfQaViewsJson` (chụp `1280×720` 16:9), **`BakeTerrainColorMapJson`** (bake `_TerrainColorMap` sRGB + `_TerrainBounds` chuẩn URP/BIRP), và **`BuildBlendedGrassPrefabsJson`** (nạp mesh búi cỏ `.fbx` dựng từ Blender + đo `_BladeMeanColor` GPU + bind shader cỏ URP/BIRP). |
 | `Checks/AuditMobileBudget.cs` | Kiểm toán Mobile/PC (chạy trên Type A scratch hoặc khi User bật **Optimization Pass** — tạm bỏ qua trong giai đoạn Design-First). |
 | `Checks/IndexAssetLibrary.cs` | Đọc chỉ mục không phá hủy kho FBX/Prefab sẵn có (Type B) với **cache `GUID` + `Hash128` incremental** (`< 1 s` khi re-index), xuất **2 tầng** (`asset-library-summary.json` `< 6 KB` + `asset-library-catalog.json`), dọn RAM định kỳ và chụp contact sheet theo danh sách lọc (`RenderSpecificPathsJson`). |
 | `Checks/ExportAiAssetReport.cs` | Xuất báo cáo tài sản AI chung gồm bản tóm tắt gọn `artifacts/ai-asset-report.md` (`<= 8 KB` KPI + Subtree + Delta + Top 25) và DB đầy đủ `artifacts/ai-asset-report.json` kèm kiểm tra nguyên vẹn bản gốc (`allOriginalsIntact: true`). |
 | `Checks/SampleSceneProbe.cs` | Đọc `RuntimeMetrics` JSON trong Play Mode, chuyển preset camera và kiểm định khoảng hở tiếp xúc mặt đất `< 5 mm`. |
 
-> **Shared Shaders, Runtime C# & Builder Samples (`packages/`):** Toàn bộ 6 shader URP/BIRP (`*_MobileTerrainAntiTile`, `*_MobileTerrainGrassBlended`, `*_MobileFoliageCutout`), `WorkflowMath`, `IRegionController` và `Samples~/Builders/{SampleStudyBuilder,SampleTerrainBuilder}.cs` được quản lý **duy nhất** qua 3 UPM Package tại [packages/README.md](../packages/README.md) (không nhân bản trong `scripts/` để tránh drift code).
+## 3. Blender 5.2+ Headless Templates (`scripts/blender/`) & Specialist Dispatch (`scripts/dispatch/`)
+
+| Thư mục / File | Vai trò |
+| --- | --- |
+| `blender/blender_asset_template.py` | **★ Mẫu chuẩn v4.0 Blender-Only:** dựng/sculpt 3D metric `1 unit = 1 m` + `-0.40 m` skirt → UV unwrap → Cycles CPU PBR bake (`_D/_N/_AO`) → tạo 3-LOD (`LOD0/LOD1/LOD2`) → xuất 1 file `.fbx` chuẩn Unity + `lod-stats.json` cho Blind QA `qa-blender-asset`. |
+| `dispatch/watch_dispatch.ps1` + `start_watcher.bat` | Cầu nối Specialist Pipeline + **Blind QA Sandbox cô lập vật lý 100%** (tự dò `blender.exe`, chống ghi đè tên file sandbox, chặn rò raw JSON catalog, dừng ngay trên `qa_failed`). Xem [AGY_DISPATCH_BRIDGE.md](../docs/AGY_DISPATCH_BRIDGE.md). |
+| `dispatch/roles/roles.json` & `qa-skills/qa-*.md` | 4 vai trò Builder (`blender-asset`, `shader-lookdev`, `flora-terrain`, `level-assembly`) ghép cặp 1:1 với 4 Blind QA Critic (`qa-blender-asset`, `qa-shader`, `qa-flora`, `qa-level`). |
+
+> **Shared Shaders & Runtime C# (`packages/`):** Toàn bộ 8 shader (`5` URP gồm `TerrainAntiTile`, `TerrainGrassBlended`, `FoliageCutout`, `WeatheredArch`, `OrthoSafeMist` + `3` BIRP), `WorkflowMath` và `IRegionController` được quản lý **duy nhất** qua 3 UPM Package tại [packages/README.md](../packages/README.md).
 
 ### Lệnh chạy mẫu (từ mọi dự án Unity)
 
@@ -75,7 +84,7 @@ python -B "<kit>/scripts/python/query_asset_catalog.py" "<project>/Assets/_AI_Ge
 python -B "<kit>/scripts/python/export_context_worktree.py" --project "<project>"
 ```
 
-## 3. Quy tắc Thăng hạng Script Dùng chung (Shared Script Promotion Protocol)
+## 4. Quy tắc Thăng hạng Script Dùng chung (Shared Script Promotion Protocol)
 
 Khi triển khai thực tế trong một dự án cụ thể (`<project>/AgentBuilders/` hoặc script hỗ trợ tạm):
 1. **Giữ cục bộ trong lúc thử nghiệm:** Mọi script đặc thù hoặc đang thí nghiệm sống trong `<project>/AgentBuilders/`.
