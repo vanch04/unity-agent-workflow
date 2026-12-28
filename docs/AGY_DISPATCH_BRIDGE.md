@@ -1,71 +1,52 @@
-# Cầu nối Điều phối Chuyên môn v4.1 (`Hybrid Sub-Agents + Specialist Pipeline + Blind QA Sandbox`)
+# Dual-Mode Pipeline Guide v4.2 (`100% Shared: AGY UI + CLI`)
 
-Hướng dẫn vận hành mô hình **Hybrid**:
-- **Native Subagent (`invoke_subagent`, `Model: "flash"`)**: Dùng cho tác vụ đọc/song song không đụng Unity Editor (gắn nhãn Vision thư viện `data/`, sinh ảnh turnaround/texture song song, nghiên cứu codebase) — trả kết quả tức thì không cần polling.
-- **Specialist Pipeline + Blind QA (`scripts/dispatch/watch_dispatch.ps1`)**: Dùng cho các khâu dựng nặng (`blender-asset`, `shader-lookdev`, `flora-terrain`, `level-assembly`) cần **Blind QA Critic cô lập vật lý 100%** ngoài cây repo.
-
-## 1. Kiến trúc 3 tầng khép kín
+Chạy **cùng 1 file `artifacts/dispatch/pipeline.json` duy nhất** bằng **AGY UI (`run_workflow`)** hoặc **CLI (`scripts/run_pipeline.ps1` / `watch_dispatch.ps1`)** — dùng chung `100%` vai trò (`roles.json`), checklist (`qa-skills/qa-*.md`), JSON schemas (`result-schema.json`, `qa-report-schema.json`), file kết quả (`result-<stepId>.json`, `qa-report-<stepId>.json`) và trạng thái bước (`done` tự skip để **chạy bước 1 ở CLI, resume bước 2 ở UI hoặc ngược lại**).
 
 ```text
-[Orchestrator (u3d-scene-director)]
-  │ Ghi pipeline.json (hoặc task.json + khối "qa") với status = "queued"
-  ▼
-[scripts/dispatch/watch_dispatch.ps1]
-  │ 1. Đọc roles.json -> tự nạp model/mode/effort/skills/lessons/pairedQa theo role
-  │ 2. Chạy Builder (tự dò agy.exe + blender.exe -> tiêm BLENDER_BIN/PATH)
-  │    - Nếu Builder trả structured_output.status = blocked/failed/partial -> DỪNG NGAY (0 tốn quota QA)
-  │ 3. Dựng Ephemeral QA Sandbox NGOÀI repo tại: %TEMP%\u3d-qa-sandbox\<stepId>-<stamp>\
-  │    - Chỉ copy: qa-skill.md + ref/* + evidence/* (chống ghi đè tên file, chặn rò raw JSON catalog/docs)
-  │ 4. Chạy Blind QA Agent bên trong %TEMP% sandbox:
-  │    - Cwd = %TEMP%\...\ | --mode plan | --sandbox | KHÔNG --add-dir | allow: []
-  │ 5. Lưu artifacts/dispatch/qa-report-<stepId>.json & xóa sạch %TEMP% sandbox
-  │    - PASS -> tự chạy tiếp khâu N+1
-  │    - FAIL -> dừng (status = "qa_failed"); nếu lặp >= maxQaRetries (mặc định 2) -> status = "needs_human"
+                artifacts/dispatch/pipeline.json   (mẫu: docs/templates/pipeline.template.json)
+                + scripts/dispatch/roles/roles.json
+                + scripts/dispatch/qa-skills/qa-*.md
+                + result-schema.json / qa-report-schema.json
+                                │
+          ┌─────────────────────┴─────────────────────┐
+          ▼                                           ▼
+  [AGY UI — mặc định, nhanh]             [CLI — headless / cô lập OS]
+  scripts/workflows/                     scripts/run_pipeline.ps1 -Mode cli|watch
+    u3d_stage_qa_workflow.py               (gọi scripts/dispatch/watch_dispatch.ps1)
+  - Card UI trực quan, with_budget       - Blind QA cô lập vật lý ở %TEMP%
+  - ~16s cho vòng Build->QA (flash)      - --mode plan --sandbox, allow: []
+  - Không cần mở PowerShell watcher      - Tự dò agy.exe + blender.exe
 ```
+
+## 1. Cách chạy cả 2 hướng từ cùng 1 `pipeline.json`
+
+1. **Khởi tạo từ mẫu:** Copy [pipeline.template.json](templates/pipeline.template.json) → `<project>/artifacts/dispatch/pipeline.json`.
+2. **Kiểm tra trạng thái & in sẵn lệnh cho cả UI lẫn CLI:**
+   ```powershell
+   .\scripts\run_pipeline.ps1 -Mode status -ProjectPath "<PATH_TO_UNITY_PROJECT>"
+   ```
+3. **Hướng A — AGY UI (`run_workflow`, không cần watcher):**
+   ```text
+   run_workflow(
+     ScriptPath="<kit>/scripts/workflows/u3d_stage_qa_workflow.py",
+     Args={"pipelinePath": "<project>/artifacts/dispatch/pipeline.json"}
+   )
+   ```
+4. **Hướng B — CLI (`%TEMP%` Blind QA Sandbox):**
+   ```powershell
+   .\scripts\run_pipeline.ps1 -Mode cli -ProjectPath "<PATH_TO_UNITY_PROJECT>" -AllowAllTools   # chạy 1 lượt
+   .\scripts\run_pipeline.ps1 -Mode watch -ProjectPath "<PATH_TO_UNITY_PROJECT>" -AllowAllTools # chạy nền liên tục
+   ```
+
+*(Hoặc double-click `scripts/dispatch/start_watcher.bat` như cũ.)*
 
 ## 2. Phân tầng Model & 4 Cặp Builder / Blind QA (`scripts/dispatch/roles/roles.json`)
 
-| Role Builder | Model / Effort mặc định | Chuyên môn | Blind QA mặc định (`pairedQa`) | Model QA mặc định |
-| :--- | :---: | :--- | :--- | :---: |
-| `blender-asset` | `gemini-4-neon-high` / `high` | Toàn bộ 3D mesh (kiến trúc, cầu, prop, tượng, đá) qua Blender 5.2 headless → Cycles PBR bake → 3-LOD FBX + `lod-stats.json`. | `qa-blender-asset` | `gemini-4-carbon-medium` |
-| `shader-lookdev` | `gemini-4-neon-high` / `high` | Shader URP/BIRP (`URP_MobileWeatheredArch`, `URP_MobileOrthoSafeMist`, Water, Terrain), `lint_shaders.py` → `shader-audit.json`, 3-copy strip. | `qa-shader` | `gemini-4-carbon-medium` |
-| `flora-terrain` | `gemini-4-neon-high` / `high` | Cây cỏ dựng từ Blender + cutout `0%` cành gỗ, 5-species Studio Lineup, TerrainAntiTile, Domain-Warped FBM grass (`DetailRenderMode.Grass`, `useInstancing=false`). | `qa-flora` | `gemini-4-carbon-medium` |
-| `level-assembly` | `gemini-4-carbon-high` / `medium` | Lắp prefab vào Region Scene qua JSON (`3A–3D`), Stress Camera `(0,0,0)`/gầm cầu, Eye-Level 1:1, Play Mode probes. | `qa-level` | `gemini-4-carbon-medium` |
+| Role Builder | CLI Model / Effort | UI Tier (auto-map) | Blind QA (`pairedQa`) | Chuyên môn |
+| :--- | :---: | :---: | :--- | :--- |
+| `blender-asset` | `gemini-4-neon-high` / `high` | `pro` | `qa-blender-asset` (`flash` / `carbon-medium`) | Toàn bộ 3D mesh qua Blender 5.2 → Cycles PBR → 3-LOD FBX + `lod-stats.json`. |
+| `shader-lookdev` | `gemini-4-neon-high` / `high` | `pro` | `qa-shader` (`flash` / `carbon-medium`) | Shader URP/BIRP, `lint_shaders.py` → `shader-audit.json`, 3-copy strip. |
+| `flora-terrain` | `gemini-4-neon-high` / `high` | `pro` | `qa-flora` (`flash` / `carbon-medium`) | Cây cỏ Blender + cutout `0%` cành gỗ, `DetailRenderMode.Grass` (`useInstancing=false`). |
+| `level-assembly` | `gemini-4-carbon-high` / `medium` | `pro` | `qa-level` (`flash` / `carbon-medium`) | Lắp scene JSON (`3A–3D`), Stress Camera `(0,0,0)`/gầm cầu, Play Mode probes. |
 
-*Tiết kiệm quota:* Dùng `gemini-4-carbon-medium` cho toàn bộ Blind QA Critics và `gemini-4-carbon-high` cho `level-assembly` giúp giảm **50%–70%** lượng quota 5h so với chạy `gemini-4-neon-xhigh` ở mọi khâu. Vẫn có thể ghi đè `step.model` hoặc `qa.model` cho từng bước khi cần.
-
-## 3. Khởi động Watcher & Resume sau `qa_failed`
-
-Double-click `scripts/dispatch/start_watcher.bat` hoặc chạy trên PowerShell:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File "<PATH_TO_KIT>\scripts\dispatch\watch_dispatch.ps1" -AllowAllTools
-```
-
-- *An toàn:* `-AllowAllTools` **chỉ áp dụng cho Builder**; mọi **Blind QA Agent** luôn khóa cứng ở `%TEMP%` + `--mode plan --sandbox` + `qa-session-settings.json` (`allow: []`) + **không `--add-dir`**. (Thêm `-KeepQaSandbox` nếu cần giữ thư mục `%TEMP%` để debug.)
-- *Resume sau `qa_failed`:* Đọc `artifacts/dispatch/qa-report-<stepId>.json` → cập nhật `taskFile` của bước lỗi → đổi `step.status = "queued"` và `pipeline.status = "queued"`. Watcher tự bỏ qua mọi bước đã `"done"` và chạy lại đúng bước lỗi.
-- *Circuit Breaker (`needs_human`):* Khi `qaFailCount >= maxQaRetries` (mặc định `2`), Watcher trả `status: "needs_human"` (`exitCode = 4`) — Orchestrator **dừng vòng lặp tự sửa** và hỏi user qua `ask_question`.
-
-## 4. Mẫu `artifacts/dispatch/pipeline.json`
-
-```json
-{
-  "pipelineId": "map-stage2-batch1",
-  "status": "queued",
-  "projectPath": "<PATH_TO_UNITY_PROJECT>",
-  "maxQaRetries": 2,
-  "timeout": "0s",
-  "steps": [
-    {
-      "stepId": "sculpt-hero-dragon",
-      "role": "blender-asset",
-      "taskFile": "artifacts/dispatch/step-sculpt.md",
-      "qa": {
-        "refFiles": ["artifacts/references/turnarounds/dragon/*.png"],
-        "evidenceFiles": ["artifacts/qa-runs/dragon/*.png", "artifacts/qa-runs/dragon/lod-stats.json"]
-      }
-    }
-  ]
-}
-```
-*(Không cần lặp lại `mode`, `effort`, `model`, `qaRole` trong từng bước nếu dùng đúng chuẩn `roles.json`!)*
+*Resume & Circuit Breaker:* Khi bước trả `qa_failed`, sửa task rồi đặt `step.status = "queued"` & `pipeline.status = "queued"` — cả CLI lẫn UI đều tự bỏ qua các bước đã `"done"`. Khi `qaFailCount >= maxQaRetries` (mặc định `2`), cả hai đều dừng ở `status: "needs_human"` để hỏi người dùng qua `ask_question`.

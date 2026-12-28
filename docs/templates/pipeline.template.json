@@ -1,0 +1,37 @@
+{
+  "pipelineId": "example-stage2-batch1",
+  "status": "queued",
+  "projectPath": "",
+  "maxQaRetries": 2,
+  "timeout": "0s",
+  "steps": [
+    {
+      "stepId": "shader-audit",
+      "role": "shader-lookdev",
+      "taskFile": "artifacts/dispatch/step-shader-audit.md",
+      "status": "queued",
+      "qa": {
+        "refFiles": [],
+        "evidenceFiles": [
+          "artifacts/qa-runs/shader-audit.json"
+        ],
+        "staticOnlyNote": true
+      }
+    },
+    {
+      "stepId": "sculpt-hero-asset",
+      "role": "blender-asset",
+      "taskFile": "artifacts/dispatch/step-sculpt-hero.md",
+      "status": "queued",
+      "qa": {
+        "refFiles": [
+          "artifacts/references/<sceneId>/turnarounds/<assetId>/*.png"
+        ],
+        "evidenceFiles": [
+          "artifacts/qa-runs/<assetId>/*.png",
+          "artifacts/qa-runs/<assetId>/lod-stats.json"
+        ]
+      }
+    }
+  ]
+}

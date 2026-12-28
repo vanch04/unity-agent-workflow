@@ -29,10 +29,11 @@ Drive work step-by-step, update `production-plan.md`, and present every `HC-0..H
 | **Stage 3 (`HC-3` `3A–3D`)** | [u3d-world-expansion](../u3d-world-expansion/SKILL.md) | `u3d-terrain-craft`, `u3d-urp-rendering` or `u3d-birp-rendering`, `u3d-environment-life`, `u3d-interaction` | `3A→3B→3C→3D` + Pre-HC Self-QA (`VerifySceneGeometry` `0` err) → **STOP** |
 | **Stage 4 (QA / Opt-In Opt)** | [u3d-qa-release](../u3d-qa-release/SKILL.md) | `u3d-mobile-optimization` (opt-in only on Type B) | Play Mode probe + `ExportAiAssetReport` + `PROJECT_WORKTREE.md` |
 
-## 3. Native AGY UI Orchestration & Blind QA (`v4.1`)
+## 3. Unified Dual-Mode Pipeline (`v4.2` — Shared `pipeline.json`)
 
-- **Default in AGY UI — `run_workflow` & `invoke_subagent`:** Run fan-outs (Vision tagging, `image-generator`, `research`) via `invoke_subagent` (`Model: "flash"`). Run staged `Builder → QA → Retry` pipelines via `run_workflow` using [u3d_stage_qa_workflow.py](../../scripts/workflows/u3d_stage_qa_workflow.py) (`with_budget`, `schema`, `roles.json`, stops at `needs_human` after `maxQaRetries`).
-- **Optional Headless Isolation — `watch_dispatch.ps1`:** Use [AGY_DISPATCH_BRIDGE.md](../../docs/AGY_DISPATCH_BRIDGE.md) only when you need an OS-isolated `%TEMP%` Blind QA sandbox (`--sandbox`, `allow: []`).
+- **One Spec for UI & CLI (`docs/templates/pipeline.template.json` → `artifacts/dispatch/pipeline.json`):** Both runners share `roles.json`, `qa-skills/qa-*.md`, JSON schemas, and auto-skip `"done"` steps for seamless cross-mode resume ([AGY_DISPATCH_BRIDGE.md](../../docs/AGY_DISPATCH_BRIDGE.md)).
+  - **AGY UI (default):** `run_workflow` with [u3d_stage_qa_workflow.py](../../scripts/workflows/u3d_stage_qa_workflow.py) (`Args: {"pipelinePath": "..."}`); use `invoke_subagent` (`flash`) for quick read/parallel fan-outs.
+  - **CLI (`%TEMP%` OS-isolated Blind QA):** `scripts/run_pipeline.ps1 -Mode cli|watch|status -ProjectPath <project>`.
 
 ## 4. Handoff
 
