@@ -45,7 +45,7 @@ ALLOWED_AUDIT_NAMES = {
     "playmode-snapshot.json",
     "ai-asset-report.md",
 }
-ALLOWED_AUDIT_SUFFIXES = ("-stats.json", "-audit.json", "-report.json", "-snapshot.json")
+ALLOWED_AUDIT_SUFFIXES = ("-stats.json", "-audit.json", "-report.json", "-snapshot.json", "-metrics.json")
 BLOCKED_SANDBOX_NAMES = re.compile(
     r"^(AGENTS|SCENE_CONTEXT|PROJECT_CONTEXT|production-plan|task|task-prompt|result|builder-result|qa-report|pipeline|ai-asset-report|asset-library-catalog|ref-catalog)\.(md|json)$",
     re.IGNORECASE,

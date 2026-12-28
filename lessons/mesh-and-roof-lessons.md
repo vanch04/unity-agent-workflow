@@ -1,4 +1,4 @@
-# Tier 3 Lessons — Architectural Mesh, Compound Roofs & UV Craft (`L-MESH-01..11`)
+# Tier 3 Lessons — Architectural Mesh, Compound Roofs & UV Craft (`L-MESH-01..12`)
 
 > On-demand reference for `u3d-mesh-architecture`. Style-specific ornaments/motifs live in `lessons/arch-styles/<style>.md`.
 
@@ -56,3 +56,8 @@
 - **Cause:** Inverted Unity LH winding on custom cylinders/tubes, unstable Frenet frames pinching curved limbs `180°`, missing bottom caps, or flush `0 mm` overlapping quads between adjacent parts.
 - **Fix:** Enforce outward LH winding (`invertedTriangles == 0`), use Parallel-Transport Bishop frames on curved tubes, maintain `>= 2 cm` clearance between stacked surfaces (e.g. timber over stone), and verify with `AssetStudyTools.AuditPrefabGeometryJson` + `study-Low.png` underside capture.
 - **Check:** `AuditPrefabGeometryJson` reports `invertedTriangles: 0`, `coplanarOverlaps: 0`, and `study-Low.png` shows solid undersides.
+
+## `L-MESH-12` — Blender 5.x Compat, `5–15 mm` Join Overlap, Multires Cage Bake & UV Coverage Gate
+- **Cause:** Calling removed `Mesh.use_auto_smooth` or indexing `enabled=False` `Principled BSDF` inputs in Blender 5.x; leaving stale depsgraph after `bmesh` edits; abutting separate architectural parts at exact `0.0 mm` boundaries (visible hairline light leaks); baking Multires normals at wrong subdivision level; or leaving extruded cross-section faces with `0`-area UVs.
+- **Fix:** Always use `u3d_blender_lib.mesh_ops` (`safe_shade_smooth`, `set_bsdf_input`, `refresh_depsgraph`, `audit_uv_coverage`) and `uv_bake.bake_multires_normal` (locks `multires.levels = 0` before baking so bake cage == export cage, and restores `use_multires` before `bake.type`). Interpenetrate adjoining non-coplanar parts (columns into plinths, beams into brackets) by `5–15 mm` so no hairline seam leaks light; gate `zeroAreaUvFaces == 0` in `lod-stats.json` and `silhouette IoU >= 0.65` / `aspectRatioDriftPct <= 8%` via `overlay_compare.py --out-metrics` before Blind QA.
+- **Check:** `lod-stats.json` reports `uvLayerCount >= 1`, `zeroAreaUvFaces == 0`, and `qa_precheck.py` passes with 0 token retries.

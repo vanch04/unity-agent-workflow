@@ -39,6 +39,8 @@ def _self_test_no_blender() -> None:
         "lods": [{"level": 0, "triangles": 2400}, {"level": 1, "triangles": 920}, {"level": 2, "triangles": 380}],
         "nonManifoldEdges": 0,
         "degenerateFaces": 0,
+        "uvLayerCount": 1,
+        "zeroAreaUvFaces": 0,
     })
     assert ok and not errs, errs
     bad_ok, bad_errs = lod_export.validate_lod_stats({
@@ -46,8 +48,10 @@ def _self_test_no_blender() -> None:
         "lods": [{"level": 0, "triangles": 2400}, {"level": 1, "triangles": 2100}],
         "nonManifoldEdges": 3,
         "degenerateFaces": 0,
+        "uvLayerCount": 1,
+        "zeroAreaUvFaces": 12,
     })
-    assert not bad_ok and len(bad_errs) >= 3, bad_errs
+    assert not bad_ok and len(bad_errs) >= 4, bad_errs
     print("PASS blender_asset_template self-test")
 
 
@@ -88,6 +92,7 @@ def _run_inside_blender(args: argparse.Namespace) -> None:
     lod0 = build_lod0_parts(args.name)
     meta0 = mesh_ops.finalize_topology_and_audit(lod0)
     uv_bake.unwrap_non_overlapping(lod0)
+    meta0.update(mesh_ops.audit_uv_coverage(lod0))
 
     baked_maps: List[str] = []
     if args.bake_pbr:

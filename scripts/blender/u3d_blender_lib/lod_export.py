@@ -39,6 +39,10 @@ def validate_lod_stats(stats: Dict[str, Any]) -> Tuple[bool, List[str]]:
         errors.append(f"LOD0 has {stats['nonManifoldEdges']} non-manifold edges.")
     if stats.get("degenerateFaces", 0) > 0:
         errors.append(f"LOD0 has {stats['degenerateFaces']} degenerate zero-area faces.")
+    if "uvLayerCount" in stats and int(stats["uvLayerCount"]) <= 0:
+        errors.append("LOD0 has 0 UV layers.")
+    if stats.get("zeroAreaUvFaces", 0) > 0:
+        errors.append(f"LOD0 has {stats['zeroAreaUvFaces']} unmapped/zero-area UV faces (missing cross-section/trim UVs).")
     if l0 >= 150 and len(lods) < 2:
         errors.append(f"Tier B/C mesh ({l0} tris) requires >= 2 LODs.")
     if l0 > 1200 and len(lods) < 3:
@@ -145,6 +149,8 @@ def build_and_export_lods(
         "lods": lod_entries,
         "nonManifoldEdges": int(meta0["nonManifoldEdges"]),
         "degenerateFaces": int(meta0["degenerateFaces"]),
+        "uvLayerCount": int(meta0.get("uvLayerCount", 1)),
+        "zeroAreaUvFaces": int(meta0.get("zeroAreaUvFaces", 0)),
         "boundsUnityMeters": meta0["boundsUnityMeters"],
         "bakedMaps": list(baked_maps or []),
     }

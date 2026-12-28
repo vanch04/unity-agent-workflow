@@ -204,6 +204,56 @@ def _check_blender_asset(
             "Run merge-by-distance / dissolve degenerate faces in Blender.",
         ))
 
+    uv_layers = _as_int(data.get("uvLayerCount"))
+    zero_uv = _as_int(data.get("zeroAreaUvFaces"))
+    if uv_layers is not None:
+        metrics["uvLayerCount"] = uv_layers
+        if uv_layers <= 0:
+            defects.append(_make_defect(
+                "PRE-BLENDER-NO-UV", "blocker", stats_file.name, "uvLayerCount",
+                "LOD0 has 0 UV layers.",
+                ">= 1 UV layer.",
+                "Unwrap non-overlapping UVs via u3d_blender_lib.uv_bake.unwrap_non_overlapping.",
+            ))
+    if zero_uv is not None:
+        metrics["zeroAreaUvFaces"] = zero_uv
+        if zero_uv > 0:
+            defects.append(_make_defect(
+                "PRE-BLENDER-ZERO-AREA-UV", "major", stats_file.name, "zeroAreaUvFaces",
+                f"LOD0 has {zero_uv} unmapped/zero-area UV face(s) (causes cross-section barcode striping).",
+                "0 zero-area UV faces.",
+                "Assign planar/bevel UVs to all extruded side faces and re-run mesh_ops.audit_uv_coverage.",
+            ))
+
+    # Optional Silhouette IoU / H-W Aspect Drift audit (emitted by overlay_compare.py --out-metrics)
+    sil_file = _find_file(ev_files, ("silhouette-metrics.json", "overlay-metrics.json"), ("-metrics.json",))
+    if sil_file is not None and sil_file != stats_file:
+        reviewed.append(f"evidence/{sil_file.name}")
+        sdata, serr = _load_json_safe(sil_file)
+        if not serr and sdata is not None:
+            iou_val = _as_float(sdata.get("iou"))
+            drift_val = _as_float(sdata.get("aspectRatioDriftPct"))
+            min_iou = _as_float(sdata.get("minIouThreshold")) or 0.65
+            max_drift = _as_float(sdata.get("maxAspectDriftPct")) or 8.0
+            if iou_val is not None:
+                metrics["silhouetteIou"] = round(iou_val, 4)
+                if iou_val < min_iou:
+                    defects.append(_make_defect(
+                        "PRE-BLENDER-SILHOUETTE-IOU", "major", sil_file.name, "iou",
+                        f"Silhouette IoU vs turnaround is {iou_val:.3f}.",
+                        f"IoU >= {min_iou:.2f}.",
+                        "Match roof height, wing spans, and overall silhouette against Sheet 2A/2B.",
+                    ))
+            if drift_val is not None:
+                metrics["aspectRatioDriftPct"] = round(drift_val, 2)
+                if drift_val > max_drift:
+                    defects.append(_make_defect(
+                        "PRE-BLENDER-ASPECT-DRIFT", "major", sil_file.name, "aspectRatioDriftPct",
+                        f"H/W aspect ratio drift vs turnaround is {drift_val:.1f}%.",
+                        f"<= {max_drift:.1f}% aspect drift.",
+                        "Re-lock sub-band heights with 0.5 m pixel-ruler to match turnaround proportions.",
+                    ))
+
     if lod0_tris >= 150 and len(lods) < 2:
         defects.append(_make_defect(
             "PRE-BLENDER-MISSING-LOD1", "blocker", stats_file.name, "lods",
@@ -823,10 +873,17 @@ def self_test() -> None:
                 "lods": [{"level": 0, "triangles": 2400}, {"level": 1, "triangles": 2000}],
                 "nonManifoldEdges": 4,
                 "degenerateFaces": 1,
+                "uvLayerCount": 1,
+                "zeroAreaUvFaces": 6,
+            },
+            "silhouette-metrics.json": {
+                "iou": 0.48,
+                "aspectRatioDriftPct": 16.5,
+                "passed": False,
             },
         })
         code, rep = run_precheck("blender-asset", "s1", "qa-blender-asset", sb_b_bad, static_only=False)
-        assert code == EXIT_PRECHECK_FAIL and rep["verdict"] == "FAIL" and len(rep["defects"]) >= 4, (code, rep)
+        assert code == EXIT_PRECHECK_FAIL and len(rep["defects"]) >= 7, (code, rep)
         _validate_against_qa_schema(rep, schema_path)
 
         # 2. shader-lookdev: PASS static -> 0, FAIL ortho violation -> 2

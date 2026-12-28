@@ -1,15 +1,50 @@
-"""Shared Blender 5.2+ geometry, metric setup, skirt, bevel, normals, and topology audit helpers."""
+"""Shared Blender 5.2+ geometry, compat helpers, metric setup, skirt, bevel, normals, and UV/topology audit."""
 from typing import Any, Dict, List, Tuple
 
 
 def reset_metric_scene() -> None:
-    """Reset to an empty metric Blender scene (1 Blender unit = 1 Unity meter)."""
+    """Reset to an empty metric Blender scene (1 Blender unit = 1 Unity meter). Headless CLI only (never call inside MCP GUI)."""
     import bpy
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.unit_settings.system = "METRIC"
     scene.unit_settings.scale_length = 1.0
+
+
+def set_bsdf_input(bsdf: Any, name: str, value: Any) -> bool:
+    """
+    Blender 5.x-safe Principled BSDF socket setter.
+    In Blender 5.x, certain inputs (e.g. Subsurface IOR / Weight) may have `enabled=False`
+    which breaks direct string indexing; iterate inputs safely instead.
+    """
+    if bsdf is None:
+        return False
+    for inp in bsdf.inputs:
+        if inp.name == name:
+            inp.default_value = value
+            return True
+    return False
+
+
+def safe_shade_smooth(obj: Any) -> None:
+    """Apply smooth shading safely across Blender 4.x and 5.x (Mesh.use_auto_smooth was removed in 5.x)."""
+    import bpy
+
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.shade_smooth()
+
+
+def refresh_depsgraph(obj: Any = None) -> None:
+    """Ensure bmesh/mesh edits propagate to evaluated depsgraph before measuring geometry or baking."""
+    import bpy
+
+    if obj is not None and getattr(obj, "data", None) is not None:
+        obj.data.update()
+    if bpy.context.view_layer is not None:
+        bpy.context.view_layer.update()
 
 
 def ensure_principled_material(
@@ -24,12 +59,11 @@ def ensure_principled_material(
     mat = bpy.data.materials.get(name) or bpy.data.materials.new(name=name)
     if mat.node_tree is None:
         mat.use_nodes = True
-    bsdf = mat.node_tree.nodes.get("Principled BSDF") if mat.node_tree else None
+    bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None) if mat.node_tree else None
     if bsdf is not None:
-        bsdf.inputs["Base Color"].default_value = rgba
-        bsdf.inputs["Roughness"].default_value = roughness
-        if "Metallic" in bsdf.inputs:
-            bsdf.inputs["Metallic"].default_value = metallic
+        set_bsdf_input(bsdf, "Base Color", rgba)
+        set_bsdf_input(bsdf, "Roughness", roughness)
+        set_bsdf_input(bsdf, "Metallic", metallic)
     return mat
 
 
@@ -85,6 +119,7 @@ def join_parts_to_hero(parts: List[Any], hero_name: str) -> Any:
     hero = bpy.context.active_object
     hero.name = hero_name
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    refresh_depsgraph(hero)
     return hero
 
 
@@ -93,6 +128,7 @@ def recenter_pivot_y0(obj: Any, expected_skirt_depth: float = 0.40) -> None:
     import bpy
     from mathutils import Vector
 
+    refresh_depsgraph(obj)
     corners = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
     cx = 0.5 * (min(c.x for c in corners) + max(c.x for c in corners))
     cy = 0.5 * (min(c.y for c in corners) + max(c.y for c in corners))
@@ -104,6 +140,51 @@ def recenter_pivot_y0(obj: Any, expected_skirt_depth: float = 0.40) -> None:
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    refresh_depsgraph(obj)
+
+
+def audit_uv_coverage(obj: Any, min_uv_area: float = 1e-8) -> Dict[str, Any]:
+    """
+    Closed-surface UV & material slot coverage audit (catches extruded cross-sections or trims with
+    missing/collapsed barcode UVs before Unity import or Blind QA).
+    """
+    mesh = obj.data
+    uv_layers = [uv.name for uv in mesh.uv_layers]
+    zero_area_uv_faces = 0
+    used_slots = set()
+
+    if not uv_layers:
+        zero_area_uv_faces = len(mesh.polygons)
+        for p in mesh.polygons:
+            used_slots.add(p.material_index)
+    else:
+        uv_data = mesh.uv_layers.active.data
+        for poly in mesh.polygons:
+            used_slots.add(poly.material_index)
+            lis = poly.loop_indices
+            if len(lis) < 3:
+                zero_area_uv_faces += 1
+                continue
+            p0 = uv_data[lis[0]].uv
+            area = 0.0
+            for i in range(1, len(lis) - 1):
+                p1 = uv_data[lis[i]].uv
+                p2 = uv_data[lis[i + 1]].uv
+                area += abs((p1.x - p0.x) * (p2.y - p0.y) - (p2.x - p0.x) * (p1.y - p0.y)) * 0.5
+            if area < min_uv_area:
+                zero_area_uv_faces += 1
+
+    null_mat_slots = [
+        slot for slot in sorted(used_slots)
+        if slot >= len(mesh.materials) or mesh.materials[slot] is None
+    ]
+
+    return {
+        "uvLayerCount": len(uv_layers),
+        "uvLayers": uv_layers,
+        "zeroAreaUvFaces": zero_area_uv_faces,
+        "nullMaterialSlots": null_mat_slots,
+    }
 
 
 def finalize_topology_and_audit(obj: Any) -> Dict[str, Any]:
@@ -129,6 +210,7 @@ def finalize_topology_and_audit(obj: Any) -> Dict[str, Any]:
     tris = len(bm.faces)
     bm.to_mesh(obj.data)
     bm.free()
+    refresh_depsgraph(obj)
 
     # World bounds in Unity coordinate space (Blender X -> Unity X, Blender Z -> Unity Y, Blender Y -> Unity Z)
     corners = [obj.matrix_world @ Vector(c) for c in obj.bound_box]

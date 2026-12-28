@@ -187,7 +187,7 @@ $AllowedAuditNames = @(
     "playmode-snapshot.json",
     "ai-asset-report.md"
 )
-$AllowedAuditSuffixes = @("-stats.json", "-audit.json", "-report.json", "-snapshot.json")
+$AllowedAuditSuffixes = @("-stats.json", "-audit.json", "-report.json", "-snapshot.json", "-metrics.json")
 
 function Test-ModelHasPinnedEffort {
     param([string]$ModelName)

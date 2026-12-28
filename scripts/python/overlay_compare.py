@@ -111,6 +111,102 @@ def composite_overlay(
     return bytes(out), metrics
 
 
+def extract_foreground_mask(w: int, h: int, rgb: bytes, bg_tol: float = 16.0) -> bytearray:
+    """Pure-stdlib foreground mask by Euclidean distance from the 4-corner studio backdrop color."""
+    corners = [(2, 2), (max(0, w - 3), 2), (2, max(0, h - 3)), (max(0, w - 3), max(0, h - 3))]
+    br = sum(rgb[(y * w + x) * 3] for x, y in corners) / 4.0
+    bg = sum(rgb[(y * w + x) * 3 + 1] for x, y in corners) / 4.0
+    bb = sum(rgb[(y * w + x) * 3 + 2] for x, y in corners) / 4.0
+    tol2 = bg_tol * bg_tol * 3.0
+    mask = bytearray(w * h)
+    for i in range(w * h):
+        k = i * 3
+        dr, dg, db = rgb[k] - br, rgb[k + 1] - bg, rgb[k + 2] - bb
+        if dr * dr + dg * dg + db * db > tol2:
+            mask[i] = 1
+    return mask
+
+
+def compute_silhouette_metrics(
+    w: int,
+    h: int,
+    ref_rgb: bytes,
+    ren_rgb: bytes,
+    bg_tol: float = 16.0,
+    min_iou: float = 0.65,
+    max_aspect_drift_pct: float = 8.0,
+) -> dict:
+    """
+    Quantitative silhouette overlap & proportion gate (pure stdlib, 0 OpenCV/scipy):
+    computes IoU, bounding boxes, H/W aspect ratio drift %, and centroid drift px.
+    """
+    ref_m = extract_foreground_mask(w, h, ref_rgb, bg_tol=bg_tol)
+    ren_m = extract_foreground_mask(w, h, ren_rgb, bg_tol=bg_tol)
+
+    inter = 0
+    union = 0
+    r_x0, r_x1, r_y0, r_y1, r_sx, r_sy, r_cnt = w, -1, h, -1, 0, 0, 0
+    g_x0, g_x1, g_y0, g_y1, g_sx, g_sy, g_cnt = w, -1, h, -1, 0, 0, 0
+
+    for y in range(h):
+        row = y * w
+        for x in range(w):
+            rm = ref_m[row + x]
+            gm = ren_m[row + x]
+            if rm:
+                r_cnt += 1
+                r_sx += x
+                r_sy += y
+                if x < r_x0: r_x0 = x
+                if x > r_x1: r_x1 = x
+                if y < r_y0: r_y0 = y
+                if y > r_y1: r_y1 = y
+            if gm:
+                g_cnt += 1
+                g_sx += x
+                g_sy += y
+                if x < g_x0: g_x0 = x
+                if x > g_x1: g_x1 = x
+                if y < g_y0: g_y0 = y
+                if y > g_y1: g_y1 = y
+            if rm and gm:
+                inter += 1
+            if rm or gm:
+                union += 1
+
+    iou = float(inter) / float(union) if union > 0 else 0.0
+    ref_bbox = [r_x0, r_y0, r_x1 - r_x0 + 1, r_y1 - r_y0 + 1] if r_cnt > 0 else [0, 0, 0, 0]
+    ren_bbox = [g_x0, g_y0, g_x1 - g_x0 + 1, g_y1 - g_y0 + 1] if g_cnt > 0 else [0, 0, 0, 0]
+    ref_aspect = (ref_bbox[3] / float(ref_bbox[2])) if ref_bbox[2] > 0 else 0.0
+    ren_aspect = (ren_bbox[3] / float(ren_bbox[2])) if ren_bbox[2] > 0 else 0.0
+    aspect_drift_pct = (
+        abs(ren_aspect - ref_aspect) / ref_aspect * 100.0
+        if ref_aspect > 1e-6 and ren_aspect > 1e-6
+        else 100.0
+    )
+
+    ref_c = [round(r_sx / r_cnt, 2), round(r_sy / r_cnt, 2)] if r_cnt > 0 else [0.0, 0.0]
+    ren_c = [round(g_sx / g_cnt, 2), round(g_sy / g_cnt, 2)] if g_cnt > 0 else [0.0, 0.0]
+    cdist = math.hypot(ren_c[0] - ref_c[0], ren_c[1] - ref_c[1])
+
+    passed = (iou >= min_iou) and (aspect_drift_pct <= max_aspect_drift_pct)
+    return {
+        "schemaVersion": 1,
+        "iou": round(iou, 4),
+        "minIouThreshold": min_iou,
+        "referenceBBox": ref_bbox,
+        "renderBBox": ren_bbox,
+        "referenceAspectHW": round(ref_aspect, 4),
+        "renderAspectHW": round(ren_aspect, 4),
+        "aspectRatioDriftPct": round(aspect_drift_pct, 2),
+        "maxAspectDriftPct": max_aspect_drift_pct,
+        "referenceCentroid": ref_c,
+        "renderCentroid": ren_c,
+        "centroidDriftPx": round(cdist, 2),
+        "passed": passed,
+    }
+
+
 def detect_studio_plinth(w: int, h: int, rgb: bytes, bg_tol: float = 16.0) -> Tuple[float, float, float]:
     """
     Auto-detects normalized (x0, x1, yBase) of an isolated asset's bottom plinth band on a flat
@@ -308,6 +404,18 @@ def self_test() -> None:
         assert 1.85 <= align["uniformScale"] <= 2.15, f"Expected ~2.0x plinth uniform scale, got {align}"
         ruled = draw_plinth_rulers(w, h, fitted, rp)
         assert len(ruled) == w * h * 3
+
+        # Pure-stdlib Silhouette IoU & H/W Aspect Drift self-test
+        sil_good = compute_silhouette_metrics(w, h, bytes(p_ref), fitted)
+        assert sil_good["passed"] and sil_good["iou"] >= 0.80 and sil_good["aspectRatioDriftPct"] <= 8.0, sil_good
+
+        # Squashed/tall silhouette must FAIL aspect drift & IoU
+        p_bad = bytearray([128, 128, 128] * (w * h))
+        for y in range(10, 86):
+            for x in range(62, 98):
+                p_bad[(y * w + x) * 3 : (y * w + x) * 3 + 3] = bytes([185, 175, 160])
+        sil_bad = compute_silhouette_metrics(w, h, bytes(p_ref), bytes(p_bad))
+        assert not sil_bad["passed"] and sil_bad["aspectRatioDriftPct"] > 20.0, sil_bad
     print("PASS overlay_compare self-test")
 
 
@@ -324,6 +432,9 @@ def main() -> None:
     parser.add_argument("--topdown-ref", type=Path, default=None, help="Optional rectified ground top-down PNG for 2x2 gate sheet")
     parser.add_argument("--topdown-unity", type=Path, default=None, help="Optional Unity TopDown90 PNG for 2x2 gate sheet")
     parser.add_argument("--out-sheet", type=Path, default=None, help="Optional 2x2 Direct-Overlay Gate Sheet output PNG")
+    parser.add_argument("--out-metrics", type=Path, default=None, help="Optional JSON output for Silhouette IoU & H/W Aspect Drift (consumable by qa_precheck.py)")
+    parser.add_argument("--min-iou", type=float, default=0.65, help="Minimum silhouette IoU for pass (default 0.65)")
+    parser.add_argument("--max-aspect-drift", type=float, default=8.0, help="Maximum H/W aspect ratio drift pct (default 8.0)")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
 
@@ -351,6 +462,16 @@ def main() -> None:
     result = {"out": str(args.out), "mode": args.mode, "metrics": metrics}
     if plinth_align is not None:
         result["plinthAlignment"] = plinth_align
+    if args.mode == "plinth" or args.out_metrics is not None:
+        sil = compute_silhouette_metrics(
+            rw, rh, rpx, gpx_fit,
+            min_iou=args.min_iou,
+            max_aspect_drift_pct=args.max_aspect_drift,
+        )
+        result["silhouette"] = sil
+        if args.out_metrics is not None:
+            args.out_metrics.parent.mkdir(parents=True, exist_ok=True)
+            args.out_metrics.write_text(json.dumps(sil, indent=2) + "\n", encoding="utf-8")
     if args.out_sheet and args.topdown_ref and args.topdown_unity:
         args.out_sheet.parent.mkdir(parents=True, exist_ok=True)
         sheet_info = build_sheet(
