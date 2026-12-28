@@ -1,11 +1,14 @@
 # Local sandbox / test Unity projects & local heavy ref libraries (root-anchored!)
 /projects/
+/samples/
 /references/
 /data/
 
 # Explicitly protect AI agent kit, docs, skills, lessons, references, scripts & samples
 !AGENTS.md
 !plugin.json
+!hooks.json
+!assets/
 !.agents/
 !rules/
 !skills/
@@ -14,7 +17,6 @@
 !docs/
 !scripts/
 !packages/
-!samples/
 
 # Python & OS caches
 **/__pycache__/

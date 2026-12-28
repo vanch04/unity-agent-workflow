@@ -10,7 +10,9 @@ Bộ **Portable Skill Pack & Antigravity Plugin** khép kín cho quy trình thi�
 
 ```text
 unity-agent-workflow/
-├── plugin.json                  # Manifest Antigravity Plugin gốc (tự nhận skills + rules)
+├── plugin.json                  # Manifest Antigravity Plugin gốc (name, logo, author, skills + rules + hooks)
+├── hooks.json                   # Antigravity PreToolUse safety guard (chặn sửa manifest/ProjectSettings/source gốc, cấm console clear, Human Gate git push)
+├── assets/logo.svg              # Biểu tượng Plugin 256×256 SVG nền trong suốt (tương thích Light & Dark theme)
 ├── .agents/skills.json          # Đăng ký auto-discovery 1 cấp cho workspace/inherits
 ├── rules/AGENTS.md              # Bộ luật cốt lõi tự nạp khi bật Plugin
 ├── skills/                      # 18 skills phẳng 1 cấp (6 Core + 12 Specialized, <= 4.5 KB/skill)
@@ -49,11 +51,12 @@ unity-agent-workflow/
 │   ├── tool-registry.json       # ★ Danh mục 17 tool đã kiểm định (<= 4 KB) tự bơm vào prompt Builder theo role
 │   ├── orchestrator/            # ★ Điều phối Dual-Mode UI + CLI (run_pipeline.ps1, qa_precheck.py 0-token, runners/, config/, schemas/, qa-skills/)
 │   ├── blender/                 # Thư viện u3d_blender_lib/ + blender_asset_template.py (Cycles PBR + 3-LOD FBX + studio render)
-│   ├── python/                  # 16 công cụ Python (validate_pack, lint_shaders, index/query_ref_catalog, rectify, image_to_pbr, ...)
+│   ├── python/                  # 17 công cụ Python (validate_pack, u3d_pretool_guard, lint_shaders, index/query_ref_catalog, rectify, image_to_pbr, ...)
 │   └── unity/
 │       ├── Checks/              # 6 C# Checks ngoài Assets/ (BootstrapAiSandbox, VerifySceneGeometry, IndexAssetLibrary, ExportAiAssetReport, AuditMobileBudget, SampleSceneProbe)
 │       └── Tools/               # 4 C# Tools ngoài Assets/: AssetStudyTools, LevelAssemblyTools, FloraAndTerrainTools, QaCaptureAndInspectTools
-└── docs/                        # Đặc tả v4.3 (AGY_DISPATCH_BRIDGE, WORKFLOW_V4_UPGRADE_PLAN, ...) + mẫu khởi tạo dự án
+└── docs/                        # Đặc tả v4.4 (NEW_PROJECT_SETUP, AGY_DISPATCH_BRIDGE, WORKFLOW_V4_UPGRADE_PLAN, ...) + mẫu khởi tạo dự án
+    ├── NEW_PROJECT_SETUP.md     # ★ Hướng dẫn đầy đủ setup dự án Unity 6 mới (Type A/B, URP/BIRP, Plugin, UPM, Bootstrap)
     ├── PROJECT_STRUCTURE_RULES.md
     ├── MOBILE_ASSET_STANDARDS.md
     ├── AI_REF_PROMPT_TEMPLATES.md
@@ -61,7 +64,6 @@ unity-agent-workflow/
     ├── WORKFLOW.md
     ├── VERIFICATION_CONTRACTS.md
     └── templates/               # Copy sang dự án Unity mới (.gitignore.unity, SCENE_CONTEXT, SCENES_INDEX, art-direction, production-plan, ...)
-└── samples/                     # 2 dự án Unity 6 mẫu: jx3d-urp-sample (URP) & jx3d-birp-sample (BIRP) — xem samples/README.md
 ```
 
 ---
@@ -99,9 +101,13 @@ Giữ kho này ở bất kỳ đâu trên máy, rồi tạo `<YourUnityProject>/
 
 ## 3. Khởi tạo nhanh trên Dự án Unity Đích (Multi-Scene Ready)
 
-1. Cài `com.unity.pipeline` vào dự án Unity đích:
+> Xem hướng dẫn đầy đủ từng bước cho cả **Type A (Greenfield URP/BIRP)** và **Type B (Có sẵn thư viện Asset)** tại **[docs/NEW_PROJECT_SETUP.md](docs/NEW_PROJECT_SETUP.md)**.
+
+1. Cài `com.unity.pipeline` và UPM packages dùng chung vào dự án Unity đích:
    ```bash
    unity pipeline install --project-path "<YourUnityProject>"
+   unity command package add --project-path "<YourUnityProject>" --name "file:<relPathToKit>/packages/com.vanch.u3d-workflow.core" --confirm true --wait true
+   unity command package add --project-path "<YourUnityProject>" --name "file:<relPathToKit>/packages/com.vanch.u3d-workflow.<urp|birp>" --confirm true --wait true
    ```
 2. Khởi tạo khung sandbox 2 tầng (`Shared/` + `Maps/<sceneId>/` + `docs/SCENES_INDEX.json`) trực tiếp từ ngoài dự án (`0` Domain Reload):
    ```bash
@@ -124,6 +130,7 @@ Chạy tại thư mục gốc của kit sau mọi chỉnh sửa:
 
 ```bash
 python -B scripts/python/validate_pack.py --self-test
+python -B scripts/python/u3d_pretool_guard.py --self-test
 python -B scripts/python/lint_shaders.py --self-test
 python -B scripts/blender/blender_asset_template.py --self-test
 python -B scripts/python/index_ref_catalog.py --self-test

@@ -2,11 +2,12 @@
 
 Toàn bộ công cụ Python và C# dùng chung được gom tại đây — **gọi trực tiếp từ `<kit>/scripts/` vào bất kỳ dự án Unity nào qua `--project-path`, tuyệt đối không copy trùng sang dự án đích**.
 
-## 1. Python Pipeline & QA Tools (`scripts/python/` — `16` scripts)
+## 1. Python Pipeline & QA Tools (`scripts/python/` — `17` scripts)
 
 | Script | Vai trò |
 | --- | --- |
-| `validate_pack.py` | Kiểm định toàn bộ Kit v4.4: `plugin.json`, `.agents/skills.json`, `skill-router.json`, `scripts/tool-registry.json` (`<= 4 KB`, path tồn tại), `qa_precheck.py`, pure ASCII cho mọi `.ps1`, frontmatter, giới hạn dung lượng (`<= 4.5 KB` skill / `<= 9 KB` lesson), `packages/` single source (cấm mirror `Templates/`), `scripts/orchestrator/`, `0` file `.yaml`, chống lọt đường dẫn cứng máy tính, và toàn bộ liên kết Markdown. |
+| `validate_pack.py` | Kiểm định toàn bộ Kit v4.4: `plugin.json` (`logo`, `author`, fields), `hooks.json` (Antigravity `PreToolUse` safety guard), `.agents/skills.json`, `skill-router.json`, `scripts/tool-registry.json` (`<= 4 KB`, path tồn tại), `qa_precheck.py`, pure ASCII cho mọi `.ps1`, frontmatter, giới hạn dung lượng (`<= 4.5 KB` skill / `<= 9 KB` lesson), `packages/` single source (cấm mirror `Templates/`), `scripts/orchestrator/`, `0` file `.yaml`, chống lọt đường dẫn cứng máy tính, và toàn bộ liên kết Markdown. |
+| `u3d_pretool_guard.py` | **★ Antigravity `PreToolUse` Safety Guard (`hooks.json`):** pure-stdlib chặn tự động việc sửa tay `Packages/manifest.json`, `Packages/packages-lock.json`, `ProjectSettings/ProjectSettings.asset`, thư mục artist gốc (`Assets/ArtResources`, `Art`, `Prefabs`, `Scenes`, `Terrain_Data`, `Editor`), cấm `unity ... console clear`, và bật Human Gate (`decision: "ask"`) trước `git push`. |
 | `lint_shaders.py` | **★ Static Shader & Ortho-Safety Linter (`qa-shader`):** Quét `.shader`/`.hlsl`, bắt lỗi `LinearEyeDepth`/`SampleSceneDepth` thiếu nhánh `unity_OrthoParams.w`, lỗi `CGPROGRAM` trong URP, thiếu `CBUFFER_START(UnityPerMaterial)` / `multi_compile_instancing` và xuất thẳng `shader-audit.json`. |
 | `export_context_worktree.py` | Tự động xuất `<project>/docs/PROJECT_WORKTREE.md` theo đường dẫn portable cho bất kỳ dự án Unity nào (`--project <path>`) để phiên AI mới nắm ngay Unity version, packages, scenes, catalogs & cây `Assets/`. |
 | `query_asset_catalog.py` | Truy vấn offline siêu nhẹ (`~300–500 tokens`) trên `asset-library-catalog.json` (`--category`, `--region`, `--target-size WxDxH` tự so khớp xoay 90°, `--needs-opt`, `--terrain-layers`, `--format table\|paths\|json`) và `artifacts/ai-asset-report.json` (`--mode report`) để chống tràn context. |

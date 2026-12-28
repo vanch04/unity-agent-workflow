@@ -1,0 +1,16 @@
+{
+  "u3d-safety-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|delete_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -B scripts/python/u3d_pretool_guard.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -12,7 +12,7 @@
 .EXAMPLE
     .\scripts\orchestrator\run_pipeline.ps1 -Mode status -ProjectPath .
     .\scripts\orchestrator\run_pipeline.ps1 -Mode cli -ProjectPath . -AllowAllTools
-    .\scripts\orchestrator\run_pipeline.ps1 -Mode watch -ProjectPath "samples\jx3d-urp-sample" -AllowAllTools
+    .\scripts\orchestrator\run_pipeline.ps1 -Mode watch -ProjectPath "<YourUnityProject>" -AllowAllTools
 #>
 [CmdletBinding()]
 param(

@@ -34,7 +34,7 @@ Assets/_AI_Generated/
     └── Legacy/
 ```
 
-> **Greenfield compatibility note:** In greenfield projects (e.g. `samples/jx3d-urp-sample`) where `Assets/Data/`, `Assets/Scenes/`, and `Assets/_AI_Generated/{Meshes,Textures,Materials,Prefabs,Terrain}/` are already established, `ExportAiAssetReport.cs` automatically classifies assets in both the flat and `Generated/`/`Optimized/` subtrees without requiring forced migration of existing greenfield assets.
+> **Greenfield compatibility note:** In greenfield projects (Type A URP/BIRP) where `Assets/Data/`, `Assets/Scenes/`, and `Assets/_AI_Generated/{Meshes,Textures,Materials,Prefabs,Terrain}/` are already established, `ExportAiAssetReport.cs` automatically classifies assets in both the flat and `Generated/`/`Optimized/` subtrees without requiring forced migration of existing greenfield assets.
 
 ## 2. Provenance Manifest Schema (`ai-asset-manifest.json`)
 
@@ -43,7 +43,7 @@ Every builder or optimizer that writes to `Assets/_AI_Generated/` MUST append/up
 ```json
 {
   "schemaVersion": 1,
-  "projectName": "jx3d-birp-sample",
+  "projectName": "my-birp-game",
   "renderPipeline": "BIRP",
   "updatedUtc": "2026-12-23T04:00:00Z",
   "entries": [

@@ -6,7 +6,7 @@
 2. Run the target platform Player Build (**Android/iOS Mobile** or **Windows/macOS Desktop**) and verify the build artifact exists on disk.
 3. Inspect **Build Report** (`Window -> General -> Build Report`) to verify top texture, mesh, shader variant, and managed code size contributors stay within target budgets.
 4. For dev Player verification on desktop/device, connect `com.unity.pipeline` Runtime (`--runtime <process>`) to inspect `console` and `script eval` directly in the built Player.
-5. If a project explicitly targets **WebGL / WebGPU**, delegate compression (`Brotli`/`Gzip`), Wasm memory caps, KTX2 textures, and browser checks to Unity's official `optimize-web` skill (via `using-unity`).
+5. If a project explicitly targets **WebGL / WebGPU**, delegate compression (`Brotli`/`Gzip`), Wasm memory caps, KTX2 textures, and browser checks to Unity's official `optimize-web` skill (via `using-unity`). When live Chrome runtime debugging, heap memory-leak profiling, or LCP load-time analysis is needed on a WebGL/WebGPU build, optionally delegate to Antigravity's `chrome-devtools-plugin` (`chrome-devtools`, `memory-leak-debugging`, `debug-optimize-lcp`).
 
 ## Pre-Release Hygiene & Human Gates
 

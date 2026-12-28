@@ -1,6 +1,6 @@
 # Unity Agent Workflow v4.0 — Finalized Architecture & Implementation Spec
 
-> Nâng cấp từ `v3.8` sau đợt thực chiến pilot Ngũ Độc Giáo (`samples/jx3d-urp-sample`, Unity `6000.7.1f1` URP Mobile) và đối chiếu Ba Lăng Huyện (`samples/jx3d-birp-sample`). Bản sao lưu `v3.8` có thể tạo ngoài thư mục kit (ví dụ `../unity-agent-workflow-backup-v3.8/`).
+> Nâng cấp từ `v3.8` sau đợt thực chiến pilot Ngũ Độc Giáo (Unity `6000.7.1f1` URP Mobile) và đối chiếu Ba Lăng Huyện (BIRP Library-First). Bản sao lưu `v3.8` và các project thử nghiệm được giữ tách biệt ngoài kho bộ kit.
 
 ## 1. Luật cốt lõi v4.0 (Đã chốt & triển khai)
 

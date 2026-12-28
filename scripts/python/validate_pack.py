@@ -15,6 +15,11 @@ ALLOWED_PLUGIN_FIELDS = {
     "name", "displayName", "version", "description", "logo",
     "suggestedPrompts", "author", "homepage", "repository", "disabled",
 }
+ALLOWED_LOGO_EXTS = {".png", ".svg", ".jpg", ".jpeg", ".webp"}
+HOOK_TOOL_EVENTS = {"PreToolUse", "PostToolUse"}
+HOOK_FLAT_EVENTS = {"SessionStart", "PreInvocation", "PostInvocation", "Stop"}
+ALLOWED_HOOK_KEYS = {"enabled"} | HOOK_TOOL_EVENTS | HOOK_FLAT_EVENTS
+REL_SCRIPT_TOKEN = re.compile(r"(?:^|\s)(?:\./)?((?:scripts|hooks)/[^\s\"']+\.(?:py|sh|ps1|mjs|js|cmd|bat))(?:\s|$)")
 
 
 def discover_skills(pack: Path):
@@ -85,10 +90,65 @@ def check_pack(pack: Path, kit_root: Path = None):
                 pname = pmeta.get("name", "")
                 if not isinstance(pname, str) or not NAME.fullmatch(pname):
                     errors.append(f"Invalid plugin.json name: {pname!r}")
+                logo = pmeta.get("logo")
+                if logo is not None:
+                    if (
+                        not isinstance(logo, str)
+                        or not logo.strip()
+                        or re.match(r"^(?:https?://|/|[A-Za-z]:[/\\])", logo)
+                        or Path(logo).suffix.lower() not in ALLOWED_LOGO_EXTS
+                    ):
+                        errors.append(f"Invalid plugin.json logo (must be relative image path): {logo!r}")
+                    elif not (kit_root / logo).is_file():
+                        errors.append(f"Missing plugin.json logo file: {kit_root / logo}")
                 if not (kit_root / "rules/AGENTS.md").is_file():
                     errors.append(f"Missing rules/AGENTS.md for plugin at {kit_root}")
             except (ValueError, TypeError) as exc:
                 errors.append(f"Invalid JSON in {plugin_json}: {exc}")
+
+        hooks_json = kit_root / "hooks.json"
+        if hooks_json.is_file():
+            try:
+                hmeta = json.loads(hooks_json.read_text(encoding="utf-8"))
+                if not isinstance(hmeta, dict):
+                    errors.append(f"Invalid hooks.json root (expected object): {hooks_json}")
+                else:
+                    for hname, hcfg in hmeta.items():
+                        if not isinstance(hcfg, dict):
+                            errors.append(f"Invalid hook '{hname}' in {hooks_json}: expected object")
+                            continue
+                        bad_keys = sorted(set(hcfg.keys()) - ALLOWED_HOOK_KEYS)
+                        if bad_keys:
+                            errors.append(f"Unknown event/field(s) in hooks.json '{hname}': {bad_keys}")
+                        handlers = []
+                        for ev in HOOK_TOOL_EVENTS:
+                            if ev in hcfg:
+                                groups = hcfg[ev]
+                                if not isinstance(groups, list):
+                                    errors.append(f"hooks.json '{hname}.{ev}' must be an array")
+                                    continue
+                                for grp in groups:
+                                    if not isinstance(grp, dict) or not isinstance(grp.get("matcher"), str) or not isinstance(grp.get("hooks"), list):
+                                        errors.append(f"Invalid matcher group in hooks.json '{hname}.{ev}'")
+                                        continue
+                                    handlers.extend(grp["hooks"])
+                        for ev in HOOK_FLAT_EVENTS:
+                            if ev in hcfg:
+                                if not isinstance(hcfg[ev], list):
+                                    errors.append(f"hooks.json '{hname}.{ev}' must be an array")
+                                    continue
+                                handlers.extend(hcfg[ev])
+                        for hobj in handlers:
+                            cmd = hobj.get("command") if isinstance(hobj, dict) else None
+                            if not isinstance(cmd, str) or not cmd.strip():
+                                errors.append(f"Missing command string in hooks.json '{hname}'")
+                                continue
+                            for sm in REL_SCRIPT_TOKEN.finditer(cmd):
+                                spath = sm.group(1)
+                                if not (kit_root / spath).is_file():
+                                    errors.append(f"Missing hook script '{spath}' referenced by hooks.json '{hname}'")
+            except (ValueError, TypeError) as exc:
+                errors.append(f"Invalid JSON in {hooks_json}: {exc}")
 
     # 3. Load skill-router.json for 3-tier validation & size-budget enforcement.
     router_path = pack / "skill-router.json"
@@ -238,6 +298,16 @@ def check_pack(pack: Path, kit_root: Path = None):
                 errors.append(f"Unknown skill '{sk_name}' in externalUnityPlugin.delegatesBySkill of skill-router.json")
             if not isinstance(ext_list, list) or not all(isinstance(x, str) and x.strip() for x in ext_list):
                 errors.append(f"Invalid externalUnityPlugin delegates list for '{sk_name}' in skill-router.json")
+
+        for opt_plug, opt_cfg in (router.get("optionalExternalPlugins") or {}).items():
+            if not isinstance(opt_cfg, dict):
+                errors.append(f"Invalid optionalExternalPlugins entry '{opt_plug}' in skill-router.json")
+                continue
+            for sk_name, ext_list in (opt_cfg.get("delegatesBySkill") or {}).items():
+                if sk_name not in disk_skills:
+                    errors.append(f"Unknown skill '{sk_name}' in optionalExternalPlugins.{opt_plug}.delegatesBySkill of skill-router.json")
+                if not isinstance(ext_list, list) or not all(isinstance(x, str) and x.strip() for x in ext_list):
+                    errors.append(f"Invalid optionalExternalPlugins.{opt_plug} delegates list for '{sk_name}' in skill-router.json")
 
     # 5. Validate .agents/skills.json discovery entries point to real 1-level skill directories.
     if kit_root is not None:
@@ -460,10 +530,31 @@ def self_test():
         assert any("Unused YAML" in e for e in check_pack(pack, kit)[0]), "Unused YAML undetected"
         (core_skill / "legacy.yaml").unlink()
 
-        # Detect unknown plugin.json key
+        # Detect unknown plugin.json key and invalid/missing logo
         (kit / "plugin.json").write_text(json.dumps({"name": "u3d-fixture", "bogus": 1}), encoding="utf-8")
         assert any("Unknown top-level field" in e for e in check_pack(pack, kit)[0]), "Unknown plugin key undetected"
-        (kit / "plugin.json").write_text(json.dumps({"name": "u3d-fixture", "version": "3.0.0"}), encoding="utf-8")
+        (kit / "plugin.json").write_text(json.dumps({"name": "u3d-fixture", "logo": "https://example.com/logo.svg"}), encoding="utf-8")
+        assert any("Invalid plugin.json logo" in e for e in check_pack(pack, kit)[0]), "URL logo undetected"
+        (kit / "plugin.json").write_text(json.dumps({"name": "u3d-fixture", "logo": "assets/missing.svg"}), encoding="utf-8")
+        assert any("Missing plugin.json logo" in e for e in check_pack(pack, kit)[0]), "Missing logo undetected"
+        (kit / "assets").mkdir(parents=True)
+        (kit / "assets/logo.svg").write_text("<svg/>\n", encoding="utf-8")
+        (kit / "plugin.json").write_text(json.dumps({"name": "u3d-fixture", "version": "3.0.0", "logo": "assets/logo.svg"}), encoding="utf-8")
+        assert not check_pack(pack, kit)[0], "Valid logo rejected"
+
+        # Validate hooks.json schema & script reference
+        (kit / "scripts/python").mkdir(parents=True, exist_ok=True)
+        (kit / "scripts/python/guard.py").write_text("# guard\n", encoding="utf-8")
+        (kit / "hooks.json").write_text(json.dumps({
+            "g": {"PreToolUse": [{"matcher": "run_command", "hooks": [{"type": "command", "command": "python -B scripts/python/guard.py"}]}]}
+        }), encoding="utf-8")
+        assert not check_pack(pack, kit)[0], "Valid hooks.json rejected"
+        (kit / "hooks.json").write_text(json.dumps({
+            "g": {"BadEvent": [], "PreToolUse": [{"matcher": "run_command", "hooks": [{"command": "python -B scripts/python/missing.py"}]}]}
+        }), encoding="utf-8")
+        h_errs = check_pack(pack, kit)[0]
+        assert any("Unknown event" in e for e in h_errs) and any("Missing hook script" in e for e in h_errs), h_errs
+        (kit / "hooks.json").unlink()
 
         # Detect broken link
         (spec_skill / "fixture.md").unlink()

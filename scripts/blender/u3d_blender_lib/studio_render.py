@@ -90,16 +90,44 @@ def _stitch_contact_sheet(images: List[Path], out_sheet: Path, cols: int, tile_w
     return proc.returncode == 0 and out_sheet.is_file()
 
 
+def _create_y0_skirt_mask(center: Tuple[float, float, float], radius: float) -> Any:
+    """Create a temporary unlit background-matched slab masking subterranean Z < 0 terrain skirts from ortho silhouettes."""
+    import bpy
+
+    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(center[0], center[1], -1.0))
+    mask = bpy.context.active_object
+    mask.name = "U3D_Studio_Y0_SkirtMask"
+    span = max(20.0, radius * 4.5)
+    mask.scale = (span, span, 2.0)
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    mat = bpy.data.materials.new("U3D_Studio_Y0_MaskMat")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    emit = nt.nodes.new("ShaderNodeEmission")
+    # Matches the mid-gray Cycles world studio backdrop so overlay_compare.py extracts strictly Z >= 0 geometry
+    emit.inputs["Color"].default_value = (0.255, 0.263, 0.278, 1.0)
+    emit.inputs["Strength"].default_value = 1.0
+    nt.links.new(emit.outputs["Emission"], out.inputs["Surface"])
+    mask.data.materials.append(mat)
+    if hasattr(mask, "visible_shadow"):
+        mask.visible_shadow = False
+    return mask
+
+
 def render_turnaround_and_lods(
     lod_objs: List[Any],
     out_dir: Path,
     asset_name: str,
     res_x: int = 640,
     res_y: int = 480,
+    mask_below_z0: bool = True,
 ) -> Dict[str, Any]:
     """
     Render 5-view turnaround (Front, Rear, Left, Right, Iso) on LOD0 + wireframe strip across all LODs.
     Consolidates renders into `turnaround-sheet.png` (and `lods-wireframe.png`) for low-token Blind QA.
+    When `mask_below_z0=True` (default), hides `-0.40 m` terrain skirts below Z=0 so ortho silhouette overlays match ground datum.
     """
     import bpy
 
@@ -117,6 +145,7 @@ def render_turnaround_and_lods(
     center, radius = _compute_bounds(lod0)
     cam = _setup_studio_lighting_and_camera(scene, center, radius)
     dist = radius * 3.5
+    skirt_mask = _create_y0_skirt_mask(center, radius) if mask_below_z0 else None
 
     # Hide LOD1/LOD2 during LOD0 5-view turnaround
     for idx, obj in enumerate(lod_objs):
@@ -165,7 +194,9 @@ def render_turnaround_and_lods(
         obj.modifiers.remove(wf)
         obj.data.materials.pop()
 
-    # Restore render visibility
+    # Clean up temporary skirt mask & restore render visibility
+    if skirt_mask is not None:
+        bpy.data.objects.remove(skirt_mask, do_unlink=True)
     for obj in lod_objs:
         obj.hide_render = False
 

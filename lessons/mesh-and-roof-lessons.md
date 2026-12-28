@@ -1,4 +1,4 @@
-# Tier 3 Lessons — Architectural Mesh, Compound Roofs & UV Craft (`L-MESH-01..12`)
+# Tier 3 Lessons — Architectural Mesh, Compound Roofs & UV Craft (`L-MESH-01..13`)
 
 > On-demand reference for `u3d-mesh-architecture`. Style-specific ornaments/motifs live in `lessons/arch-styles/<style>.md`.
 
@@ -57,7 +57,12 @@
 - **Fix:** Enforce outward LH winding (`invertedTriangles == 0`), use Parallel-Transport Bishop frames on curved tubes, maintain `>= 2 cm` clearance between stacked surfaces (e.g. timber over stone), and verify with `AssetStudyTools.AuditPrefabGeometryJson` + `study-Low.png` underside capture.
 - **Check:** `AuditPrefabGeometryJson` reports `invertedTriangles: 0`, `coplanarOverlaps: 0`, and `study-Low.png` shows solid undersides.
 
-## `L-MESH-12` — Blender 5.x Compat, `5–15 mm` Join Overlap, Multires Cage Bake & UV Coverage Gate
-- **Cause:** Calling removed `Mesh.use_auto_smooth` or indexing `enabled=False` `Principled BSDF` inputs in Blender 5.x; leaving stale depsgraph after `bmesh` edits; abutting separate architectural parts at exact `0.0 mm` boundaries (visible hairline light leaks); baking Multires normals at wrong subdivision level; or leaving extruded cross-section faces with `0`-area UVs.
-- **Fix:** Always use `u3d_blender_lib.mesh_ops` (`safe_shade_smooth`, `set_bsdf_input`, `refresh_depsgraph`, `audit_uv_coverage`) and `uv_bake.bake_multires_normal` (locks `multires.levels = 0` before baking so bake cage == export cage, and restores `use_multires` before `bake.type`). Interpenetrate adjoining non-coplanar parts (columns into plinths, beams into brackets) by `5–15 mm` so no hairline seam leaks light; gate `zeroAreaUvFaces == 0` in `lod-stats.json` and `silhouette IoU >= 0.65` / `aspectRatioDriftPct <= 8%` via `overlay_compare.py --out-metrics` before Blind QA.
-- **Check:** `lod-stats.json` reports `uvLayerCount >= 1`, `zeroAreaUvFaces == 0`, and `qa_precheck.py` passes with 0 token retries.
+## `L-MESH-12` — Blender 5.x Compat, `5–15 mm` Joins, Multires Cage Bake & UV Gate
+- **Cause:** Calling removed `Mesh.use_auto_smooth` or `enabled=False` BSDF inputs in Blender 5.x; stale depsgraph; `0 mm` seams leaking light; wrong Multires bake level; `0`-area cross-section UVs.
+- **Fix:** Use `u3d_blender_lib.mesh_ops` (`safe_shade_smooth`, `set_bsdf_input`, `refresh_depsgraph`, `audit_uv_coverage`) and `uv_bake.bake_multires_normal` (`levels=0`, restore `use_multires` before `bake.type`). Overlap adjoining non-coplanar parts `5–15 mm`; gate `zeroAreaUvFaces == 0`, `IoU >= 0.65`, `aspectRatioDriftPct <= 8%` via `qa_precheck.py`.
+- **Check:** `lod-stats.json` has `uvLayerCount >= 1`, `zeroAreaUvFaces == 0`, and `qa_precheck.py` passes cleanly.
+
+## `L-MESH-13` — Pre-UV Texture Layout Inspection, Parametric Slope UVs & Trim Bands
+- **Cause:** Authoring Blender UVs blind without inspecting bound `_BaseMap` PNGs (tiling full `[0..1]` UVs across white-backdrop cutouts/baked atlases) or using world `y+z` on roofs (cancels out and smears rear slopes `~3×`).
+- **Fix:** Inspect every bound `_BaseMap` BEFORE writing UVs (`Tileable`, `TrimSheet v_band`, `FramedCutout 0..1`, or `BakedAtlas`). Reuse `u3d_blender_lib.arch_primitives` (`add_gable_thatch_roof`/`add_shed_thatch_roof`/`add_cupola_thatch_roof` for parametric eave→ridge slope UVs; `add_bishop_tube(v_band=..., uv_along_u=True)` for trim strips; `add_framed_panel` for plaques/banners; `make_textured_preview_material` for Cycles preview). Keep thatch `_MossStrength <= 0.30`.
+- **Check:** Blender textured turnaround + Unity close-ups show crisp horizontal thatch tiers front & rear and clean bone/trim UVs with zero cutout bleed.

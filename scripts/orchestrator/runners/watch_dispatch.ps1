@@ -114,13 +114,37 @@ function Resolve-PythonExecutable {
     if (-not [string]::IsNullOrWhiteSpace($env:PYTHON_BIN) -and (Test-Path -LiteralPath $env:PYTHON_BIN)) {
         return (Resolve-Path -LiteralPath $env:PYTHON_BIN).Path
     }
-    foreach ($candidate in @("python", "python3")) {
+    $primary = [System.Collections.Generic.List[string]]::new()
+    $fallback = [System.Collections.Generic.List[string]]::new()
+    foreach ($candidate in @("python", "python3", "py")) {
         foreach ($cmd in @(Get-Command $candidate -All -ErrorAction SilentlyContinue)) {
             $src = $cmd.Source
-            if (-not [string]::IsNullOrWhiteSpace($src) -and $src -notlike "*\WindowsApps\*" -and (Test-Path -LiteralPath $src)) {
-                return $src
+            if ([string]::IsNullOrWhiteSpace($src) -or -not (Test-Path -LiteralPath $src)) { continue }
+            if ($src -like "*\WindowsApps\*") {
+                if (-not $fallback.Contains($src)) { $fallback.Add($src) }
+            } else {
+                if (-not $primary.Contains($src)) { $primary.Add($src) }
             }
         }
+    }
+    $ordered = @($primary) + @($fallback)
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        foreach ($src in $ordered) {
+            try {
+                $probe = & $src -B -c "import sys; print(sys.executable)" 2>$null
+                if ($LASTEXITCODE -eq 0 -and $null -ne $probe) {
+                    $resolved = (($probe | Select-Object -First 1) + "").Trim()
+                    if (-not [string]::IsNullOrWhiteSpace($resolved) -and (Test-Path -LiteralPath $resolved)) {
+                        return $resolved
+                    }
+                    return $src
+                }
+            } catch {}
+        }
+    } finally {
+        $ErrorActionPreference = $prevEap
     }
     return ""
 }
@@ -750,8 +774,13 @@ function Invoke-IsolatedBlindQa {
 
         $extraNote = if ($staticOnly) { " Note: Static-only check requested -- do NOT fail solely for omitted PNG renders." } else { "" }
 
-        # Layer 5: Zero Builder summary/logs leaked into Blind QA prompt
-        $qaPrompt = "You are running in a 6-layer isolated read-only Blind QA Sandbox for stepId '$StepId' (stage: '$stageName', qaSkill: '$qaRole'). Read 'qa-skill.md' first, then inspect ALL files inside 'ref/' ($refCount files) and 'evidence/' ($evCount files) using your file-reading tools. Do NOT attempt to access any path outside this working directory. Judge strictly and objectively.${extraNote} Return ONLY valid JSON matching the provided schema."
+        $stagedRefNames = @(Get-ChildItem -LiteralPath $refDir -File -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { "ref/" + $_.Name })
+        $stagedEvNames = @(Get-ChildItem -LiteralPath $evidenceDir -File -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { "evidence/" + $_.Name })
+        $refListJson = ConvertTo-Json -InputObject $stagedRefNames -Compress
+        $evListJson = ConvertTo-Json -InputObject $stagedEvNames -Compress
+
+        # Layer 5: Zero Builder summary/logs leaked into Blind QA prompt (100% parity with AGY UI)
+        $qaPrompt = "You are running in a 6-layer isolated read-only Blind QA Sandbox for stepId '$StepId' (stage: '$stageName', qaSkill: '$qaRole'). Do NOT run any shell/Bash commands (shell execution is intentionally disabled in this read-only sandbox). Use ONLY your file-reading tool on these exact relative paths: 1) 'qa-skill.md', 2) Reference files ($refCount): $refListJson, 3) Evidence files ($evCount): $evListJson. Do NOT attempt to access any path outside this working directory. Judge strictly and objectively.${extraNote} Return ONLY valid JSON matching the provided schema."
 
         # Layer 1 & 2: CWD = qa-sandbox, --mode plan --sandbox, NO --add-dir, qa-settings.json (allow: [])
         $argsList = [System.Collections.Generic.List[string]]::new()

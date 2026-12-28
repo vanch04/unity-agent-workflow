@@ -10,13 +10,14 @@ Bộ kit hoạt động độc lập theo chuẩn **Antigravity Plugin (`plugin.
 
 ```text
 unity-agent-workflow/
-├── plugin.json                      # Manifest Antigravity Plugin (auto-load skills/ + rules/AGENTS.md)
+├── plugin.json                      # Manifest Antigravity Plugin (name, logo, author, skills/ + rules/ + hooks)
+├── hooks.json                       # Antigravity PreToolUse Safety Guard (chặn sửa manifest/ProjectSettings/source gốc, cấm console clear)
+├── assets/logo.svg                  # Biểu tượng Plugin 256×256 SVG nền trong suốt
 ├── .agents/skills.json              # {"entries": [{"path": "skills"}]} — auto-discovery 1 cấp
-├── AGENTS.md                        # Entry-point gọn khi mở trực tiếp repo kit
 ├── README.md                        # Hướng dẫn cài đặt & tự kiểm
 ├── rules/AGENTS.md                  # Bộ luật cốt lõi tự nạp khi bật Plugin
-├── skills/                          # 20 skills u3d-* phẳng 1 cấp (<= 4.5 KB/skill, 0 file .yaml)
-│   ├── skill-router.json            # Bộ định tuyến 3 tầng JSON (6 core + 14 specialized + lessons + styles + packages)
+├── skills/                          # 18 skills u3d-* phẳng 1 cấp (<= 4.5 KB/skill, 0 file .yaml)
+│   ├── skill-router.json            # Bộ định tuyến 3 tầng JSON (6 core + 12 specialized + lessons + styles + packages)
 │   ├── README.md
 │   └── u3d-*/SKILL.md
 ├── lessons/                         # Tầng 3: 7 bộ kinh nghiệm kỹ thuật + 3 arch-styles + 5 art-styles (<= 9 KB/file)
@@ -35,7 +36,8 @@ unity-agent-workflow/
 │   ├── README.md
 │   ├── python/                      # 13 script Python 0 pip dependency (validate_pack, query_asset_catalog, image_to_pbr, verify_terrain_grass_blend, ...)
 │   └── unity/{Checks,Tools}/        # 6 C# Checks (BootstrapAiSandbox, VerifySceneGeometry, ...) + 2 C# Tools (AssetStudyTools, LevelAssemblyTools)
-└── docs/                            # 6 tài liệu đặc tả tinh gọn + templates/ mẫu khởi tạo dự án
+└── docs/                            # Đặc tả tinh gọn + templates/ mẫu khởi tạo dự án
+    ├── NEW_PROJECT_SETUP.md         # Hướng dẫn setup dự án Unity 6 mới (Type A/B, URP/BIRP, Plugin, UPM, Bootstrap)
     ├── PROJECT_STRUCTURE_RULES.md   # File này
     ├── WORKFLOW.md                  # Runbook Unity 6 CLI, HC-0..HC-3 & phân tách 4 lớp kiến trúc
     ├── REF_TO_LEVEL_PIPELINE.md     # Quy trình 7 chặng từ ảnh Ref -> Level Design

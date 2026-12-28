@@ -1,6 +1,6 @@
 # Shared Unity 6 UPM Packages (`packages/`)
 
-Bộ **3 Unity Package dùng chung** tách bạch rõ phần **Pipeline-Agnostic Core** khỏi phần **Render Pipeline (BIRP vs URP)** — giúp mọi dự án Unity 6 và cả 2 project mẫu (`samples/jx3d-birp-sample`, `samples/jx3d-urp-sample`) tái sử dụng chung shader, toán học và interface mà **không bao giờ dính lỗi compile shader chéo pipeline**.
+Bộ **3 Unity Package dùng chung** tách bạch rõ phần **Pipeline-Agnostic Core** khỏi phần **Render Pipeline (BIRP vs URP)** — giúp mọi dự án Unity 6 (cả URP lẫn BIRP) tái sử dụng chung shader, toán học và interface mà **không bao giờ dính lỗi compile shader chéo pipeline**.
 
 > **Nguồn duy nhất (Single Source of Truth):** Mọi **Shader URP/BIRP**, **Runtime C#** (`WorkflowMath`, `IRegionController`) và **Builder mẫu (`Samples~/Builders/`)** chỉ sống duy nhất tại `packages/` (không copy trùng sang `scripts/` hay `Assets/_AI_Generated/.../Shaders/`). Trong khi đó, `scripts/` chỉ chứa công cụ CLI chạy ngoài dự án (`scripts/python/`, `scripts/unity/{Checks,Tools}/` — `0` Domain Reload).
 
