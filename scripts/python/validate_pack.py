@@ -106,6 +106,26 @@ def check_pack(pack: Path, kit_root: Path = None):
             except (ValueError, TypeError) as exc:
                 errors.append(f"Invalid JSON in {plugin_json}: {exc}")
 
+        mcp_json = kit_root / "mcp_config.json"
+        if mcp_json.is_file():
+            try:
+                mmeta = json.loads(mcp_json.read_text(encoding="utf-8"))
+                servers = mmeta.get("mcpServers") if isinstance(mmeta, dict) else None
+                if not isinstance(servers, dict) or not servers:
+                    errors.append(f"Invalid mcp_config.json (missing non-empty 'mcpServers' object): {mcp_json}")
+                else:
+                    for sname, scfg in servers.items():
+                        if not isinstance(scfg, dict) or not isinstance(scfg.get("command"), str) or not scfg["command"].strip():
+                            errors.append(f"Invalid MCP server '{sname}' in {mcp_json}: missing 'command'")
+                            continue
+                        for arg in scfg.get("args") or []:
+                            if isinstance(arg, str) and "${PLUGIN_ROOT}/" in arg:
+                                rel = arg.split("${PLUGIN_ROOT}/", 1)[1]
+                                if not (kit_root / rel).is_file():
+                                    errors.append(f"Missing MCP server script '{rel}' referenced by {mcp_json} server '{sname}'")
+            except (ValueError, TypeError) as exc:
+                errors.append(f"Invalid JSON in {mcp_json}: {exc}")
+
         hooks_json = kit_root / "hooks.json"
         if hooks_json.is_file():
             try:
@@ -554,6 +574,19 @@ def self_test():
         (kit / "assets/logo.svg").write_text("<svg/>\n", encoding="utf-8")
         (kit / "plugin.json").write_text(json.dumps({"name": "u3d-fixture", "version": "3.0.0", "logo": "assets/logo.svg"}), encoding="utf-8")
         assert not check_pack(pack, kit)[0], "Valid logo rejected"
+
+        # Validate mcp_config.json schema & ${PLUGIN_ROOT} script reference
+        (kit / "scripts/mcp").mkdir(parents=True, exist_ok=True)
+        (kit / "scripts/mcp/srv.py").write_text("# srv\n", encoding="utf-8")
+        (kit / "mcp_config.json").write_text(json.dumps({
+            "mcpServers": {"u3d-dashboard": {"command": "python", "args": ["-B", "${PLUGIN_ROOT}/scripts/mcp/srv.py"]}}
+        }), encoding="utf-8")
+        assert not check_pack(pack, kit)[0], "Valid mcp_config.json rejected"
+        (kit / "mcp_config.json").write_text(json.dumps({
+            "mcpServers": {"u3d-dashboard": {"command": "python", "args": ["-B", "${PLUGIN_ROOT}/scripts/mcp/missing.py"]}}
+        }), encoding="utf-8")
+        assert any("Missing MCP server script" in e for e in check_pack(pack, kit)[0]), "Missing MCP script undetected"
+        (kit / "mcp_config.json").unlink()
 
         # Validate hooks.json schema & script reference
         (kit / "scripts/python").mkdir(parents=True, exist_ok=True)

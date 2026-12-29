@@ -1,0 +1,1037 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Unity 6 Agent Workflow v4.7 — MCP App Dashboard</title>
+  <style>
+    :root {
+      --bg-1: var(--color-background-primary, #111622);
+      --bg-2: var(--color-background-secondary, #192131);
+      --bg-3: var(--color-background-tertiary, #222c40);
+      --fg-1: var(--color-text-primary, #edf2f7);
+      --fg-2: var(--color-text-secondary, #9aa8bd);
+      --fg-3: var(--color-text-tertiary, #718096);
+      --bd-1: var(--color-border-primary, #2c384f);
+      --bd-2: var(--color-border-secondary, #232d40);
+      --info: var(--color-text-info, #38bdf8);
+      --ok: var(--color-text-success, #34d399);
+      --warn: var(--color-text-warning, #fbbf24);
+      --err: var(--color-text-danger, #f87171);
+      --font: var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    html[data-theme="light"] {
+      --bg-1: var(--color-background-primary, #f7f9fc);
+      --bg-2: var(--color-background-secondary, #ffffff);
+      --bg-3: var(--color-background-tertiary, #eef2f7);
+      --fg-1: var(--color-text-primary, #111827);
+      --fg-2: var(--color-text-secondary, #4b5563);
+      --fg-3: var(--color-text-tertiary, #6b7280);
+      --bd-1: var(--color-border-primary, #d1d5db);
+      --bd-2: var(--color-border-secondary, #e5e7eb);
+      --info: var(--color-text-info, #0284c7);
+      --ok: var(--color-text-success, #059669);
+      --warn: var(--color-text-warning, #d97706);
+      --err: var(--color-text-danger, #dc2626);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 12px;
+      background: var(--bg-1);
+      color: var(--fg-1);
+      font-family: var(--font);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    code, pre { font-family: var(--mono); font-size: 12px; }
+    .wrap { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    .card {
+      background: var(--bg-2);
+      border: 1px solid var(--bd-1);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .subcard {
+      background: var(--bg-3);
+      border: 1px solid var(--bd-2);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .between { justify-content: space-between; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; }
+    .muted { color: var(--fg-2); font-size: 12px; }
+    .title { font-size: 15px; font-weight: 700; margin: 0; }
+    .h2 { font-size: 13px; font-weight: 700; margin: 0 0 4px 0; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--bd-1); background: var(--bg-3); color: var(--fg-2);
+      white-space: nowrap;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: currentColor; }
+    .b-ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--bd-1)); }
+    .b-err { color: var(--err); border-color: color-mix(in srgb, var(--err) 45%, var(--bd-1)); }
+    .b-warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--bd-1)); }
+    .b-info { color: var(--info); border-color: color-mix(in srgb, var(--info) 45%, var(--bd-1)); }
+    select, input[type="text"], button {
+      font-family: inherit; font-size: 12px; color: var(--fg-1);
+      background: var(--bg-3); border: 1px solid var(--bd-1);
+      border-radius: 7px; padding: 5px 9px;
+    }
+    button { cursor: pointer; font-weight: 600; transition: opacity 0.12s ease, border-color 0.12s ease; }
+    button:hover:not(:disabled) { border-color: var(--info); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary { background: var(--info); color: #08121e; border-color: transparent; }
+    button.danger { color: var(--err); border-color: color-mix(in srgb, var(--err) 45%, var(--bd-1)); }
+    .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--bd-1); overflow-x: auto; }
+    .tab {
+      background: transparent; border: none; border-bottom: 2px solid transparent;
+      border-radius: 0; padding: 8px 12px; color: var(--fg-2); font-size: 13px; white-space: nowrap;
+    }
+    .tab.active { color: var(--info); border-bottom-color: var(--info); }
+    .hidden { display: none !important; }
+    .dag-box {
+      overflow-x: auto; background: var(--bg-1);
+      border: 1px solid var(--bd-2); border-radius: 8px; padding: 10px;
+    }
+    .dag-node { cursor: pointer; }
+    .bar-track {
+      width: 100%; height: 9px; border-radius: 999px;
+      background: var(--bg-1); border: 1px solid var(--bd-2); overflow: hidden;
+    }
+    .bar-fill { height: 100%; border-radius: 999px; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 8px; border-radius: 6px; font-family: var(--mono); font-size: 12px;
+      background: var(--bg-3); border: 1px solid var(--bd-1); color: var(--fg-1); cursor: pointer;
+    }
+    .chip:hover { border-color: var(--info); }
+    .chip.img { color: var(--info); }
+    pre.viewer {
+      margin: 0; padding: 10px; max-height: 320px; overflow: auto;
+      background: var(--bg-1); border: 1px solid var(--bd-2); border-radius: 8px;
+      white-space: pre-wrap; word-break: break-word; color: var(--fg-1);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--bd-2); }
+    th { color: var(--fg-2); font-weight: 600; }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72);
+      display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50;
+    }
+    .modal-box {
+      max-width: 960px; width: 100%; max-height: 90vh; overflow: auto;
+      background: var(--bg-2); border: 1px solid var(--bd-1); border-radius: 10px; padding: 12px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .modal-box img { max-width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--bd-2); }
+    .toast {
+      position: fixed; right: 14px; bottom: 14px; z-index: 60;
+      background: var(--bg-2); border: 1px solid var(--info); color: var(--fg-1);
+      padding: 8px 12px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.35);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- Top Header & Controls -->
+    <header class="card" style="display:flex;flex-direction:column;gap:10px;">
+      <div class="row between">
+        <div class="row">
+          <span class="badge b-info" style="font-weight:800;">U6</span>
+          <div>
+            <h1 class="title">Unity 6 Agent Workflow — Live CLI &amp; Context</h1>
+            <div id="hdrSub" class="muted">Connecting to pure-Python MCP server…</div>
+          </div>
+        </div>
+        <div class="row">
+          <select id="projectSelect" title="Chọn dự án Unity / Kit"></select>
+          <select id="pipelineSelect" title="Chọn file pipeline.json"></select>
+          <select id="pollInterval" title="Tự động cập nhật 0-token">
+            <option value="0">Auto-Poll: Off</option>
+            <option value="3000" selected>Poll: 3s</option>
+            <option value="5000">Poll: 5s</option>
+            <option value="10000">Poll: 10s</option>
+          </select>
+          <button id="refreshBtn" class="primary">Refresh</button>
+        </div>
+      </div>
+
+      <!-- Custom path bar -->
+      <div class="row" style="gap:6px;">
+        <input id="customPathInput" type="text" placeholder="Nhập đường dẫn dự án Unity bất kỳ rồi bấm Load…" style="flex:1;min-width:200px;" />
+        <button id="loadPathBtn">Load Path</button>
+        <span id="connBadge" class="badge">Connecting…</span>
+      </div>
+
+      <div id="kpiStrip" class="grid-4"></div>
+    </header>
+
+    <!-- Tabs -->
+    <nav class="tabs">
+      <button class="tab active" data-tab="dag">1. Live DAG &amp; Steps</button>
+      <button class="tab" data-tab="qa">2. QA, Ảnh &amp; Logs</button>
+      <button class="tab" data-tab="batch">3. Batch Queue &amp; Quota</button>
+      <button class="tab" data-tab="ctx">4. Context &amp; Chat Bridge</button>
+    </nav>
+
+    <!-- TAB 1: DAG -->
+    <section id="tab-dag" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="card">
+        <div class="row between" style="margin-bottom:8px;">
+          <div>
+            <div class="h2">Hybrid Parallel DAG (<code id="dagId">-</code>)</div>
+            <div class="muted">Bấm vào từng step để xem chi tiết, mở QA / ảnh, Requeue hoặc đẩy ngữ cảnh vào Chat.</div>
+          </div>
+          <div class="row muted">
+            <span class="badge b-ok"><span class="dot"></span>done</span>
+            <span class="badge b-err"><span class="dot"></span>qa_failed</span>
+            <span class="badge b-info"><span class="dot"></span>running/queued</span>
+            <span class="badge b-warn"><span class="dot"></span>blocked/pending</span>
+          </div>
+        </div>
+        <div id="dagSvgWrap" class="dag-box"></div>
+      </div>
+      <div id="stepDetailCard" class="card"></div>
+    </section>
+
+    <!-- TAB 2: QA, IMAGES & LOGS -->
+    <section id="tab-qa" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+        <div class="row between">
+          <div>
+            <div class="h2">Attempt &amp; Blind QA Sandbox Inspector</div>
+            <div class="muted">Bấm trực tiếp ảnh PNG để xem phóng to (base64 0-token), hoặc xem log <code>stderr</code>.</div>
+          </div>
+          <div class="row">
+            <select id="qaStepSel"></select>
+            <select id="qaAttSel"></select>
+          </div>
+        </div>
+        <div id="qaBody" style="display:flex;flex-direction:column;gap:10px;"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: BATCH QUEUE & QUOTA -->
+    <section id="tab-batch" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="grid-2">
+        <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="row between">
+            <div class="h2">Quota Monitor (<code>agy usage --json</code>)</div>
+            <button id="refreshQuotaBtn">Live Quota</button>
+          </div>
+          <div id="quotaList" style="display:flex;flex-direction:column;gap:8px;"></div>
+          <div id="quotaMeta" class="muted"></div>
+        </div>
+        <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="h2">Inbox &amp; Shared Library Summary</div>
+          <div id="inboxSummary" class="grid-2"></div>
+        </div>
+      </div>
+      <div class="card" style="display:flex;flex-direction:column;gap:8px;">
+        <div class="h2">Multi-Map Batch Queue (<code>artifacts/dispatch/batch-queue.json</code>)</div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Map ID</th><th>Status</th><th>Pipeline</th><th>Shared</th><th>Review</th></tr>
+            </thead>
+            <tbody id="batchBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: CONTEXT & CHAT BRIDGE -->
+    <section id="tab-ctx" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="grid-2">
+        <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="h2">Scenes &amp; Project Context Files</div>
+          <div id="scenesBox" style="display:flex;flex-direction:column;gap:8px;"></div>
+          <div id="ctxFilesBox" class="row"></div>
+          <div id="textViewerWrap" class="hidden" style="display:flex;flex-direction:column;gap:6px;">
+            <div class="row between">
+              <code id="textViewerTitle"></code>
+              <button id="openInPaneBtn">Mở ở Side Pane</button>
+            </div>
+            <pre id="textViewerPre" class="viewer"></pre>
+          </div>
+        </div>
+
+        <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="h2">Đẩy Context từ CLI → AGY Chat (2 chiều)</div>
+          <div class="muted">Gắn pill ngữ cảnh trực tiếp vào khung chat (<code>ui/update-model-context</code>) hoặc gửi lệnh xử lý ngay (<code>ui/message</code>).</div>
+          <div style="display:flex;flex-direction:column;gap:6px;font-size:12px;">
+            <label class="row"><input type="checkbox" class="ctx-opt" value="step" checked /> Step đang chọn + QA defects</label>
+            <label class="row"><input type="checkbox" class="ctx-opt" value="pipeline" checked /> Trạng thái pipeline &amp; đường dẫn JSON</label>
+            <label class="row"><input type="checkbox" class="ctx-opt" value="scene" checked /> Active Scene (<code>SCENES_INDEX.json</code>)</label>
+            <label class="row"><input type="checkbox" class="ctx-opt" value="quota" /> Quota hiện tại</label>
+          </div>
+          <pre id="chatCtxPreview" class="viewer" style="max-height:190px;"></pre>
+          <div class="row">
+            <button id="attachCtxBtn" class="primary">Attach Context Pill</button>
+            <button id="clearCtxBtn">Clear Pill</button>
+            <button id="sendFixBtn">Gửi lệnh Fix vào Chat</button>
+          </div>
+          <div id="capHint" class="muted"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Lightbox Modal for QA Images -->
+  <div id="imgModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div class="row between">
+        <code id="imgModalTitle"></code>
+        <div class="row">
+          <button id="imgOpenPaneBtn">Mở file ở Side Pane</button>
+          <button id="imgCloseBtn">Đóng</button>
+        </div>
+      </div>
+      <img id="imgModalEl" alt="QA Evidence Preview" />
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script>
+    // =========================================================================
+    // Pure Vanilla SEP-1865 MCP Apps JSON-RPC 2.0 Client (0 Node / 0 CDN)
+    // =========================================================================
+    const McpAppBridge = (() => {
+      let nextId = 1;
+      const pending = new Map();
+      const listeners = {};
+      let hostCaps = {};
+      let hostCtx = {};
+      let connected = false;
+
+      function emit(name, payload) {
+        (listeners[name] || []).forEach(fn => { try { fn(payload); } catch (_) {} });
+      }
+
+      function on(name, fn) {
+        if (!listeners[name]) listeners[name] = [];
+        listeners[name].push(fn);
+      }
+
+      function post(msg) {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage(msg, "*");
+        }
+      }
+
+      function request(method, params) {
+        return new Promise((resolve, reject) => {
+          const id = nextId++;
+          const timer = setTimeout(() => {
+            if (pending.has(id)) {
+              pending.delete(id);
+              reject(new Error("RPC timeout: " + method));
+            }
+          }, 20000);
+          pending.set(id, { resolve, reject, timer });
+          post({ jsonrpc: "2.0", id, method, params: params || {} });
+        });
+      }
+
+      function notify(method, params) {
+        post({ jsonrpc: "2.0", method, params: params || {} });
+      }
+
+      // Register listener BEFORE connect() so no host notification is missed
+      window.addEventListener("message", (ev) => {
+        const msg = ev.data;
+        if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0") return;
+
+        // Response to our outgoing request
+        if (msg.id !== undefined && !msg.method) {
+          const entry = pending.get(msg.id);
+          if (!entry) return;
+          pending.delete(msg.id);
+          clearTimeout(entry.timer);
+          if (msg.error) entry.reject(new Error(msg.error.message || JSON.stringify(msg.error)));
+          else entry.resolve(msg.result);
+          return;
+        }
+
+        // Incoming host request (e.g., ping)
+        if (msg.id !== undefined && msg.method) {
+          if (msg.method === "ping") {
+            post({ jsonrpc: "2.0", id: msg.id, result: {} });
+          } else {
+            post({ jsonrpc: "2.0", id: msg.id, error: { code: -32601, message: "Not supported: " + msg.method } });
+          }
+          return;
+        }
+
+        // Incoming host notification
+        if (msg.method) {
+          if (msg.method === "ui/notifications/host-context-changed") {
+            hostCtx = Object.assign({}, hostCtx, msg.params || {});
+            applyHostTheme(hostCtx);
+          }
+          emit(msg.method, msg.params || {});
+        }
+      });
+
+      function applyHostTheme(ctx) {
+        if (!ctx) return;
+        if (ctx.theme === "light" || ctx.theme === "dark") {
+          document.documentElement.dataset.theme = ctx.theme;
+        }
+        const vars = ctx.styles && ctx.styles.variables;
+        if (vars && typeof vars === "object") {
+          for (const [k, v] of Object.entries(vars)) {
+            if (typeof v === "string") document.documentElement.style.setProperty(k, v);
+          }
+        }
+      }
+
+      async function connect() {
+        try {
+          const initRes = await request("ui/initialize", {
+            protocolVersion: "2026-01-26",
+            appInfo: { name: "u3d-workflow-dashboard", version: "4.7.0" },
+            appCapabilities: {},
+          });
+          hostCaps = (initRes && initRes.hostCapabilities) || {};
+          hostCtx = (initRes && initRes.hostContext) || {};
+          applyHostTheme(hostCtx);
+          notify("ui/notifications/initialized", {});
+          connected = true;
+
+          // Auto-resize when rendered inline
+          if (typeof ResizeObserver !== "undefined") {
+            let lastH = 0;
+            const ro = new ResizeObserver(() => {
+              const h = Math.ceil(document.documentElement.scrollHeight);
+              if (Math.abs(h - lastH) > 4) {
+                lastH = h;
+                notify("ui/notifications/size-changed", {
+                  width: Math.ceil(document.documentElement.scrollWidth),
+                  height: h,
+                });
+              }
+            });
+            ro.observe(document.body);
+          }
+          return true;
+        } catch (err) {
+          connected = false;
+          return false;
+        }
+      }
+
+      return {
+        connect,
+        on,
+        request,
+        isConnected: () => connected,
+        getHostCaps: () => hostCaps,
+        callServerTool: (name, args) => request("tools/call", { name, arguments: args || {} }),
+        updateModelContext: (content) => request("ui/update-model-context", { content }),
+        sendMessage: (text) => request("ui/message", { role: "user", content: [{ type: "text", text }] }),
+        openFileInSidePane: (fileUri) => request("com.google.antigravity/toggle-aux-pane", { tabType: "fileView", uri: fileUri }),
+      };
+    })();
+
+    // =========================================================================
+    // Dashboard UI State & Rendering
+    // =========================================================================
+    let state = null;
+    let selectedStepId = null;
+    let pollTimer = null;
+    let currentViewerUri = null;
+    let currentImgUri = null;
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.add("hidden"), 2600);
+    }
+
+    function esc(s) {
+      return String(s == null ? "" : s)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function statusInfo(st) {
+      if (st === "done") return { cls: "b-ok", color: "var(--ok)" };
+      if (["qa_failed", "failed", "needs_human"].includes(st)) return { cls: "b-err", color: "var(--err)" };
+      if (["pending", "blocked_by_dep", "paused_quota", "awaiting_hc0", "blocked"].includes(st)) return { cls: "b-warn", color: "var(--warn)" };
+      if (["running", "queued"].includes(st)) return { cls: "b-info", color: "var(--info)" };
+      return { cls: "", color: "var(--fg-2)" };
+    }
+
+    function fmtDur(s) {
+      if (!s && s !== 0) return "-";
+      const n = Number(s);
+      if (n < 60) return n.toFixed(n < 10 ? 1 : 0) + "s";
+      return Math.floor(n / 60) + "m " + String(Math.round(n % 60)).padStart(2, "0") + "s";
+    }
+
+    function fmtTok(n) {
+      if (!n) return "-";
+      return n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n);
+    }
+
+    function computeLayers(steps) {
+      const byId = Object.fromEntries(steps.map(s => [s.stepId, s]));
+      const memo = {};
+      function d(id, vis = new Set()) {
+        if (memo[id] !== undefined) return memo[id];
+        if (vis.has(id)) return 0;
+        vis.add(id);
+        const deps = ((byId[id] && byId[id].dependsOn) || []).filter(x => byId[x]);
+        const val = deps.length ? 1 + Math.max(...deps.map(x => d(x, new Set(vis)))) : 0;
+        memo[id] = val;
+        return val;
+      }
+      const cols = [];
+      for (const s of steps) {
+        const c = d(s.stepId);
+        if (!cols[c]) cols[c] = [];
+        cols[c].push(s);
+      }
+      return cols;
+    }
+
+    function renderAll() {
+      if (!state) return;
+      const pipe = state.pipeline || { steps: [] };
+      const steps = pipe.steps || [];
+
+      document.getElementById("hdrSub").textContent =
+        `${state.projectName}${state.unityVersion ? " · Unity " + state.unityVersion : ""} · Polled ${state.polledAt}`;
+      document.getElementById("customPathInput").value = state.projectPath || "";
+
+      // Populate project dropdown
+      const pSel = document.getElementById("projectSelect");
+      const projs = state.discoveredProjects || [];
+      pSel.innerHTML = projs.map(p =>
+        `<option value="${esc(p.path)}" ${p.path === state.projectPath ? "selected" : ""}>${esc(p.name)}${p.pipelineStatus ? " [" + p.pipelineStatus + "]" : ""}</option>`
+      ).join("") || `<option value="${esc(state.projectPath)}">${esc(state.projectName)}</option>`;
+
+      // Populate pipeline dropdown
+      const plSel = document.getElementById("pipelineSelect");
+      const av = state.availablePipelines || [];
+      plSel.innerHTML = av.map(rel =>
+        `<option value="${esc(rel)}" ${rel === state.pipelinePath ? "selected" : ""}>${esc(rel)}</option>`
+      ).join("") || `<option value="">(no pipeline.json)</option>`;
+
+      // KPIs
+      const done = steps.filter(s => s.status === "done").length;
+      const bad = steps.filter(s => ["qa_failed", "failed", "needs_human"].includes(s.status)).length;
+      const par = steps.filter(s => s.resourceLock === "none").length;
+      const qBuckets = (state.quota && state.quota.buckets) || [];
+      const gemW = qBuckets.find(b => b.id === "gemini-weekly" || (b.group.toLowerCase().includes("gemini") && b.window === "weekly"));
+      const gem5 = qBuckets.find(b => b.id === "gemini-5h" || (b.group.toLowerCase().includes("gemini") && b.window === "5h"));
+
+      document.getElementById("kpiStrip").innerHTML = [
+        { k: "Pipeline Status", v: `${done} / ${steps.length} done`, sub: bad ? `${bad} lỗi cần xử lý` : `status: ${pipe.status}`, col: bad ? "var(--err)" : "var(--ok)" },
+        { k: "Runner / Retry", v: pipe.runner || "idle", sub: `autoRetry=${pipe.autoRetryOnQaFail} · max=${pipe.maxQaRetries}`, col: "var(--info)" },
+        { k: "DAG Concurrency", v: `${par} parallel / ${steps.length - par} unity`, sub: `maxPar=${pipe.maxParallel} · blender=${pipe.maxBlenderParallel}`, col: "var(--fg-1)" },
+        { k: "Gemini Quota", v: gemW ? `${gemW.remainingPct}% wk` : "N/A", sub: gem5 ? `5h: ${gem5.remainingPct}% (${state.quota.source})` : (state.quota ? state.quota.source : "-"), col: gemW && gemW.remainingPct < 15 ? "var(--err)" : "var(--ok)" },
+      ].map(c => `
+        <div class="subcard">
+          <div class="muted">${esc(c.k)}</div>
+          <div style="font-size:15px;font-weight:700;color:${c.col};margin-top:2px;">${esc(c.v)}</div>
+          <div class="muted" style="margin-top:2px;">${esc(c.sub)}</div>
+        </div>
+      `).join("");
+
+      renderDag(pipe, steps);
+      renderQaSelectors(steps);
+      renderBatch();
+      renderContextBridge();
+    }
+
+    function renderDag(pipe, steps) {
+      document.getElementById("dagId").textContent = pipe.pipelineId || "(none)";
+      const box = document.getElementById("dagSvgWrap");
+      if (!steps.length) {
+        box.innerHTML = `<div class="muted">Không có step nào trong pipeline.json tại dự án này. Chọn dự án khác hoặc chạy <code>run_pipeline.ps1 -Mode intake</code>.</div>`;
+        document.getElementById("stepDetailCard").innerHTML = `<div class="muted">Chưa có step được chọn.</div>`;
+        return;
+      }
+      if (!selectedStepId || !steps.some(s => s.stepId === selectedStepId)) {
+        const errStep = steps.find(s => ["qa_failed", "failed", "needs_human"].includes(s.status));
+        selectedStepId = (errStep || steps[0]).stepId;
+      }
+
+      const cols = computeLayers(steps);
+      const nw = 225, nh = 72, cg = 50, rg = 16, px = 14, py = 14;
+      const maxRows = Math.max(...cols.map(c => c.length), 1);
+      const sw = Math.max(600, px * 2 + cols.length * nw + (cols.length - 1) * cg);
+      const sh = py * 2 + maxRows * nh + (maxRows - 1) * rg;
+      const pos = {};
+      cols.forEach((col, ci) => {
+        const ch = col.length * nh + (col.length - 1) * rg;
+        const sy = (sh - ch) / 2;
+        col.forEach((s, ri) => { pos[s.stepId] = { x: px + ci * (nw + cg), y: sy + ri * (nh + rg) }; });
+      });
+
+      const edges = [];
+      for (const s of steps) {
+        for (const dep of (s.dependsOn || [])) {
+          if (!pos[dep] || !pos[s.stepId]) continue;
+          const p1 = pos[dep], p2 = pos[s.stepId];
+          const x1 = p1.x + nw, y1 = p1.y + nh / 2, x2 = p2.x, y2 = p2.y + nh / 2, mx = (x1 + x2) / 2;
+          const hi = s.stepId === selectedStepId || dep === selectedStepId;
+          edges.push(`<path d="M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}" fill="none" stroke="${hi ? 'var(--info)' : 'var(--bd-1)'}" stroke-width="${hi ? 2.4 : 1.5}" marker-end="url(#${hi ? 'aHi' : 'aLo'})"/>`);
+        }
+      }
+
+      const nodes = steps.map(s => {
+        const p = pos[s.stepId], si = statusInfo(s.status), sel = s.stepId === selectedStepId;
+        const label = s.stepId.length > 26 ? s.stepId.slice(0, 25) + "…" : s.stepId;
+        const lk = s.resourceLock === "none" ? "PARALLEL" : "UNITY LOCK";
+        const lkCol = s.resourceLock === "none" ? "var(--info)" : "var(--warn)";
+        return `
+          <g class="dag-node" data-sid="${esc(s.stepId)}" transform="translate(${p.x},${p.y})">
+            <rect width="${nw}" height="${nh}" rx="9" fill="var(--bg-2)" stroke="${sel ? 'var(--info)' : si.color}" stroke-width="${sel ? 2.5 : 1.5}"/>
+            <circle cx="14" cy="20" r="5" fill="${si.color}"/>
+            <text x="26" y="24" font-size="12" font-weight="700" fill="var(--fg-1)">${esc(label)}</text>
+            <text x="14" y="43" font-size="12" fill="var(--fg-2)">${esc(s.role)} · ${esc(s.effort)}</text>
+            <text x="14" y="61" font-size="12" font-weight="600" fill="${lkCol}">${lk}</text>
+            <text x="${nw - 12}" y="61" text-anchor="end" font-size="12" font-weight="600" fill="${si.color}">QA: ${esc(s.qaVerdict)}</text>
+          </g>`;
+      });
+
+      box.innerHTML = `<svg width="${sw}" height="${sh}" viewBox="0 0 ${sw} ${sh}">
+        <defs>
+          <marker id="aLo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="var(--bd-1)"/></marker>
+          <marker id="aHi" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="var(--info)"/></marker>
+        </defs>
+        ${edges.join("")}${nodes.join("")}
+      </svg>`;
+
+      box.querySelectorAll(".dag-node").forEach(g => {
+        g.addEventListener("click", () => {
+          selectedStepId = g.getAttribute("data-sid");
+          renderDag(pipe, steps);
+          renderContextBridge();
+        });
+      });
+
+      renderStepDetail(steps.find(s => s.stepId === selectedStepId));
+    }
+
+    function renderStepDetail(s) {
+      const card = document.getElementById("stepDetailCard");
+      if (!s) { card.innerHTML = ""; return; }
+      const si = statusInfo(s.status);
+      const canRequeue = ["qa_failed", "failed", "needs_human", "blocked_by_dep", "blocked"].includes(s.status);
+      const atts = (state.runs && state.runs[s.stepId]) || [];
+      card.innerHTML = `
+        <div class="row between" style="margin-bottom:8px;">
+          <div class="row">
+            <code style="font-size:13px;font-weight:700;">${esc(s.stepId)}</code>
+            <span class="badge ${si.cls}"><span class="dot"></span>${esc(s.status)}</span>
+            <span class="badge">${esc(s.role)}</span>
+            <span class="badge ${s.resourceLock === 'none' ? 'b-info' : 'b-warn'}">lock: ${esc(s.resourceLock)}</span>
+          </div>
+          <div class="row">
+            ${canRequeue ? `<button id="requeueBtn" class="danger">Requeue Step</button>` : ""}
+            <button id="goQaBtn">QA &amp; Ảnh (${atts.length})</button>
+            <button id="goCtxBtn" class="primary">Đẩy Context → Chat</button>
+          </div>
+        </div>
+        <div class="muted" style="margin-bottom:8px;">${esc(s.qaSummary || s.builderError || "(Chưa có tóm tắt QA)")}</div>
+        <div class="grid-4">
+          <div class="subcard"><div class="muted">Depends On</div><div><code>${esc((s.dependsOn || []).join(", ") || "none")}</code></div></div>
+          <div class="subcard"><div class="muted">QA Gate</div><div><strong>${esc(s.qaVerdict)}</strong> (${esc(s.qaModel)})</div></div>
+          <div class="subcard"><div class="muted">Duration / Fails</div><div><code>${fmtDur(s.builderDurationSeconds)}</code> · ${s.qaFailCount} fails</div></div>
+          <div class="subcard"><div class="muted">Last Attempt</div><div><code>${esc(s.lastAttemptDir || "-")}</code></div></div>
+        </div>
+      `;
+      const rq = document.getElementById("requeueBtn");
+      if (rq) rq.addEventListener("click", async () => {
+        try {
+          await McpAppBridge.callServerTool("app_requeue_step", {
+            project_path: state.projectPath,
+            step_id: s.stepId,
+            pipeline_path: state.pipelinePath,
+          });
+          showToast(`Đã chuyển '${s.stepId}' về queued!`);
+          await pollNow(false);
+        } catch (err) {
+          showToast("Lỗi requeue: " + err.message);
+        }
+      });
+      document.getElementById("goQaBtn").addEventListener("click", () => {
+        switchTab("qa");
+        document.getElementById("qaStepSel").value = s.stepId;
+        populateAttSel();
+        renderQaBody();
+      });
+      document.getElementById("goCtxBtn").addEventListener("click", () => switchTab("ctx"));
+    }
+
+    function renderQaSelectors(steps) {
+      const sel = document.getElementById("qaStepSel");
+      const prev = sel.value;
+      const runKeys = Object.keys(state.runs || {});
+      const allIds = Array.from(new Set([...steps.map(s => s.stepId), ...runKeys]));
+      sel.innerHTML = allIds.map(id => {
+        const cnt = ((state.runs && state.runs[id]) || []).length;
+        return `<option value="${esc(id)}">${esc(id)} (${cnt})</option>`;
+      }).join("");
+      if (prev && allIds.includes(prev)) sel.value = prev;
+      else if (selectedStepId && allIds.includes(selectedStepId)) sel.value = selectedStepId;
+      populateAttSel();
+      renderQaBody();
+    }
+
+    function populateAttSel() {
+      const sid = document.getElementById("qaStepSel").value;
+      const atts = (state.runs && state.runs[sid]) || [];
+      const aSel = document.getElementById("qaAttSel");
+      const prev = aSel.value;
+      aSel.innerHTML = atts.length
+        ? atts.map(a => `<option value="${esc(a.attempt)}">${esc(a.attempt)} · QA ${esc(a.qaVerdict)}</option>`).join("")
+        : `<option value="">(0 attempts)</option>`;
+      if (prev && atts.some(a => a.attempt === prev)) aSel.value = prev;
+    }
+
+    function renderQaBody() {
+      const sid = document.getElementById("qaStepSel").value;
+      const aid = document.getElementById("qaAttSel").value;
+      const atts = (state.runs && state.runs[sid]) || [];
+      const a = atts.find(x => x.attempt === aid) || atts[0];
+      const body = document.getElementById("qaBody");
+      if (!a) {
+        body.innerHTML = `<div class="subcard muted">Chưa có lịch sử attempt cho <code>${esc(sid)}</code>.</div>`;
+        return;
+      }
+      const vCls = a.qaVerdict === "PASS" ? "b-ok" : (a.qaVerdict === "FAIL" ? "b-err" : "");
+      const mEntries = Object.entries(a.metrics || {}).filter(([, v]) => typeof v !== "object");
+      const defHtml = (a.defects || []).length === 0
+        ? `<div class="subcard" style="color:var(--ok);">0 defects trong báo cáo QA.</div>`
+        : a.defects.map(d => {
+            const sc = d.severity === "blocker" ? "b-err" : (d.severity === "major" ? "b-warn" : "b-info");
+            return `
+              <div class="subcard" style="display:flex;flex-direction:column;gap:4px;">
+                <div class="row between">
+                  <div class="row">
+                    <span class="badge ${sc}">${esc((d.severity || "").toUpperCase())}</span>
+                    <code><strong>${esc(d.id)}</strong></code>
+                    <span class="muted">· ${esc(d.region)}</span>
+                  </div>
+                  <code>${esc(d.evidenceImage || "")}</code>
+                </div>
+                <div><span class="muted">Observed:</span> ${esc(d.observed)}</div>
+                <div><span class="muted">Expected:</span> ${esc(d.expected)}</div>
+                <div><strong style="color:var(--info);">Fix Hint:</strong> ${esc(d.fixHint)}</div>
+              </div>`;
+          }).join("");
+
+      const evHtml = (a.evidence || []).map(e =>
+        `<span class="chip ${e.isImage ? 'img' : ''}" data-rel="${esc(e.relPath)}" data-img="${e.isImage ? '1' : '0'}">${e.isImage ? '🖼 ' : '📄 '}${esc(e.name)}</span>`
+      ).join("") || `<span class="muted">Không có file evidence.</span>`;
+
+      body.innerHTML = `
+        <div class="subcard" style="display:flex;flex-direction:column;gap:6px;">
+          <div class="row between">
+            <div class="row">
+              <code><strong>${esc(a.attempt)}</strong></code>
+              <span class="badge ${vCls}">QA ${esc(a.qaVerdict)}</span>
+              <span class="badge">${esc(a.qaModel || a.runner)}</span>
+            </div>
+            <div class="row">
+              <span class="muted">${fmtDur(a.durationSec)} · ${fmtTok(a.tokens)} tok</span>
+              ${a.builderStderrPath ? `<button class="log-btn" data-log="${esc(a.builderStderrPath)}">builder.stderr</button>` : ""}
+              ${a.qaStderrPath ? `<button class="log-btn" data-log="${esc(a.qaStderrPath)}">qa.stderr</button>` : ""}
+            </div>
+          </div>
+          <div>${esc(a.qaSummary || a.builderSummary || "")}</div>
+        </div>
+        ${mEntries.length ? `<div class="grid-4">${mEntries.map(([k, v]) => `<div class="subcard"><div class="muted">${esc(k)}</div><div><code><strong>${esc(v)}</strong></code></div></div>`).join("")}</div>` : ""}
+        <div><div class="h2">Defects (${(a.defects || []).length})</div><div style="display:flex;flex-direction:column;gap:8px;">${defHtml}</div></div>
+        <div><div class="h2">Evidence trong <code>qa-sandbox/evidence/</code> (${(a.evidence || []).length})</div><div class="row">${evHtml}</div></div>
+      `;
+
+      body.querySelectorAll(".chip").forEach(ch => {
+        ch.addEventListener("click", async () => {
+          const rel = ch.getAttribute("data-rel");
+          const isImg = ch.getAttribute("data-img") === "1";
+          if (isImg) await openEvidenceImage(rel);
+          else { switchTab("ctx"); await openTextViewer(rel); }
+        });
+      });
+      body.querySelectorAll(".log-btn").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          switchTab("ctx");
+          await openTextViewer(btn.getAttribute("data-log"));
+        });
+      });
+    }
+
+    function renderBatch() {
+      const q = state.quota || { buckets: [], source: "unavailable" };
+      document.getElementById("quotaMeta").textContent = `Nguồn: ${q.source} · Cập nhật: ${q.updatedAt || "-"}`;
+      document.getElementById("quotaList").innerHTML = (q.buckets || []).length
+        ? q.buckets.map(b => {
+            const col = b.remainingPct < 15 ? "var(--err)" : (b.remainingPct < 40 ? "var(--warn)" : "var(--ok)");
+            return `
+              <div>
+                <div class="row between" style="margin-bottom:4px;">
+                  <span>${esc(b.group)} — ${esc(b.name || b.window)}</span>
+                  <code><strong>${b.remainingPct.toFixed(2)}%</strong></code>
+                </div>
+                <div class="bar-track"><div class="bar-fill" style="width:${b.remainingPct}%;background:${col};"></div></div>
+              </div>`;
+          }).join("")
+        : `<div class="muted">Chưa có dữ liệu quota (bấm "Live Quota" để gọi <code>agy usage --json</code>).</div>`;
+
+      const bq = state.batchQueue;
+      document.getElementById("inboxSummary").innerHTML = `
+        <div class="subcard"><div class="muted">Inbox Maps (<code>inbox/</code>)</div><div style="font-size:15px;font-weight:700;">${(state.inboxMaps || []).length}</div><div class="muted">${esc((state.inboxMaps || []).join(", ") || "Trống")}</div></div>
+        <div class="subcard"><div class="muted">Shared Reusable Assets</div><div style="font-size:15px;font-weight:700;">${state.sharedAssetCount || 0}</div><div class="muted">shared-assets-index.json</div></div>
+      `;
+
+      const maps = (bq && bq.maps) || [];
+      document.getElementById("batchBody").innerHTML = maps.length
+        ? maps.map(m => {
+            const si = statusInfo(m.status);
+            return `<tr>
+              <td><code><strong>${esc(m.mapId)}</strong></code></td>
+              <td><span class="badge ${si.cls}"><span class="dot"></span>${esc(m.status)}</span></td>
+              <td><code>${esc(m.pipelinePath || "-")}</code></td>
+              <td>${m.sharedAssetsRegistered != null ? m.sharedAssetsRegistered : "-"}</td>
+              <td><code>${esc(m.reviewSummary || "-")}</code></td>
+            </tr>`;
+          }).join("")
+        : `<tr><td colspan="5" class="muted">Chưa có <code>artifacts/dispatch/batch-queue.json</code> ở dự án này. Thả map vào <code>inbox/</code> và chạy <code>run_pipeline.ps1 -Mode intake</code>.</td></tr>`;
+    }
+
+    function renderContextBridge() {
+      const si = state.scenesIndex;
+      const scenes = (si && si.scenes) || [];
+      document.getElementById("scenesBox").innerHTML = scenes.length
+        ? scenes.map(sc => `
+            <div class="subcard" style="border-color:${sc.sceneId === si.activeSceneId ? 'var(--info)' : 'var(--bd-2)'};">
+              <div class="row between">
+                <strong>${esc(sc.displayName || sc.sceneId)}</strong>
+                <span class="badge ${sc.sceneId === si.activeSceneId ? 'b-info' : 'b-ok'}">${esc(sc.stage || "")}</span>
+              </div>
+              <div class="muted"><code>${esc(sc.scenePath || "")}</code></div>
+            </div>`).join("")
+        : `<div class="muted">Chưa có <code>docs/SCENES_INDEX.json</code>.</div>`;
+
+      const cf = state.contextFiles || [];
+      document.getElementById("ctxFilesBox").innerHTML = cf.map(f =>
+        `<span class="chip" data-frel="${esc(f.relPath)}">📄 ${esc(f.label)}</span>`
+      ).join("") || `<span class="muted">Không có file context.</span>`;
+      document.querySelectorAll("#ctxFilesBox .chip").forEach(el => {
+        el.addEventListener("click", () => openTextViewer(el.getAttribute("data-frel")));
+      });
+
+      // Build context text preview
+      const checked = Array.from(document.querySelectorAll(".ctx-opt:checked")).map(x => x.value);
+      const pipe = state.pipeline || { steps: [] };
+      const step = (pipe.steps || []).find(x => x.stepId === selectedStepId) || (pipe.steps || [])[0];
+      const lines = [];
+      if (checked.includes("pipeline")) {
+        lines.push(`[U3D Pipeline] project=${state.projectPath} | pipeline=${pipe.pipelineId || "none"} (${pipe.status}) | file=${state.pipelinePath || "-"}`);
+      }
+      if (checked.includes("step") && step) {
+        lines.push(`[Selected Step] ${step.stepId} (role=${step.role}, status=${step.status}, lock=${step.resourceLock}, qa=${step.qaVerdict})`);
+        const latest = ((state.runs && state.runs[step.stepId]) || [])[0];
+        if (latest && latest.defects && latest.defects.length) {
+          latest.defects.slice(0, 4).forEach(d => {
+            lines.push(`  - [${d.severity}] ${d.id} (${d.region}): ${d.observed} -> Fix: ${d.fixHint}`);
+          });
+        }
+      }
+      if (checked.includes("scene") && si && si.activeSceneId) {
+        lines.push(`[Active Scene] ${si.activeSceneId} (${si.activePipeline || ""}) -> docs/scenes/${si.activeSceneId}/SCENE_CONTEXT.md`);
+      }
+      if (checked.includes("quota") && state.quota && state.quota.buckets) {
+        const qStr = state.quota.buckets.map(b => `${b.id || b.window}=${b.remainingPct}%`).join(", ");
+        if (qStr) lines.push(`[Quota] ${qStr}`);
+      }
+      document.getElementById("chatCtxPreview").textContent = lines.join("\n") || "(Chọn ít nhất 1 mục)";
+
+      const caps = McpAppBridge.getHostCaps();
+      const canCtx = !!(caps && caps.updateModelContext);
+      const canMsg = !!(caps && caps.message);
+      document.getElementById("attachCtxBtn").disabled = !canCtx;
+      document.getElementById("clearCtxBtn").disabled = !canCtx;
+      document.getElementById("sendFixBtn").disabled = !canMsg;
+      document.getElementById("capHint").textContent = (canCtx || canMsg)
+        ? "Đang gắn với phiên chat AGY UI — nút Attach Pill & Send Fix sẵn sàng."
+        : "Đang mở ở chế độ Global Sidebar (chưa gắn hội thoại) — hãy mở từ Side Pane (+) trong 1 đoạn chat để đẩy Context Pill trực tiếp.";
+    }
+
+    async function openEvidenceImage(relPath) {
+      try {
+        const res = await McpAppBridge.callServerTool("app_read_evidence_image", {
+          project_path: state.projectPath,
+          rel_path: relPath,
+        });
+        const sc = res && res.structuredContent;
+        if (!sc || !sc.dataUri) throw new Error("Empty image data");
+        currentImgUri = sc.absUri;
+        document.getElementById("imgModalTitle").textContent = `${sc.relPath} (${Math.round(sc.sizeBytes / 1024)} KB)`;
+        document.getElementById("imgModalEl").src = sc.dataUri;
+        document.getElementById("imgModal").classList.remove("hidden");
+      } catch (err) {
+        showToast("Không mở được ảnh: " + err.message);
+      }
+    }
+
+    async function openTextViewer(relPath) {
+      try {
+        const res = await McpAppBridge.callServerTool("app_read_text_file", {
+          project_path: state.projectPath,
+          rel_path: relPath,
+        });
+        const sc = res && res.structuredContent;
+        if (!sc) throw new Error("Empty file result");
+        currentViewerUri = sc.absUri;
+        document.getElementById("textViewerTitle").textContent = sc.relPath + (sc.truncated ? " (truncated)" : "");
+        document.getElementById("textViewerPre").textContent = sc.content;
+        document.getElementById("textViewerWrap").classList.remove("hidden");
+      } catch (err) {
+        showToast("Không đọc được file: " + err.message);
+      }
+    }
+
+    async function pollNow(refreshQuota = false, overrideProject = null, overridePipeline = null) {
+      if (!McpAppBridge.isConnected()) return;
+      try {
+        const res = await McpAppBridge.callServerTool("app_poll_state", {
+          project_path: overrideProject !== null ? overrideProject : (state ? state.projectPath : undefined),
+          pipeline_path: overridePipeline !== null ? overridePipeline : (state ? state.pipelinePath : undefined),
+          refresh_quota: !!refreshQuota,
+        });
+        if (res && res.structuredContent) {
+          state = res.structuredContent;
+          renderAll();
+        }
+      } catch (err) {
+        showToast("Poll error: " + err.message);
+      }
+    }
+
+    function resetPollTimer() {
+      if (pollTimer) clearInterval(pollTimer);
+      const ms = Number(document.getElementById("pollInterval").value || 0);
+      if (ms > 0) pollTimer = setInterval(() => pollNow(false), ms);
+    }
+
+    function switchTab(name) {
+      document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+      ["dag", "qa", "batch", "ctx"].forEach(id => {
+        document.getElementById("tab-" + id).classList.toggle("hidden", id !== name);
+      });
+    }
+
+    // Bind UI events
+    document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+    document.getElementById("refreshBtn").addEventListener("click", () => pollNow(false));
+    document.getElementById("refreshQuotaBtn").addEventListener("click", () => pollNow(true));
+    document.getElementById("pollInterval").addEventListener("change", resetPollTimer);
+    document.getElementById("projectSelect").addEventListener("change", (e) => {
+      selectedStepId = null;
+      pollNow(false, e.target.value, "");
+    });
+    document.getElementById("pipelineSelect").addEventListener("change", (e) => {
+      selectedStepId = null;
+      pollNow(false, state ? state.projectPath : "", e.target.value);
+    });
+    document.getElementById("loadPathBtn").addEventListener("click", () => {
+      const p = document.getElementById("customPathInput").value.trim();
+      if (p) { selectedStepId = null; pollNow(false, p, ""); }
+    });
+    document.getElementById("qaStepSel").addEventListener("change", () => { populateAttSel(); renderQaBody(); });
+    document.getElementById("qaAttSel").addEventListener("change", renderQaBody);
+    document.querySelectorAll(".ctx-opt").forEach(c => c.addEventListener("change", renderContextBridge));
+
+    document.getElementById("attachCtxBtn").addEventListener("click", async () => {
+      const txt = document.getElementById("chatCtxPreview").textContent;
+      if (!txt || txt.startsWith("(")) return;
+      try {
+        await McpAppBridge.updateModelContext([{
+          type: "text",
+          text: txt,
+          _meta: {
+            "com.google.antigravity/ui": {
+              label: `U3D: ${selectedStepId || (state && state.projectName) || "Context"}`,
+              description: "CLI pipeline & QA defect context attached from U3D Workflow Dashboard",
+            },
+          },
+        }]);
+        showToast("Đã gắn Context Pill vào tin nhắn chat tiếp theo!");
+      } catch (err) {
+        showToast("Không gắn được pill: " + err.message);
+      }
+    });
+
+    document.getElementById("clearCtxBtn").addEventListener("click", async () => {
+      try {
+        await McpAppBridge.updateModelContext([]);
+        showToast("Đã xóa Context Pill.");
+      } catch (err) {
+        showToast("Lỗi xóa pill: " + err.message);
+      }
+    });
+
+    document.getElementById("sendFixBtn").addEventListener("click", async () => {
+      const txt = document.getElementById("chatCtxPreview").textContent;
+      if (!txt || txt.startsWith("(")) return;
+      try {
+        await McpAppBridge.sendMessage("Kiểm tra và xử lý giúp tui theo ngữ cảnh CLI này:\n\n" + txt);
+        showToast("Đã gửi lệnh xử lý vào AGY Chat!");
+      } catch (err) {
+        showToast("Không gửi được tin nhắn: " + err.message);
+      }
+    });
+
+    document.getElementById("openInPaneBtn").addEventListener("click", async () => {
+      if (!currentViewerUri) return;
+      try { await McpAppBridge.openFileInSidePane(currentViewerUri); } catch (err) { showToast("Không mở được side pane: " + err.message); }
+    });
+    document.getElementById("imgOpenPaneBtn").addEventListener("click", async () => {
+      if (!currentImgUri) return;
+      try { await McpAppBridge.openFileInSidePane(currentImgUri); } catch (err) { showToast("Không mở được side pane: " + err.message); }
+    });
+    document.getElementById("imgCloseBtn").addEventListener("click", () => document.getElementById("imgModal").classList.add("hidden"));
+    document.getElementById("imgModal").addEventListener("click", (e) => {
+      if (e.target.id === "imgModal") document.getElementById("imgModal").classList.add("hidden");
+    });
+
+    // Wire host tool notifications BEFORE connecting
+    McpAppBridge.on("ui/notifications/tool-result", (result) => {
+      if (result && result.structuredContent) {
+        state = result.structuredContent;
+        renderAll();
+      }
+    });
+
+    (async () => {
+      const ok = await McpAppBridge.connect();
+      const cb = document.getElementById("connBadge");
+      if (ok) {
+        cb.className = "badge b-ok";
+        cb.innerHTML = `<span class="dot"></span>MCP Live (Python)`;
+        if (!state) await pollNow(false);
+        resetPollTimer();
+      } else {
+        cb.className = "badge b-warn";
+        cb.innerHTML = `<span class="dot"></span>Standalone Preview`;
+        document.getElementById("hdrSub").textContent = "Mở qua Antigravity Plugin (MCP App) để kết nối live Python server.";
+      }
+    })();
+  </script>
+</body>
+</html>

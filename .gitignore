@@ -9,6 +9,7 @@
 !AGENTS.md
 !plugin.json
 !hooks.json
+!mcp_config.json
 !assets/
 !.agents/
 !rules/

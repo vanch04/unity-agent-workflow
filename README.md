@@ -10,8 +10,9 @@ Bộ **Portable Skill Pack & Antigravity Plugin** khép kín cho quy trình thi�
 
 ```text
 unity-agent-workflow/
-├── plugin.json                  # Manifest Antigravity Plugin gốc (name, logo, author, skills + rules + hooks)
+├── plugin.json                  # Manifest Antigravity Plugin gốc (name, logo, author, skills + rules + hooks + MCP App)
 ├── hooks.json                   # Antigravity PreToolUse safety guard (chặn sửa manifest/ProjectSettings/source gốc, cấm console clear, Human Gate git push)
+├── mcp_config.json              # Antigravity MCP App Dashboard thuần Python stdlib (0 Node/npm) -> Side Pane & Full-Page Sidebar
 ├── assets/logo.svg              # Biểu tượng Plugin 256×256 SVG nền trong suốt (tương thích Light & Dark theme)
 ├── .agents/skills.json          # Đăng ký auto-discovery 1 cấp cho workspace/inherits
 ├── rules/AGENTS.md              # Bộ luật cốt lõi tự nạp khi bật Plugin
@@ -50,6 +51,7 @@ unity-agent-workflow/
 │   ├── README.md
 │   ├── tool-registry.json       # ★ Danh mục 27 tool đã kiểm định (<= 7 KB) tự bơm vào prompt Builder theo role
 │   ├── orchestrator/            # ★ Điều phối Dual-Mode UI + CLI + DAG + Batch (run_pipeline.ps1, dag_scheduler.py, batch_runner.py, qa_precheck.py 0-token, 10 roles / 7 qa-skills)
+│   ├── mcp/                     # ★ Live CLI & Context MCP App Dashboard thuần Python (`u3d_workflow_mcp.py` + `dashboard_app.html`, 0 Node/npm)
 │   ├── blender/                 # Thư viện u3d_blender_lib/ (incl. arch_primitives.py) + blender_asset_template.py (Cycles PBR + 3-LOD FBX + studio render)
 │   ├── python/                  # 19 công cụ Python (validate_pack, u3d_pretool_guard, intake_map_folder, register_shared_asset, lint_shaders, overlay_compare, ...)
 │   └── unity/
@@ -131,6 +133,7 @@ Chạy tại thư mục gốc của kit sau mọi chỉnh sửa:
 ```bash
 python -B scripts/python/validate_pack.py --self-test
 python -B scripts/python/u3d_pretool_guard.py --self-test
+python -B scripts/mcp/u3d_workflow_mcp.py --self-test
 python -B scripts/orchestrator/qa_precheck.py --self-test
 python -B scripts/orchestrator/dag_scheduler.py --self-test
 python -B scripts/orchestrator/batch_runner.py --self-test

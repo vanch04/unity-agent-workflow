@@ -2,7 +2,7 @@
   "name": "unity-agent-workflow",
   "displayName": "Unity 6 Agent Workflow Kit",
   "version": "4.7.0",
-  "description": "Portable v4.7 Unity 6 (URP & BIRP) Autonomous Map Factory: Hybrid Parallel DAG Orchestrator (10 roles, 7-stage 0-token Pre-QA + 6-Layer Blind QA Sandbox), Auto-Intake & Multi-Map Batch Queue, Blender-only shared asset library, PreToolUse safety hook, and Play Mode QA kit.",
+  "description": "Portable v4.7 Unity 6 (URP & BIRP) Autonomous Map Factory: Hybrid Parallel DAG Orchestrator (10 roles, 7-stage 0-token Pre-QA + 6-Layer Blind QA Sandbox), Auto-Intake & Multi-Map Batch Queue, pure-Python U3D Workflow Dashboard MCP App (Side Pane & Sidebar live DAG/QA/Quota monitor), Blender-only shared asset library, PreToolUse safety hook, and Play Mode QA kit.",
   "logo": "assets/logo.svg",
   "author": {
     "name": "vanch04",

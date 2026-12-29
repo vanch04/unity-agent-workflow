@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "u3d-dashboard": {
+      "command": "python",
+      "args": [
+        "-B",
+        "${PLUGIN_ROOT}/scripts/mcp/u3d_workflow_mcp.py",
+        "--plugin-root",
+        "${PLUGIN_ROOT}",
+        "--data-dir",
+        "${PLUGIN_DATA}"
+      ]
+    }
+  }
+}
