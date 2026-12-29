@@ -29,11 +29,19 @@ VALID_FAIL_POLICIES = {"cancel-dependents", "halt-all"}
 
 
 def resolve_step_lock(step: Dict[str, Any], roles_map: Dict[str, Any]) -> Tuple[str, str]:
-    """Return (resourceLock, pool) for a step, falling back to roles.json."""
+    """Return (resourceLock, pool) for a step, falling back to roles.json.
+    Auto-upgrades `blender-asset` to `unity` lock if its QA evidence explicitly demands Unity Study renders
+    (prevents two parallel `blender-asset` steps from racing the single Unity Editor process).
+    """
     role = str(step.get("role") or "level-assembly")
     rmeta = roles_map.get(role) or {}
     rlock = str(step.get("resourceLock") or rmeta.get("resourceLock") or ("none" if role == "blender-asset" else "unity")).lower()
     pool = str(step.get("pool") or rmeta.get("pool") or ("blender" if role == "blender-asset" else ("unity" if rlock == "unity" else "none"))).lower()
+    if rlock == "none" and role == "blender-asset":
+        qa = step.get("qa") or {}
+        ev = qa.get("evidenceFiles") or qa.get("evidencePaths") or []
+        if any("unity-study" in str(p).lower() or "study-lods" in str(p).lower() for p in ev):
+            rlock = "unity"
     return rlock, pool
 
 
@@ -299,7 +307,12 @@ async def _run_self_test_async() -> None:
     ov, st = await run_dag_async(steps_f, roles_map, exec_fail, max_parallel=3, fail_policy="cancel-dependents")
     assert st["bad"] == "qa_failed" and st["child"] == "blocked_by_dep" and st["indep"] == "done", f"Scenario 4 failed: {st}"
 
-    print("PASS dag_scheduler self-test (4/4 scenarios)")
+    # Scenario 5: Auto-upgrade blender-asset lock to 'unity' when unity-study evidence is declared
+    lk_pure, _ = resolve_step_lock({"stepId": "b_pure", "role": "blender-asset", "qa": {"evidenceFiles": ["turnaround-sheet.png", "lod-stats.json"]}}, roles_map)
+    lk_study, _ = resolve_step_lock({"stepId": "b_study", "role": "blender-asset", "qa": {"evidenceFiles": ["unity-study-sheet.png", "lod-stats.json"]}}, roles_map)
+    assert lk_pure == "none" and lk_study == "unity", (lk_pure, lk_study)
+
+    print("PASS dag_scheduler self-test (5/5 scenarios)")
 
 
 def main() -> None:

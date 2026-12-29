@@ -626,15 +626,14 @@ def _check_level_assembly(
             ))
         else:
             tris = _as_int(_first_present(bdata, ("totalLod0Triangles", "totalTriangles", "lod0Triangles")))
-            max_cap = _as_int(bdata.get("maxSceneLod0Tris")) or 150000
-            cap = min(max_cap, 150000)
+            cap = _as_int(bdata.get("maxSceneLod0Tris")) or 150000
             if tris is not None:
                 metrics["totalLod0Triangles"] = tris
                 if tris > cap:
                     defects.append(_make_defect(
                         "PRE-LEVEL-TRI-BUDGET", "blocker", budget_file.name, "totalLod0Triangles",
                         f"Scene total LOD0 triangles = {tris}.",
-                        f"<= {cap} triangles for Mobile pilot budget.",
+                        f"<= {cap} triangles for active platform budget.",
                         "Reduce dense prop count or tighten LOD0 geometry budgets.",
                     ))
             b_console = _as_int(_first_present(bdata, ("consoleErrors", "consoleErrorCount"))) or 0
@@ -1186,6 +1185,16 @@ def self_test() -> None:
         })
         code, rep = run_precheck("level-assembly", "s4", "qa-level", sb_l_bad, static_only=False)
         assert code == EXIT_PRECHECK_FAIL and len(rep["defects"]) >= 4, (code, rep)
+        _validate_against_qa_schema(rep, schema_path)
+
+        # 4b. level-assembly PC Desktop budget (maxSceneLod0Tris=500000) must NOT be clamped to 150000
+        sb_lv_pc = make_sb("lv_pc", {
+            "stress-panel.png": dummy_png,
+            "budget.json": {"passed": True, "totalLod0Triangles": 280000, "maxSceneLod0Tris": 500000, "consoleErrors": 0, "shaderErrors": 0},
+            "playmode-snapshot.json": {"passed": True, "consoleErrors": 0, "shaderErrors": 0},
+        })
+        code, rep = run_precheck("level-assembly", "s4_pc", "qa-level", sb_lv_pc, static_only=False)
+        assert code == EXIT_NEED_VISUAL_QA, (code, rep)
         _validate_against_qa_schema(rep, schema_path)
 
         # 5. scene-setup: PASS static -> 0, FAIL consoleErrors -> 2

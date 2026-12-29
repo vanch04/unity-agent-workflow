@@ -82,7 +82,8 @@
         ],
         "evidenceFiles": [
           "artifacts/qa-runs/PF_Hero_01/turnaround-sheet.png",
-          "artifacts/qa-runs/PF_Hero_01/unity-study-sheet.png",
+          "artifacts/qa-runs/PF_Hero_01/lods-sheet.png",
+          "artifacts/qa-runs/PF_Hero_01/overlay-plinth-front.png",
           "artifacts/qa-runs/PF_Hero_01/lod-stats.json"
         ]
       }
@@ -102,7 +103,8 @@
         ],
         "evidenceFiles": [
           "artifacts/qa-runs/PF_Hero_02/turnaround-sheet.png",
-          "artifacts/qa-runs/PF_Hero_02/unity-study-sheet.png",
+          "artifacts/qa-runs/PF_Hero_02/lods-sheet.png",
+          "artifacts/qa-runs/PF_Hero_02/overlay-plinth-front.png",
           "artifacts/qa-runs/PF_Hero_02/lod-stats.json"
         ]
       }

@@ -35,7 +35,7 @@ Never build an entire map, region, or multi-asset set in one uninterrupted promp
 | Layer | Location | Owns Strictly | Must NEVER Contain |
 | --- | --- | --- | --- |
 | **1. Data Catalog** | `Assets/Data/` *(or `Assets/_AI_Generated/Data/` in Type B)* | Calibration, anchors, placement catalog, spatial constraints, 2.5D contours, presets | Mesh generation or rendering logic |
-| **2. Editor Builder** | `<project>/AgentBuilders/*.cs` *(outside `Assets/`)* | GUID-safe Mesh `.asset` baking (`existing.Clear() + UploadMeshData(false)`), PBR materials, Colliders, `LODGroup`, Nested Prefabs | World placement transforms, gameplay logic, Study slabs baked into Prefabs |
+| **2. Editor Builder** | `<project>/AgentBuilders/*.cs` *(outside `Assets/`)* | Blender FBX import settings, PBR/weathering shader wiring, primitive Colliders, `LODGroup`, Nested Prefabs (`ZERO` C# 3D mesh generation) | World placement transforms, gameplay logic, Study slabs baked into Prefabs |
 | **3. Placement & Region** | `Assets/Scenes/Regions/*.unity` + `IRegionController` | World transforms, 4-layer Terrain, lighting/Volumes, NavMesh, Occlusion Culling | Runtime static geometry construction |
 | **4. Verification Probe** | `<kit>/scripts/unity/Checks/*.cs`, `Assets/Tests/{EditMode,PlayMode}/` | `AuditMobileBudget`, `ExportAiAssetReport`, `SampleSceneProbe`, NUnit invariants | Temporary debug logs left in runtime scripts |
 

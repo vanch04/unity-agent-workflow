@@ -212,12 +212,13 @@ $AllowedAuditNames = @(
     "budget.json",
     "playmode-snapshot.json",
     "ai-asset-report.md",
+    "asset-library-summary.json",
     "calibration.json",
     "camera-calibration.json",
     "placement-catalog.json",
     "geo.json"
 )
-$AllowedAuditSuffixes = @("-stats.json", "-audit.json", "-report.json", "-snapshot.json", "-metrics.json", "-calibration.json")
+$AllowedAuditSuffixes = @("-stats.json", "-audit.json", "-report.json", "-snapshot.json", "-metrics.json", "-calibration.json", "-budget.json")
 
 function Test-ModelHasPinnedEffort {
     param([string]$ModelName)
