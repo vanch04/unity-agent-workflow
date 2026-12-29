@@ -52,13 +52,21 @@ def make_textured_preview_material(
 class PartBuilder:
     """Semantic single-material bmesh builder with world-meter planar, parametric slope, trim-band, and framed UVs."""
 
-    def __init__(self, name: str, material: Any, uv_scale: float = 0.35, smooth_angle_deg: float = 0.0) -> None:
+    def __init__(
+        self,
+        name: str,
+        material: Any,
+        uv_scale: float = 0.35,
+        smooth_angle_deg: float = 0.0,
+        tile_col_row: Optional[Tuple[int, int]] = None,
+    ) -> None:
         import bmesh
 
         self.name = name
         self.material = material
         self.uv_scale = float(uv_scale)
         self.smooth_angle_deg = float(smooth_angle_deg)
+        self.tile_col_row = tile_col_row
         self.bm = bmesh.new()
         self.uv_layer = self.bm.loops.layers.uv.new("UVMap")
 
@@ -126,8 +134,9 @@ class PartBuilder:
         uv_scale: Optional[float] = None,
         rot_uv_90: bool = False,
         uv_rect: Optional[Tuple[float, float, float, float]] = None,
+        local_uv: bool = True,
     ) -> None:
-        """Add an oriented box/frustum with clean outward normals and world-meter or trim-rect UVs."""
+        """Add an oriented box/frustum with clean outward normals and local-axis (rotation-safe) or trim-rect UVs."""
         from mathutils import Euler, Matrix, Vector
 
         hx, hy, hz = sx * 0.5, sy * 0.5, sz * 0.5
@@ -143,9 +152,26 @@ class PartBuilder:
             (0, 1, 5, 4), (2, 3, 7, 6),
             (1, 2, 6, 5), (3, 0, 4, 7),
         ]
-        for q in quads:
+        sc = self.uv_scale if uv_scale is None else float(uv_scale)
+        for qi, q in enumerate(quads):
             f = self._safe_face([vs[i] for i in q])
-            if f is not None:
+            if f is None:
+                continue
+            if local_uv and uv_rect is None:
+                uvs = []
+                for idx in q:
+                    p = local[idx]
+                    if qi in (0, 1):
+                        u, v = p.x, p.y
+                    elif qi in (2, 3):
+                        u, v = p.x, p.z
+                    else:
+                        u, v = p.y, p.z
+                    if rot_uv_90:
+                        u, v = v, u
+                    uvs.append((u * sc, v * sc))
+                self._set_quad_uv(f, uvs)
+            else:
                 self._assign_planar_uv(f, scale=uv_scale, rot_uv_90=rot_uv_90, uv_rect=uv_rect)
 
     def add_framed_panel(
@@ -662,13 +688,22 @@ class PartBuilder:
                 self._assign_planar_uv(f)
 
     def finalize(self) -> Tuple[Any, Dict[str, Any]]:
-        """Convert bmesh to Blender object, apply normals/shading, and run full `mesh_ops` topology + UV audit."""
+        """Convert bmesh to Blender object, apply normals/shading, optional UVTile layer, and run `mesh_ops` audit."""
         import bmesh
         import bpy
 
         bmesh.ops.remove_doubles(self.bm, verts=self.bm.verts, dist=1e-5)
         bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces)
         bmesh.ops.triangulate(self.bm, faces=self.bm.faces)
+
+        if self.tile_col_row is not None:
+            uv_lm = self.bm.loops.layers.uv.get("UVLightmap") or self.bm.loops.layers.uv.new("UVLightmap")
+            uv_tile = self.bm.loops.layers.uv.get("UVTile") or self.bm.loops.layers.uv.new("UVTile")
+            tc, tr = float(self.tile_col_row[0]), float(self.tile_col_row[1])
+            for f in self.bm.faces:
+                for loop in f.loops:
+                    loop[uv_lm].uv = loop[self.uv_layer].uv
+                    loop[uv_tile].uv = (tc, tr)
 
         mesh = bpy.data.meshes.new(self.name + "_Mesh")
         self.bm.to_mesh(mesh)

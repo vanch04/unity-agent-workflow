@@ -25,6 +25,7 @@ Usage in AGY UI:
       Description="Run shared v4.4 Unity pipeline"
   )
 """
+import asyncio
 import glob
 import json
 import os
@@ -44,8 +45,12 @@ ALLOWED_AUDIT_NAMES = {
     "budget.json",
     "playmode-snapshot.json",
     "ai-asset-report.md",
+    "calibration.json",
+    "camera-calibration.json",
+    "placement-catalog.json",
+    "geo.json",
 }
-ALLOWED_AUDIT_SUFFIXES = ("-stats.json", "-audit.json", "-report.json", "-snapshot.json", "-metrics.json")
+ALLOWED_AUDIT_SUFFIXES = ("-stats.json", "-audit.json", "-report.json", "-snapshot.json", "-metrics.json", "-calibration.json")
 BLOCKED_SANDBOX_NAMES = re.compile(
     r"^(AGENTS|SCENE_CONTEXT|PROJECT_CONTEXT|production-plan|task|task-prompt|result|builder-result|qa-report|pipeline|ai-asset-report|asset-library-catalog|ref-catalog)\.(md|json)$",
     re.IGNORECASE,
@@ -383,18 +388,37 @@ async def _run_shared_pipeline(scope):
         pipe_doc["startedAt"] = _utc_now()
         _save_json_atomic(pipeline_path, pipe_doc)
 
-    overall_status = "done"
+    # v4.5 Hybrid Parallel DAG setup (100% backward-compatible with v4.4 sequential pipelines)
+    sys.path.insert(0, str(orch_root))
+    import dag_scheduler  # type: ignore
+
+    dag_ok, dag_errs, _ = dag_scheduler.validate_dag(steps)
+    if not dag_ok:
+        raise ValueError("Invalid pipeline DAG (0-token fail-fast): " + "; ".join(dag_errs))
+
+    max_parallel = int(pipe_doc.get("maxParallel") or roles_cfg.get("defaultMaxParallel") or 3)
+    max_blender_parallel = int(pipe_doc.get("maxBlenderParallel") or roles_cfg.get("defaultMaxBlenderParallel") or 2)
+    stagger_seconds = float(pipe_doc.get("staggerSeconds") if pipe_doc.get("staggerSeconds") is not None else (roles_cfg.get("defaultStaggerSeconds") or 3))
+    fail_policy = str(pipe_doc.get("failPolicy") or roles_cfg.get("defaultFailPolicy") or "cancel-dependents")
+    auto_retry_on_qa_fail = bool(pipe_doc.get("autoRetryOnQaFail", True))
+    state_lock = asyncio.Lock()
     summary_steps = []
+    for s in steps:
+        if s.get("status") == "done":
+            sid = str(s["stepId"])
+            log(f"[{sid}] Already done -- skipping (cross-mode resume).")
+            summary_steps.append({"stepId": sid, "status": "done", "skipped": True})
 
-    for step in steps:
+    async def _save_state() -> None:
+        if write_state and pipeline_path is not None:
+            async with state_lock:
+                _save_json_atomic(pipeline_path, pipe_doc)
+
+    async def _execute_dag_step(step: dict, unity_lock: asyncio.Lock) -> str:
         step_id = str(step["stepId"])
-        if step.get("status") == "done":
-            log(f"[{step_id}] Already done — skipping (cross-mode resume).")
-            summary_steps.append({"stepId": step_id, "status": "done", "skipped": True})
-            continue
-
         role = str(step.get("role", "level-assembly"))
         role_meta = roles_map.get(role, {})
+        rlock, _pool = dag_scheduler.resolve_step_lock(step, roles_map)
         qa_spec = step.get("qa") or {}
         qa_role = str(qa_spec.get("qaRole") or role_meta.get("pairedQa") or "qa-level")
         critic_meta = critics_map.get(qa_role, {})
@@ -436,31 +460,23 @@ async def _run_shared_pipeline(scope):
         ev_files = qa_spec.get("evidenceFiles") or qa_spec.get("evidencePaths") or []
         static_only = bool(qa_spec.get("staticOnlyNote", False))
 
-        phase(f"Step: {step_id} ({role})")
-        if write_state and pipeline_path is not None:
-            step["status"] = "running"
-            step["startedAt"] = _utc_now()
-            _save_json_atomic(pipeline_path, pipe_doc)
+        phase(f"Step: {step_id} ({role} | lock={rlock})")
+        step["status"] = "running"
+        step["startedAt"] = _utc_now()
+        await _save_state()
 
         prior_defects_text = ""
         step_passed = False
+        builder_halt_status = ""
         fail_count = int(step.get("qaFailCount") or 0)
-        attempts_remaining = max(1, max_retries - fail_count) if step.get("qa") is not None else 1
+        if step.get("qa") is not None and auto_retry_on_qa_fail:
+            attempts_remaining = max(1, max_retries - fail_count)
+        else:
+            attempts_remaining = 1
 
         for _attempt_idx in range(attempts_remaining):
             attempt_num, attempt_dir = _next_attempt_dir(runs_root, step_id)
             attempt_rel = f"artifacts/dispatch/runs/{_safe_id(step_id)}/attempt-{attempt_num:02d}"
-
-            editor_ok, preflight_note = _unity_editor_preflight(exec_project)
-            if not editor_ok:
-                log(f"[{step_id} #{attempt_num:02d}] BLOCKED by Unity Editor preflight: {preflight_note}")
-                overall_status = "blocked"
-                step["status"] = "blocked"
-                step["builderError"] = preflight_note
-                step["finishedAt"] = _utc_now()
-                if write_state and pipeline_path is not None:
-                    _save_json_atomic(pipeline_path, pipe_doc)
-                break
 
             fix_block = (
                 f"\n\nPrior QA attempt returned FAIL. Fix these exact defects:\n{prior_defects_text}"
@@ -482,12 +498,31 @@ async def _run_shared_pipeline(scope):
                 f"{task_body}{fix_block}\n\n"
                 f"Run all required checks and return ONLY valid JSON via `finish` matching the schema (taskId: '{step_id}')."
             )
-            b_res = await agent(
-                b_prompt,
-                schema=builder_schema,
-                role=f"{role} ({step_id} #{attempt_num:02d})",
-                model=builder_model,
-            )
+            # Acquire unity_lock for BOTH Unity Editor preflight & Unity Builder execution; release BEFORE Blind QA!
+            if rlock == "unity":
+                async with unity_lock:
+                    editor_ok, preflight_note = _unity_editor_preflight(exec_project)
+                    if not editor_ok:
+                        log(f"[{step_id} #{attempt_num:02d}] BLOCKED by Unity Editor preflight: {preflight_note}")
+                        builder_halt_status = "blocked"
+                        step["status"] = "blocked"
+                        step["builderError"] = preflight_note
+                        step["finishedAt"] = _utc_now()
+                        await _save_state()
+                        break
+                    b_res = await agent(
+                        b_prompt,
+                        schema=builder_schema,
+                        role=f"{role} ({step_id} #{attempt_num:02d})",
+                        model=builder_model,
+                    )
+            else:
+                b_res = await agent(
+                    b_prompt,
+                    schema=builder_schema,
+                    role=f"{role} ({step_id} #{attempt_num:02d})",
+                    model=builder_model,
+                )
             log(f"[{step_id} #{attempt_num:02d}] Builder status={b_res['status']} | {b_res['summary']}")
 
             if write_state:
@@ -499,12 +534,11 @@ async def _run_shared_pipeline(scope):
             step["lastAttemptDir"] = attempt_rel
 
             if b_res["status"] in ("blocked", "failed", "partial"):
-                overall_status = b_res["status"]
+                builder_halt_status = b_res["status"]
                 step["status"] = b_res["status"]
                 step["builderError"] = "; ".join(b_res.get("blockers") or []) or b_res["summary"]
                 step["finishedAt"] = _utc_now()
-                if write_state and pipeline_path is not None:
-                    _save_json_atomic(pipeline_path, pipe_doc)
+                await _save_state()
                 break
 
             if step.get("qa") is None:
@@ -600,24 +634,31 @@ async def _run_shared_pipeline(scope):
             fail_count += 1
             step["qaFailCount"] = fail_count
             prior_defects_text = json.dumps(q_res.get("defects", []), indent=2, ensure_ascii=False)
-            if write_state and pipeline_path is not None:
-                _save_json_atomic(pipeline_path, pipe_doc)
+            await _save_state()
 
         if step_passed:
             step["status"] = "done"
             step["finishedAt"] = _utc_now()
-            if write_state and pipeline_path is not None:
-                _save_json_atomic(pipeline_path, pipe_doc)
+            await _save_state()
             summary_steps.append({"stepId": step_id, "status": "done", "qaVerdict": step.get("qaVerdict"), "lastAttemptDir": step.get("lastAttemptDir")})
-        else:
-            if overall_status == "done":
-                overall_status = "needs_human" if fail_count >= max_retries else "qa_failed"
-                step["status"] = overall_status
-                step["finishedAt"] = _utc_now()
-                if write_state and pipeline_path is not None:
-                    _save_json_atomic(pipeline_path, pipe_doc)
-            summary_steps.append({"stepId": step_id, "status": step.get("status"), "qaFailCount": fail_count, "lastAttemptDir": step.get("lastAttemptDir")})
-            break
+            return "done"
+
+        final_fail = builder_halt_status or ("needs_human" if fail_count >= max_retries else "qa_failed")
+        step["status"] = final_fail
+        step["finishedAt"] = _utc_now()
+        await _save_state()
+        summary_steps.append({"stepId": step_id, "status": final_fail, "qaFailCount": fail_count, "lastAttemptDir": step.get("lastAttemptDir")})
+        return final_fail
+
+    overall_status, _step_statuses = await dag_scheduler.run_dag_async(
+        steps,
+        roles_map,
+        _execute_dag_step,
+        max_parallel=max_parallel,
+        max_blender_parallel=max_blender_parallel,
+        stagger_seconds=stagger_seconds,
+        fail_policy=fail_policy,
+    )
 
     phase("Summary & Budget")
     usage = tokens_used(scope)
@@ -625,7 +666,7 @@ async def _run_shared_pipeline(scope):
         pipe_doc["status"] = overall_status
         pipe_doc["finishedAt"] = _utc_now()
         pipe_doc["exitCode"] = 0 if overall_status == "done" else (4 if overall_status == "needs_human" else 3)
-        _save_json_atomic(pipeline_path, pipe_doc)
+        await _save_state()
 
     output = {
         "pipelineId": pipe_doc.get("pipelineId"),

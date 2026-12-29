@@ -1,6 +1,6 @@
-# Unity 6 Agent Workflow Kit v4.4 (`unity-agent-workflow`)
+# Unity 6 Agent Workflow Kit v4.7 (`unity-agent-workflow`)
 
-Bộ **Portable Skill Pack & Antigravity Plugin** khép kín cho quy trình thiết kế Level, tạo Asset 3D Mobile **100% Blender-Only → Cycles PBR → 3-LOD FBX**, **Unified Dual-Mode Orchestrator (`scripts/orchestrator/`, 100% `gemini-4-neon`, 0-token `qa_precheck.py` + `tool-registry.json`) + Blind QA Sandbox 6 lớp cô lập lưu lịch sử trong dự án**, tối ưu kho Asset sẵn có không phá bản gốc (BIRP & URP), và tích hợp plugin chính chủ **Unity (`using-unity` + `unity-pipeline`)** trên **Unity 6**.
+Bộ **Portable Skill Pack & Antigravity Plugin** khép kín cho quy trình thiết kế Level, tạo Asset 3D Mobile **100% Blender-Only → Cycles PBR → 3-LOD FBX**, **Unified Dual-Mode Hybrid DAG Orchestrator (`scripts/orchestrator/`, 100% `gemini-4-neon`, 10 Roles / 7-Stage 0-token `qa_precheck.py` + `tool-registry.json` + Auto-Intake & Multi-Map Batch Queue) + Blind QA Sandbox 6 lớp cô lập**, `hooks.json` PreToolUse Safety Guard, tối ưu kho Asset sẵn có không phá bản gốc (BIRP & URP), và tích hợp plugin chính chủ **Unity (`using-unity` + `unity-pipeline`)** trên **Unity 6**.
 
 > **Thiết kế Độc lập (Zero Project Nesting):** Kho này **chỉ chứa bộ skill, kinh nghiệm, script và tài liệu chuẩn** — mang thả thẳng vào **bất kỳ dự án Unity nào** mà không cần lồng project game vào làm thư mục con.
 
@@ -22,7 +22,7 @@ unity-agent-workflow/
 ├── lessons/                     # Tầng 3: Kinh nghiệm thực chiến xuyên dự án (<= 9 KB/file, 58 lessons)
 │   ├── README.md
 │   ├── biome-recipes.md         # 7 công thức sinh cảnh (HC-0 bake vào art-direction.md)
-│   ├── mesh-and-roof-lessons.md # L-MESH-01..11 (mái đa khối, UV song song, bevel rim 2.5D, modular prefab, LH winding & Z-fighting)
+│   ├── mesh-and-roof-lessons.md # L-MESH-01..18 (mái đa khối, UV song song, Pre-UV, semantic LOD, 1-Atlas shader, snow-cap ridge clearance)
 │   ├── proportion-and-ref-lessons.md # L-REF-01..06 (5 góc 2A+2B, Overlay 50/50 khóa bệ đá, 16:9 RT, turnaround-first)
 │   ├── pbr-and-weathering-lessons.md # L-PBR-01..07 (weathering, eave trim lock, ASTC, _MainTex_ST, continuous curbs, WeatheredArch 0-tri)
 │   ├── layout-spatial-lessons.md     # L-LAY-01..11 (world3d, plausibility, road-graph, frontage, 4-angle turntable, wall/fence seams)
@@ -48,14 +48,14 @@ unity-agent-workflow/
 │   └── com.vanch.u3d-workflow.urp/  # 5 shaders URP 6: TerrainAntiTile, TerrainGrassBlended, FoliageCutout, WeatheredArch, OrthoSafeMist
 ├── scripts/                     # Out-of-Assets CLI tools (0 Domain Reload, chạy với mọi --project-path)
 │   ├── README.md
-│   ├── tool-registry.json       # ★ Danh mục 17 tool đã kiểm định (<= 4 KB) tự bơm vào prompt Builder theo role
-│   ├── orchestrator/            # ★ Điều phối Dual-Mode UI + CLI (run_pipeline.ps1, qa_precheck.py 0-token, runners/, config/, schemas/, qa-skills/)
-│   ├── blender/                 # Thư viện u3d_blender_lib/ + blender_asset_template.py (Cycles PBR + 3-LOD FBX + studio render)
-│   ├── python/                  # 17 công cụ Python (validate_pack, u3d_pretool_guard, lint_shaders, index/query_ref_catalog, rectify, image_to_pbr, ...)
+│   ├── tool-registry.json       # ★ Danh mục 27 tool đã kiểm định (<= 7 KB) tự bơm vào prompt Builder theo role
+│   ├── orchestrator/            # ★ Điều phối Dual-Mode UI + CLI + DAG + Batch (run_pipeline.ps1, dag_scheduler.py, batch_runner.py, qa_precheck.py 0-token, 10 roles / 7 qa-skills)
+│   ├── blender/                 # Thư viện u3d_blender_lib/ (incl. arch_primitives.py) + blender_asset_template.py (Cycles PBR + 3-LOD FBX + studio render)
+│   ├── python/                  # 19 công cụ Python (validate_pack, u3d_pretool_guard, intake_map_folder, register_shared_asset, lint_shaders, overlay_compare, ...)
 │   └── unity/
 │       ├── Checks/              # 6 C# Checks ngoài Assets/ (BootstrapAiSandbox, VerifySceneGeometry, IndexAssetLibrary, ExportAiAssetReport, AuditMobileBudget, SampleSceneProbe)
 │       └── Tools/               # 4 C# Tools ngoài Assets/: AssetStudyTools, LevelAssemblyTools, FloraAndTerrainTools, QaCaptureAndInspectTools
-└── docs/                        # Đặc tả v4.4 (NEW_PROJECT_SETUP, AGY_DISPATCH_BRIDGE, WORKFLOW_V4_UPGRADE_PLAN, ...) + mẫu khởi tạo dự án
+└── docs/                        # Đặc tả v4.7 (NEW_PROJECT_SETUP, AGY_DISPATCH_BRIDGE, WORKFLOW_V4_5_TO_V4_7_HANDOFF_REPORT, ...) + mẫu khởi tạo dự án
     ├── NEW_PROJECT_SETUP.md     # ★ Hướng dẫn đầy đủ setup dự án Unity 6 mới (Type A/B, URP/BIRP, Plugin, UPM, Bootstrap)
     ├── PROJECT_STRUCTURE_RULES.md
     ├── MOBILE_ASSET_STANDARDS.md
@@ -131,6 +131,11 @@ Chạy tại thư mục gốc của kit sau mọi chỉnh sửa:
 ```bash
 python -B scripts/python/validate_pack.py --self-test
 python -B scripts/python/u3d_pretool_guard.py --self-test
+python -B scripts/orchestrator/qa_precheck.py --self-test
+python -B scripts/orchestrator/dag_scheduler.py --self-test
+python -B scripts/orchestrator/batch_runner.py --self-test
+python -B scripts/python/intake_map_folder.py --self-test
+python -B scripts/python/register_shared_asset.py --self-test
 python -B scripts/python/lint_shaders.py --self-test
 python -B scripts/blender/blender_asset_template.py --self-test
 python -B scripts/python/index_ref_catalog.py --self-test

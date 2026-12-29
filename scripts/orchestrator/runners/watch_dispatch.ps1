@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Unity Agent Workflow v4.4 -- Local Dispatch Watcher with Role-Scoped Builders, 0-Token Pre-QA Gate & In-Project 6-Layer Isolated Blind QA Sandbox.
+    Unity Agent Workflow v4.7 -- Local Dispatch Watcher with Role-Scoped Builders, 0-Token Pre-QA Gate, DAG Validation & In-Project 6-Layer Isolated Blind QA Sandbox.
 
 .DESCRIPTION
     Supports two dispatch contracts inside `<ProjectPath>\artifacts\dispatch\`:
@@ -29,6 +29,7 @@
 [CmdletBinding()]
 param(
     [string]$ProjectPath = "",
+    [string]$PipelinePath = "",
     [int]$PollIntervalSeconds = 2,
     [switch]$AllowAllTools,
     [switch]$CleanQaSandbox,
@@ -51,7 +52,7 @@ $DispatchDir = Join-Path $ProjectPath "artifacts\dispatch"
 $RunsRoot = Join-Path $DispatchDir "runs"
 $QuotaDir = Join-Path $DispatchDir "quota"
 $TaskJsonPath = Join-Path $DispatchDir "task.json"
-$PipelineJsonPath = Join-Path $DispatchDir "pipeline.json"
+$PipelineJsonPath = if ([string]::IsNullOrWhiteSpace($PipelinePath)) { Join-Path $DispatchDir "pipeline.json" } elseif ([System.IO.Path]::IsPathRooted($PipelinePath)) { $PipelinePath } else { Join-Path $ProjectPath $PipelinePath }
 $QuotaBeforeJsonPath = Join-Path $QuotaDir "quota-before.json"
 $QuotaAfterJsonPath = Join-Path $QuotaDir "quota-after.json"
 
@@ -62,6 +63,7 @@ $QaSessionSettingsPath = Join-Path $OrchestratorRoot "config\qa-settings.json"
 $RolesConfigPath = Join-Path $OrchestratorRoot "config\roles.json"
 $ToolRegistryPath = Join-Path $KitRoot "scripts\tool-registry.json"
 $QaPrecheckPath = Join-Path $OrchestratorRoot "qa_precheck.py"
+$DagSchedulerPath = Join-Path $OrchestratorRoot "dag_scheduler.py"
 
 foreach ($dir in @($DispatchDir, $RunsRoot, $QuotaDir)) {
     if (-not (Test-Path -LiteralPath $dir)) {
@@ -209,9 +211,13 @@ $AllowedAuditNames = @(
     "grass-report.json",
     "budget.json",
     "playmode-snapshot.json",
-    "ai-asset-report.md"
+    "ai-asset-report.md",
+    "calibration.json",
+    "camera-calibration.json",
+    "placement-catalog.json",
+    "geo.json"
 )
-$AllowedAuditSuffixes = @("-stats.json", "-audit.json", "-report.json", "-snapshot.json", "-metrics.json")
+$AllowedAuditSuffixes = @("-stats.json", "-audit.json", "-report.json", "-snapshot.json", "-metrics.json", "-calibration.json")
 
 function Test-ModelHasPinnedEffort {
     param([string]$ModelName)
@@ -362,7 +368,8 @@ function Invoke-AgyBuilder {
         [string]$OutResultPath,
         [string]$OutStderrPath,
         [string]$RoleName = "",
-        [object]$RoleMeta = $null
+        [object]$RoleMeta = $null,
+        [string]$QaFeedbackFile = ""
     )
 
     if ([string]::IsNullOrWhiteSpace($Mode) -and $null -ne $RoleMeta -and $RoleMeta.PSObject.Properties["mode"]) {
@@ -416,7 +423,11 @@ function Invoke-AgyBuilder {
         $roleContract += "] "
     }
     $toolsBlock = Get-RoleVerifiedToolsBlock -RoleName $RoleName
-    $promptText = "${roleContract}Execute the dispatched task in '$taskFileForPrompt' (taskId: $StepId). Follow rules/AGENTS.md strictly (Blender-only for all 3D mesh generation, zero C# procedural meshes; use `$env:BLENDER_BIN` or `blender`), load ONLY the allowed kit skills, official Unity plugin skills, and lessons, run all required checks, and return ONLY a valid JSON object matching the provided schema.${toolsBlock}"
+    $qaRetryBlock = ""
+    if (-not [string]::IsNullOrWhiteSpace($QaFeedbackFile) -and (Test-Path -LiteralPath $QaFeedbackFile)) {
+        $qaRetryBlock = " CRITICAL AUTO-RETRY QA FEEDBACK: The previous attempt FAILED Blind QA. Read '$QaFeedbackFile' FIRST and fix ALL listed blocker/major defects (and minor defects if quick) surgically while preserving everything that already passed, then re-run all required audits/captures."
+    }
+    $promptText = "${roleContract}Execute the dispatched task in '$taskFileForPrompt' (taskId: $StepId).${qaRetryBlock} Follow rules/AGENTS.md strictly (Blender-only for all 3D mesh generation, zero C# procedural meshes; use `$env:BLENDER_BIN` or `blender`), load ONLY the allowed kit skills, official Unity plugin skills, and lessons, run all required checks, and return ONLY a valid JSON object matching the provided schema.${toolsBlock}"
 
     $argsList = [System.Collections.Generic.List[string]]::new()
     $argsList.Add("-p"); $argsList.Add($promptText)
@@ -829,6 +840,7 @@ function Invoke-IsolatedBlindQa {
 
     $verdict = "FAIL"
     $summary = "Blind QA execution failed (exitCode=$exitCode)."
+    $defects = @()
     if ($exitCode -eq 0 -and -not [string]::IsNullOrWhiteSpace($qaRawOut)) {
         try {
             $parsed = $qaRawOut | ConvertFrom-Json
@@ -838,6 +850,9 @@ function Invoke-IsolatedBlindQa {
             }
             if ($payload.PSObject.Properties["summary"]) {
                 $summary = [string]$payload.summary
+            }
+            if ($payload.PSObject.Properties["defects"] -and $null -ne $payload.defects) {
+                $defects = @($payload.defects)
             }
         } catch {
             $verdict = "FAIL"
@@ -853,11 +868,12 @@ function Invoke-IsolatedBlindQa {
         durationSeconds = [math]::Round($sw.Elapsed.TotalSeconds, 2)
         modelUsed = $qaModel
         summary = $summary
+        defects = $defects
     }
 }
 
 Write-Host "============================================================" -ForegroundColor DarkCyan
-Write-Host " Unity Agent Workflow v4.4 - Orchestrator & Blind QA Watcher" -ForegroundColor Cyan
+Write-Host " Unity Agent Workflow v4.7 - Orchestrator & Blind QA Watcher" -ForegroundColor Cyan
 Write-Host " Kit Root     : $KitRoot"
 Write-Host " Project Path : $ProjectPath"
 Write-Host " agy CLI      : $AgyExe"
@@ -902,7 +918,7 @@ while ($true) {
             $didWork = $true
             $rolesCfg = Get-RolesConfig
             $pipeId = if ($pipe.PSObject.Properties["pipelineId"]) { [string]$pipe.pipelineId } else { "pipe-$(Get-Date -Format 'yyyyMMdd-HHmmss')" }
-            Write-Host "`n[$(Get-Date -Format 'HH:mm:ss')] Picked up v4.4 pipeline: $pipeId" -ForegroundColor Green
+            Write-Host "`n[$(Get-Date -Format 'HH:mm:ss')] Picked up v4.7 pipeline: $pipeId" -ForegroundColor Green
 
             $pipe | Add-Member -NotePropertyName "status" -NotePropertyValue "running" -Force
             $pipe | Add-Member -NotePropertyName "runner" -NotePropertyValue "cli-watch_dispatch" -Force
@@ -923,9 +939,84 @@ while ($true) {
                 } elseif ($null -ne $rolesCfg -and $rolesCfg.PSObject.Properties["defaultMaxQaRetries"]) {
                     [int]$rolesCfg.defaultMaxQaRetries
                 } else { 2 }
+                $failPolicy = if ($pipe.PSObject.Properties["failPolicy"] -and $pipe.failPolicy) { [string]$pipe.failPolicy } else { "cancel-dependents" }
 
-                foreach ($step in $pipe.steps) {
-                    if ($step.PSObject.Properties["status"] -and $step.status -eq "done") { continue }
+                # v4.5 Fail-Fast 0-Token DAG Validation (cycles & missing dependsOn)
+                $effectiveDeps = @{}
+                if ($PythonExe -and (Test-Path -LiteralPath $DagSchedulerPath)) {
+                    $dagCheckRaw = & $PythonExe -B $DagSchedulerPath --validate $PipelineJsonPath 2>&1
+                    if ($LASTEXITCODE -ne 0) {
+                        throw "Invalid DAG in $PipelineJsonPath : $dagCheckRaw"
+                    }
+                    try {
+                        $dagObj = ($dagCheckRaw -join "`n") | ConvertFrom-Json
+                        if ($null -ne $dagObj -and $dagObj.PSObject.Properties["effectiveDeps"] -and $null -ne $dagObj.effectiveDeps) {
+                            foreach ($prop in $dagObj.effectiveDeps.PSObject.Properties) {
+                                $effectiveDeps[$prop.Name] = @($prop.Value)
+                            }
+                        }
+                    } catch {}
+                }
+
+                $stepMap = @{}
+                $anyExplicitDeps = $false
+                foreach ($stItem in $pipe.steps) {
+                    $stepMap[[string]$stItem.stepId] = $stItem
+                    if ($stItem.PSObject.Properties["dependsOn"] -and $null -ne $stItem.dependsOn) { $anyExplicitDeps = $true }
+                }
+                if ($effectiveDeps.Count -eq 0) {
+                    $prevStepId = ""
+                    foreach ($stItem in $pipe.steps) {
+                        $sidKey = [string]$stItem.stepId
+                        if ($anyExplicitDeps) {
+                            $effectiveDeps[$sidKey] = if ($stItem.PSObject.Properties["dependsOn"] -and $null -ne $stItem.dependsOn) { @($stItem.dependsOn | ForEach-Object { [string]$_ }) } else { @() }
+                        } else {
+                            $effectiveDeps[$sidKey] = if ($prevStepId) { @($prevStepId) } else { @() }
+                        }
+                        $prevStepId = $sidKey
+                    }
+                }
+
+                # Topological DAG loop: pick next queued step whose dependencies are ALL done (order-independent)
+                $terminalFailStates = @("failed", "qa_failed", "needs_human", "blocked", "partial", "blocked_by_dep")
+                while ($true) {
+                    $step = $null
+                    $markedBlocked = $false
+                    foreach ($cand in $pipe.steps) {
+                        $curSt = if ($cand.PSObject.Properties["status"] -and $cand.status) { [string]$cand.status } else { "queued" }
+                        if ($curSt -ne "queued") { continue }
+                        $candId = [string]$cand.stepId
+                        $depsForCand = if ($effectiveDeps.ContainsKey($candId)) { @($effectiveDeps[$candId]) } else { @() }
+                        $failedDep = ""
+                        $allDone = $true
+                        foreach ($depId in $depsForCand) {
+                            $depObj = $stepMap[[string]$depId]
+                            $depSt = if ($null -ne $depObj -and $depObj.PSObject.Properties["status"] -and $depObj.status) { [string]$depObj.status } else { "queued" }
+                            if ($depSt -in $terminalFailStates) {
+                                $failedDep = [string]$depId
+                                $allDone = $false
+                                break
+                            }
+                            if ($depSt -ne "done") {
+                                $allDone = $false
+                            }
+                        }
+                        if ($failedDep) {
+                            $cand | Add-Member -NotePropertyName "status" -NotePropertyValue "blocked_by_dep" -Force
+                            $cand | Add-Member -NotePropertyName "blockedBy" -NotePropertyValue $failedDep -Force
+                            Save-JsonAtomic -Path $PipelineJsonPath -Object $pipe
+                            $markedBlocked = $true
+                            continue
+                        }
+                        if ($allDone) {
+                            $step = $cand
+                            break
+                        }
+                    }
+                    if ($null -eq $step) {
+                        if ($markedBlocked) { continue }
+                        break
+                    }
                     $sId = [string]$step.stepId
                     $sRole = if ($step.PSObject.Properties["role"]) { [string]$step.role } else { "" }
                     $roleMeta = Get-RoleMeta -RolesCfg $rolesCfg -RoleName $sRole
@@ -942,66 +1033,120 @@ while ($true) {
                     }
                     $pairedQa = if ($null -ne $roleMeta -and $roleMeta.PSObject.Properties["pairedQa"]) { [string]$roleMeta.pairedQa } else { "" }
 
-                    $attemptInfo = New-AttemptDir -RunsRootDir $RunsRoot -StepId $sId
-                    $step | Add-Member -NotePropertyName "status" -NotePropertyValue "running" -Force
-                    $step | Add-Member -NotePropertyName "startedAt" -NotePropertyValue (Get-Date -Format "o") -Force
-                    $step | Add-Member -NotePropertyName "lastAttemptDir" -NotePropertyValue $attemptInfo.relPath -Force
-                    Save-JsonAtomic -Path $PipelineJsonPath -Object $pipe
+                    $autoRetryOnQaFail = if ($pipe.PSObject.Properties["autoRetryOnQaFail"] -and $null -ne $pipe.autoRetryOnQaFail) { [bool]$pipe.autoRetryOnQaFail } else { $false }
+                    $qaFeedbackPath = ""
+                    $stepHalted = $false
 
-                    $stepResultPath = Join-Path $attemptInfo.path "builder-result.json"
-                    $stepStderrPath = Join-Path $attemptInfo.path "builder.stderr.log"
-                    $bRes = Invoke-AgyBuilder -StepId $sId -ExecProjectPath $execProjectPath -TaskFileRel $sTaskFile -TaskPrompt $sTaskPrompt -AttemptPath $attemptInfo.path -Mode $sMode -Effort $sEffort -Model $sModel -Timeout $defaultTimeout -ExtraAddDirs $extraDirs -OutResultPath $stepResultPath -OutStderrPath $stepStderrPath -RoleName $sRole -RoleMeta $roleMeta
+                    while ($true) {
+                        $attemptInfo = New-AttemptDir -RunsRootDir $RunsRoot -StepId $sId
+                        $prevQaFails = if ($step.PSObject.Properties["qaFailCount"] -and $null -ne $step.qaFailCount) { [int]$step.qaFailCount } else { 0 }
+                        $curEffort = $sEffort
+                        if ([string]::IsNullOrWhiteSpace($curEffort) -and ($attemptInfo.number -ge 2 -or $prevQaFails -ge 1)) {
+                            $retryEff = if ($null -ne $rolesCfg -and $rolesCfg.PSObject.Properties["retryEffort"] -and $rolesCfg.retryEffort) { [string]$rolesCfg.retryEffort } else { "medium" }
+                            $curEffort = $retryEff
+                        } elseif ($prevQaFails -ge 1 -and -not [string]::IsNullOrWhiteSpace($qaFeedbackPath)) {
+                            $retryEff = if ($null -ne $rolesCfg -and $rolesCfg.PSObject.Properties["retryEffort"] -and $rolesCfg.retryEffort) { [string]$rolesCfg.retryEffort } else { "medium" }
+                            $curEffort = $retryEff
+                        }
+                        $step | Add-Member -NotePropertyName "status" -NotePropertyValue "running" -Force
+                        $step | Add-Member -NotePropertyName "startedAt" -NotePropertyValue (Get-Date -Format "o") -Force
+                        $step | Add-Member -NotePropertyName "lastAttemptDir" -NotePropertyValue $attemptInfo.relPath -Force
+                        Save-JsonAtomic -Path $PipelineJsonPath -Object $pipe
 
-                    $step | Add-Member -NotePropertyName "builderStatus" -NotePropertyValue $bRes.status -Force
-                    $step | Add-Member -NotePropertyName "builderModel" -NotePropertyValue $bRes.modelUsed -Force
-                    $step | Add-Member -NotePropertyName "builderDurationSeconds" -NotePropertyValue $bRes.durationSeconds -Force
-                    $step | Add-Member -NotePropertyName "resultFile" -NotePropertyValue "$($attemptInfo.relPath)/builder-result.json" -Force
-                    if ($bRes.error) { $step | Add-Member -NotePropertyName "builderError" -NotePropertyValue $bRes.error -Force }
+                        $stepResultPath = Join-Path $attemptInfo.path "builder-result.json"
+                        $stepStderrPath = Join-Path $attemptInfo.path "builder.stderr.log"
+                        $bRes = Invoke-AgyBuilder -StepId $sId -ExecProjectPath $execProjectPath -TaskFileRel $sTaskFile -TaskPrompt $sTaskPrompt -AttemptPath $attemptInfo.path -Mode $sMode -Effort $curEffort -Model $sModel -Timeout $defaultTimeout -ExtraAddDirs $extraDirs -OutResultPath $stepResultPath -OutStderrPath $stepStderrPath -RoleName $sRole -RoleMeta $roleMeta -QaFeedbackFile $qaFeedbackPath
 
-                    if ($bRes.status -ne "done") {
-                        $step | Add-Member -NotePropertyName "status" -NotePropertyValue $bRes.status -Force
+                        $step | Add-Member -NotePropertyName "builderStatus" -NotePropertyValue $bRes.status -Force
+                        $step | Add-Member -NotePropertyName "builderModel" -NotePropertyValue $bRes.modelUsed -Force
+                        $step | Add-Member -NotePropertyName "builderEffort" -NotePropertyValue $bRes.effortUsed -Force
+                        $step | Add-Member -NotePropertyName "builderDurationSeconds" -NotePropertyValue $bRes.durationSeconds -Force
+                        $step | Add-Member -NotePropertyName "resultFile" -NotePropertyValue "$($attemptInfo.relPath)/builder-result.json" -Force
+                        if ($bRes.error) { $step | Add-Member -NotePropertyName "builderError" -NotePropertyValue $bRes.error -Force }
+
+                        if ($bRes.status -ne "done") {
+                            $step | Add-Member -NotePropertyName "status" -NotePropertyValue $bRes.status -Force
+                            $step | Add-Member -NotePropertyName "finishedAt" -NotePropertyValue (Get-Date -Format "o") -Force
+                            $pipeStatus = $bRes.status
+                            $pipeExitCode = $bRes.exitCode
+                            Save-JsonAtomic -Path $PipelineJsonPath -Object $pipe
+                            $stepHalted = $true
+                            break
+                        }
+
+                        # Run Per-Stage 6-Layer Isolated Blind QA Gate (persisted in runs/<stepId>/attempt-XX/qa-sandbox/)
+                        if ($step.PSObject.Properties["qa"] -and $null -ne $step.qa) {
+                            $qaRes = Invoke-IsolatedBlindQa -StepId $sId -ExecProjectPath $execProjectPath -QaSpec $step.qa -FallbackQaRole $pairedQa -PipelineQaModel $pipelineQaModel -DefaultModel $sModel -RolesCfg $rolesCfg -AttemptInfo $attemptInfo -BuilderArtifacts $bRes.qaArtifacts
+                            $step | Add-Member -NotePropertyName "qaVerdict" -NotePropertyValue $qaRes.verdict -Force
+                            $step | Add-Member -NotePropertyName "qaModel" -NotePropertyValue $qaRes.modelUsed -Force
+                            $step | Add-Member -NotePropertyName "qaDurationSeconds" -NotePropertyValue $qaRes.durationSeconds -Force
+                            $step | Add-Member -NotePropertyName "qaReportFile" -NotePropertyValue "$($attemptInfo.relPath)/qa-report.json" -Force
+                            $step | Add-Member -NotePropertyName "qaSandboxDir" -NotePropertyValue $qaRes.sandboxRelPath -Force
+                            $step | Add-Member -NotePropertyName "qaSummary" -NotePropertyValue $qaRes.summary -Force
+
+                            if ($qaRes.verdict -ne "PASS") {
+                                $failCount = if ($step.PSObject.Properties["qaFailCount"] -and $null -ne $step.qaFailCount) { [int]$step.qaFailCount + 1 } else { 1 }
+                                $step | Add-Member -NotePropertyName "qaFailCount" -NotePropertyValue $failCount -Force
+                                $hitCap = ($maxQaRetries -gt 0 -and $failCount -ge $maxQaRetries)
+
+                                if ($autoRetryOnQaFail -and -not $hitCap) {
+                                    $fbLines = [System.Collections.Generic.List[string]]::new()
+                                    $fbLines.Add("# Blind QA Auto-Retry Feedback (Step: $sId | Fail $failCount/$maxQaRetries | From: $($attemptInfo.relPath))")
+                                    $fbLines.Add("")
+                                    $fbLines.Add("## QA Summary")
+                                    $fbLines.Add($qaRes.summary)
+                                    $fbLines.Add("")
+                                    $fbLines.Add("## Required Defect Fixes")
+                                    if ($null -ne $qaRes.defects -and $qaRes.defects.Count -gt 0) {
+                                        foreach ($d in $qaRes.defects) {
+                                            $dId = if ($d.PSObject.Properties["id"]) { [string]$d.id } else { "DEF" }
+                                            $dSev = if ($d.PSObject.Properties["severity"]) { [string]$d.severity } else { "major" }
+                                            $dReg = if ($d.PSObject.Properties["region"]) { [string]$d.region } else { "" }
+                                            $dObs = if ($d.PSObject.Properties["observed"]) { [string]$d.observed } else { "" }
+                                            $dExp = if ($d.PSObject.Properties["expected"]) { [string]$d.expected } else { "" }
+                                            $dFix = if ($d.PSObject.Properties["fixHint"]) { [string]$d.fixHint } else { "" }
+                                            $fbLines.Add("### [$dId] ($dSev) -- $dReg")
+                                            $fbLines.Add("- **Observed:** $dObs")
+                                            $fbLines.Add("- **Expected:** $dExp")
+                                            $fbLines.Add("- **Fix Hint:** $dFix")
+                                            $fbLines.Add("")
+                                        }
+                                    } else {
+                                        $fbLines.Add("- Inspect $($attemptInfo.relPath)/qa-report.json and resolve all reported failures.")
+                                    }
+                                    $qaFeedbackPath = Join-Path $attemptInfo.path "qa-feedback.md"
+                                    [System.IO.File]::WriteAllText($qaFeedbackPath, ($fbLines -join "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
+                                    Write-Host "[$(Get-Date -Format 'HH:mm:ss')] [BlindQA:$sId] FAIL ($failCount/$maxQaRetries) -> auto-pushing defects back to Builder ($qaFeedbackPath)" -ForegroundColor Yellow
+                                    $step | Add-Member -NotePropertyName "qaNextAction" -NotePropertyValue "Auto-retrying Builder with Blind QA feedback ($failCount/$maxQaRetries)." -Force
+                                    Save-JsonAtomic -Path $PipelineJsonPath -Object $pipe
+                                    continue
+                                }
+
+                                $failState = if ($hitCap) { "needs_human" } else { "qa_failed" }
+                                $failMsg = if ($hitCap) {
+                                    "Blind QA failed $failCount/$maxQaRetries attempts -> circuit breaker tripped; escalate to user via ask_question."
+                                } else {
+                                    "Blind QA failed ($failCount/$maxQaRetries) -> Orchestrator should patch task and requeue step."
+                                }
+                                Write-Host "[$(Get-Date -Format 'HH:mm:ss')] [BlindQA:$sId] FAIL ($failCount/$maxQaRetries) -> $failState" -ForegroundColor Red
+                                $step | Add-Member -NotePropertyName "status" -NotePropertyValue $failState -Force
+                                $step | Add-Member -NotePropertyName "qaNextAction" -NotePropertyValue $failMsg -Force
+                                $step | Add-Member -NotePropertyName "finishedAt" -NotePropertyValue (Get-Date -Format "o") -Force
+                                $pipeStatus = $failState
+                                $pipeExitCode = if ($hitCap) { 4 } else { 3 }
+                                Save-JsonAtomic -Path $PipelineJsonPath -Object $pipe
+                                $stepHalted = $true
+                                break
+                            }
+                            Write-Host "[$(Get-Date -Format 'HH:mm:ss')] [BlindQA:$sId] PASS ($($qaRes.durationSeconds)s, model=$($qaRes.modelUsed))" -ForegroundColor Green
+                        }
+
+                        $step | Add-Member -NotePropertyName "status" -NotePropertyValue "done" -Force
                         $step | Add-Member -NotePropertyName "finishedAt" -NotePropertyValue (Get-Date -Format "o") -Force
-                        $pipeStatus = $bRes.status
-                        $pipeExitCode = $bRes.exitCode
                         Save-JsonAtomic -Path $PipelineJsonPath -Object $pipe
                         break
                     }
-
-                    # Run Per-Stage 6-Layer Isolated Blind QA Gate (persisted in runs/<stepId>/attempt-XX/qa-sandbox/)
-                    if ($step.PSObject.Properties["qa"] -and $null -ne $step.qa) {
-                        $qaRes = Invoke-IsolatedBlindQa -StepId $sId -ExecProjectPath $execProjectPath -QaSpec $step.qa -FallbackQaRole $pairedQa -PipelineQaModel $pipelineQaModel -DefaultModel $sModel -RolesCfg $rolesCfg -AttemptInfo $attemptInfo -BuilderArtifacts $bRes.qaArtifacts
-                        $step | Add-Member -NotePropertyName "qaVerdict" -NotePropertyValue $qaRes.verdict -Force
-                        $step | Add-Member -NotePropertyName "qaModel" -NotePropertyValue $qaRes.modelUsed -Force
-                        $step | Add-Member -NotePropertyName "qaDurationSeconds" -NotePropertyValue $qaRes.durationSeconds -Force
-                        $step | Add-Member -NotePropertyName "qaReportFile" -NotePropertyValue "$($attemptInfo.relPath)/qa-report.json" -Force
-                        $step | Add-Member -NotePropertyName "qaSandboxDir" -NotePropertyValue $qaRes.sandboxRelPath -Force
-                        $step | Add-Member -NotePropertyName "qaSummary" -NotePropertyValue $qaRes.summary -Force
-
-                        if ($qaRes.verdict -ne "PASS") {
-                            $failCount = if ($step.PSObject.Properties["qaFailCount"] -and $null -ne $step.qaFailCount) { [int]$step.qaFailCount + 1 } else { 1 }
-                            $step | Add-Member -NotePropertyName "qaFailCount" -NotePropertyValue $failCount -Force
-                            $hitCap = ($maxQaRetries -gt 0 -and $failCount -ge $maxQaRetries)
-                            $failState = if ($hitCap) { "needs_human" } else { "qa_failed" }
-                            $failMsg = if ($hitCap) {
-                                "Blind QA failed $failCount/$maxQaRetries attempts -> circuit breaker tripped; escalate to user via ask_question."
-                            } else {
-                                "Blind QA failed ($failCount/$maxQaRetries) -> Orchestrator should patch task and requeue step."
-                            }
-                            Write-Host "[$(Get-Date -Format 'HH:mm:ss')] [BlindQA:$sId] FAIL ($failCount/$maxQaRetries) -> $failState" -ForegroundColor Red
-                            $step | Add-Member -NotePropertyName "status" -NotePropertyValue $failState -Force
-                            $step | Add-Member -NotePropertyName "qaNextAction" -NotePropertyValue $failMsg -Force
-                            $step | Add-Member -NotePropertyName "finishedAt" -NotePropertyValue (Get-Date -Format "o") -Force
-                            $pipeStatus = $failState
-                            $pipeExitCode = if ($hitCap) { 4 } else { 3 }
-                            Save-JsonAtomic -Path $PipelineJsonPath -Object $pipe
-                            break
-                        }
-                        Write-Host "[$(Get-Date -Format 'HH:mm:ss')] [BlindQA:$sId] PASS ($($qaRes.durationSeconds)s, model=$($qaRes.modelUsed))" -ForegroundColor Green
-                    }
-
-                    $step | Add-Member -NotePropertyName "status" -NotePropertyValue "done" -Force
-                    $step | Add-Member -NotePropertyName "finishedAt" -NotePropertyValue (Get-Date -Format "o") -Force
-                    Save-JsonAtomic -Path $PipelineJsonPath -Object $pipe
+                    if ($stepHalted -and $failPolicy -eq "halt-all") { break }
                 }
             } catch {
                 $pipeStatus = "failed"

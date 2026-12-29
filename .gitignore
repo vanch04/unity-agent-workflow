@@ -1,8 +1,9 @@
-# Local sandbox / test Unity projects & local heavy ref libraries (root-anchored!)
+# Local sandbox / test Unity projects, private orchestrator notes & local heavy ref libraries (root-anchored!)
 /projects/
 /samples/
 /references/
 /data/
+/.orchestrator-brain/
 
 # Explicitly protect AI agent kit, docs, skills, lessons, references, scripts & samples
 !AGENTS.md
@@ -33,10 +34,14 @@ Thumbs.db
 *.pem
 *.ulf
 
-# Transient dispatch runtime files (all schemas now live under scripts/orchestrator/schemas/)
+# Transient dispatch & intake runtime files (all schemas now live under scripts/orchestrator/schemas/)
+artifacts/intake/
 artifacts/dispatch/task.json
 artifacts/dispatch/task.md
 artifacts/dispatch/pipeline.json
+artifacts/dispatch/batch-queue.json
+artifacts/dispatch/pipelines/
+artifacts/dispatch/steps/
 artifacts/dispatch/result.json
 artifacts/dispatch/result-*.json
 artifacts/dispatch/last-run.stderr.log

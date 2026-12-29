@@ -1,68 +1,57 @@
-# Tier 3 Lessons — Architectural Mesh, Compound Roofs & UV Craft (`L-MESH-01..13`)
+# Tier 3 Lessons — Architectural Mesh, Compound Roofs & UV Craft (`L-MESH-01..18`)
 
-> On-demand reference for `u3d-mesh-architecture`. Style-specific ornaments/motifs live in `lessons/arch-styles/<style>.md`.
+> On-demand reference for `u3d-mesh-architecture`. Style motifs live in `lessons/arch-styles/<style>.md`.
 
-## `L-MESH-01` — Interior / Buried Roof Fascia Slicing Adjacent Roofs
-- **Cause:** Floating upper eaves above lower valleys and emitting full perimeter fascia quads on buried edges.
-- **Fix:** Seat upper roof edges cleanly below intersecting valleys and gate fascia quads with per-edge flags (`addFrontFascia` / `addRearFascia`) so buried edges emit no fascia.
-- **Check:** Porch/valley junctions and rear elevations show zero fascia bars slicing neighboring roofs.
+## `L-MESH-01` — Buried Roof Fascia Slicing Adjacent Roofs
+- **Fix:** Seat upper eaves cleanly below intersecting valleys; gate fascia quads with per-edge flags (`addFrontFascia`/`addRearFascia`) so buried edges emit zero fascia.
 
 ## `L-MESH-02` — Bilateral Gable Symmetry & 45° Valley-Mitered T-Junctions
-- **Cause:** Shortening one gable slope to dodge an adjacent wing (`innerSpan != outerSpan`) or dropping straight rectangular transverse roofs between perpendicular wings.
-- **Fix:** Keep paired gable slopes 100% symmetric (`leftSpan == rightSpan`, matching pitch/sag). Taper T-junction transverse roofs along the 45° valley plane (`halfW(t) = Lerp(ridgeHalfW, eaveHalfW, t)`) so ridges bury `15–25 cm` inside wing slopes with world-axis tile UVs.
-- **Check:** Valleys are watertight with symmetric gables and zero sky slits.
+- **Fix:** Keep paired gables symmetric (`leftSpan == rightSpan`). Taper T-junction transverse roofs along the 45° valley plane (`halfW(t) = Lerp(ridgeHalfW, eaveHalfW, t)`) burying ridges `15–25 cm` inside wing slopes with world-axis tile UVs.
 
-## `L-MESH-03` — Multi-Segment Curved Soffits & Surface-Sampled Attachments (`Pt(u, t)`)
-- **Cause:** Bridging curved undersides with a single flat chord quad (tearing dark triangular flaps below concave eaves) or placing rafters/brackets at fixed `Y`.
-- **Fix:** Step underside soffits across every `vSegs` station (`Pt(s, t_j, -thick)`) and sample rafters, brackets, and fascia directly from `Pt(u, t)` along the interior eave span.
-- **Check:** Low-angle corner close-ups show clean curved soffits and zero floating rafters/brackets.
+## `L-MESH-03` — Multi-Segment Curved Soffits & `Pt(u, t)` Attachments
+- **Fix:** Step underside soffits across every `vSegs` station (`Pt(s, t_j, -thick)`) and sample rafters, brackets, and fascia directly from `Pt(u, t)` — never bridge concave eaves with 1 flat chord quad.
 
-## `L-MESH-04` — Continuous Swept Eave Tips & Sculpted Ornaments Over Blunt Stubs
-- **Cause:** Appending untapered rectangular corner sticks or primitive cones/pyramids instead of continuous profiles and style-authentic details.
-- **Fix:** Sweep corner eave tips as a continuous 2–3 segment tapering curve from the eave slope to the curled tip; derive gable pendants and ridge ornaments from `lessons/arch-styles/<style>.md` within the LOD0 budget.
-- **Check:** Corner and gable close-ups read as sculpted silhouettes with zero disconnected blocks.
+## `L-MESH-04` — Continuous Swept Eave Tips & Sculpted Ornaments
+- **Fix:** Sweep corner eave tips as a continuous 2–3 segment tapering curve from eave slope to curled tip; derive gable pendants/ridge finials from `lessons/arch-styles/<style>.md` (no blunt sticks/primitive cones).
 
 ## `L-MESH-05` — World-Meter Planar Masonry UVs
-- **Cause:** Mapping fixed `[0..1]` UV intervals onto plinths, stair treads/risers, and sloped kerbs of varying physical dimensions.
-- **Fix:** Project all stone/masonry faces in uniform world meters (`u = along * uvPerMeter`, `v = heightOrDepth * uvPerMeter`, using true `p.y` on sloped kerbs) on dedicated square masonry textures.
-- **Check:** Plinths, steps, and kerbs share uniform 1:1 brick/stone proportions with zero diagonal shear.
+- **Fix:** Project all stone/masonry faces in uniform world meters (`u = along * uvPerMeter`, `v = heightOrDepth * uvPerMeter`, using true `p.y` on sloped kerbs) on dedicated square masonry textures (zero diagonal shear).
 
 ## `L-MESH-06` — Unity 6 GPU-Safe In-Place Mesh Baking & Prefab Hygiene
-- **Cause:** Calling `DeleteAsset`+`CreateAsset` (breaks Prefab GUIDs), setting deprecated `OccluderStatic` (`CS0618` in Unity `6000.7`), or parenting Study ground slabs inside Prefabs.
-- **Fix:** Update existing meshes in place (`existing.Clear()` → buffers + per-submesh `SetTriangles` → `RecalculateTangents/Bounds` → `UploadMeshData(false)` → `SetDirty`), use `BatchingStatic | ReflectionProbeStatic | ContributeGI`, and keep Study helpers outside Prefabs.
-- **Check:** `script run` reports 0 diagnostics and `AssetStudyTools.AuditPrefabGeometryJson` returns `passed: true`.
+- **Fix:** Update meshes in place (`existing.Clear()` → buffers + `SetTriangles` → `RecalculateTangents/Bounds` → `UploadMeshData(false)` → `SetDirty`) to preserve Prefab GUIDs; use `BatchingStatic | ReflectionProbeStatic | ContributeGI` (never deprecated `OccluderStatic`); keep Study slabs outside Prefabs.
 
 ## `L-MESH-07` — World-Parallel Roof Tile UVs & Curve-Matched Gable Pediments
-- **Cause:** Mapping uniform `u ∈ [0..1]` across trapezoidal/hipped roof quads (causes diagonal GPU S-waviness) or placing straight triangle pediments beneath concave eaves.
 - **Fix:** Derive roof tile `U` from world `X/Z` (`(p.x + halfW) * colsPerMeter`); keep straight gables level (`gableEndLift = 0`) with multi-segment curve-matched pediments seated `~5 cm` inside the roof slab.
-- **Check:** Hipped roof tiles run straight and parallel; gable verges show 0 mm daylight gaps.
 
 ## `L-MESH-08` — 2.5D Extruded Ornament Bevel UVs & Concave-Safe Contours
-- **Cause:** Repeating front/back border UVs across extruded thickness (barcode striping) or dropping concave (reflex) contour vertices during polygon simplification.
-- **Fix:** Assign extruded side rims a matching tileable trim material with arc-length × thickness UVs (`v ∈ [0.24..0.76]`), inset front/back face UVs `3–5%` toward centroid, and preserve reflex vertices (`image_to_pbr.py --contour-out`).
-- **Check:** 3/4 and 90° side close-ups show clean textured bevel rims with zero striping or `#808080` backdrop bleed.
+- **Fix:** Give extruded rims a tileable trim material with arc-length × thickness UVs (`v ∈ [0.24..0.76]`), inset front/back UVs `3–5%` toward centroid, and preserve reflex vertices (`image_to_pbr.py --contour-out`).
 
 ## `L-MESH-09` — Full Hip/Verge Continuity & Motif-Driven Ornamentation
-- **Cause:** Stopping hip ridge or gable verge loops 1 segment early above valleys, or improvising ornaments with crude primitives.
-- **Fix:** Run every hip ridge and verge rib `100%` (`j = 0..vSegs - 1`) into the intersecting valley; craft ornaments from ref-extracted 2.5D contours and swept curves guided by `lessons/arch-styles/<style>.md`.
-- **Check:** Valleys and eave tips show continuous unbroken ridge lines and authentic carved details.
+- **Fix:** Run every hip ridge and verge rib `100%` (`j = 0..vSegs - 1`) into intersecting valleys; build ornaments from ref-extracted 2.5D contours and swept curves.
 
-## `L-MESH-10` — Modular Semantic Component Prefabs (No Monolithic Hero Meshes)
-- **Cause:** Merging unrelated parts into one multi-submesh `.asset`, preventing artists from editing individual parts, or mirroring parts with negative scale.
-- **Fix:** Split multi-part UniqueAssets into single-material semantic child GameObjects with local pivots; reuse symmetric meshes via `rot Y = 180°` (positive scale only). Static Batching + GPU Instancing keep runtime batches identical.
-- **Check:** `AssetStudyTools.AuditPrefabGeometryJson` reports single-material semantic children and `negativeScaleNodes: []`.
+## `L-MESH-10` — Modular Semantic Component Prefabs (Positive Scale Only)
+- **Fix:** Split multi-part UniqueAssets into clean semantic child GameObjects with local pivots; mirror via `rot Y = 180°` (zero negative scales). Verify `negativeScaleNodes: []` in `AuditPrefabGeometryJson`.
 
-## `L-MESH-11` — Outward LH Winding, Parallel-Transport Splines & Coplanar Z-Fighting Audit
-- **Cause:** Inverted Unity LH winding on custom cylinders/tubes, unstable Frenet frames pinching curved limbs `180°`, missing bottom caps, or flush `0 mm` overlapping quads between adjacent parts.
-- **Fix:** Enforce outward LH winding (`invertedTriangles == 0`), use Parallel-Transport Bishop frames on curved tubes, maintain `>= 2 cm` clearance between stacked surfaces (e.g. timber over stone), and verify with `AssetStudyTools.AuditPrefabGeometryJson` + `study-Low.png` underside capture.
-- **Check:** `AuditPrefabGeometryJson` reports `invertedTriangles: 0`, `coplanarOverlaps: 0`, and `study-Low.png` shows solid undersides.
+## `L-MESH-11` — Outward LH Winding, Bishop Splines & Coplanar Z-Fighting Audit
+- **Fix:** Enforce outward LH winding (`invertedTriangles == 0`), Parallel-Transport Bishop frames on curved tubes, `>= 2 cm` clearance on stacked surfaces, and solid undersides verified in `study-Low.png`.
 
-## `L-MESH-12` — Blender 5.x Compat, `5–15 mm` Joins, Multires Cage Bake & UV Gate
-- **Cause:** Calling removed `Mesh.use_auto_smooth` or `enabled=False` BSDF inputs in Blender 5.x; stale depsgraph; `0 mm` seams leaking light; wrong Multires bake level; `0`-area cross-section UVs.
-- **Fix:** Use `u3d_blender_lib.mesh_ops` (`safe_shade_smooth`, `set_bsdf_input`, `refresh_depsgraph`, `audit_uv_coverage`) and `uv_bake.bake_multires_normal` (`levels=0`, restore `use_multires` before `bake.type`). Overlap adjoining non-coplanar parts `5–15 mm`; gate `zeroAreaUvFaces == 0`, `IoU >= 0.65`, `aspectRatioDriftPct <= 8%` via `qa_precheck.py`.
-- **Check:** `lod-stats.json` has `uvLayerCount >= 1`, `zeroAreaUvFaces == 0`, and `qa_precheck.py` passes cleanly.
+## `L-MESH-12` — Blender 5.x Compat, `5–15 mm` Joins, Multires Bake & UV Gate
+- **Fix:** Use `u3d_blender_lib.mesh_ops` (`safe_shade_smooth`, `set_bsdf_input`, `refresh_depsgraph`, `audit_uv_coverage`) and `uv_bake.bake_multires_normal` (`levels=0`, restore `use_multires` before `bake.type`). Overlap non-coplanar joins `5–15 mm`; gate `zeroAreaUvFaces == 0`, `IoU >= 0.65`, `aspectRatioDriftPct <= 8%`.
 
-## `L-MESH-13` — Pre-UV Texture Layout Inspection, Parametric Slope UVs & Trim Bands
-- **Cause:** Authoring Blender UVs blind without inspecting bound `_BaseMap` PNGs (tiling full `[0..1]` UVs across white-backdrop cutouts/baked atlases) or using world `y+z` on roofs (cancels out and smears rear slopes `~3×`).
-- **Fix:** Inspect every bound `_BaseMap` BEFORE writing UVs (`Tileable`, `TrimSheet v_band`, `FramedCutout 0..1`, or `BakedAtlas`). Reuse `u3d_blender_lib.arch_primitives` (`add_gable_thatch_roof`/`add_shed_thatch_roof`/`add_cupola_thatch_roof` for parametric eave→ridge slope UVs; `add_bishop_tube(v_band=..., uv_along_u=True)` for trim strips; `add_framed_panel` for plaques/banners; `make_textured_preview_material` for Cycles preview). Keep thatch `_MossStrength <= 0.30`.
-- **Check:** Blender textured turnaround + Unity close-ups show crisp horizontal thatch tiers front & rear and clean bone/trim UVs with zero cutout bleed.
+## `L-MESH-13` — Pre-UV Texture Inspection, Parametric Slope UVs & Trim Bands
+- **Fix:** Inspect every `_BaseMap` PNG before UV authoring (`Tileable`, `TrimSheet v_band`, `FramedCutout`, `BakedAtlas`). Reuse `u3d_blender_lib.arch_primitives` (`add_gable/shed/cupola_thatch_roof`, `add_bishop_tube(v_band=..., uv_along_u=True)`, `add_framed_panel`, `make_textured_preview_material`). Cap thatch `_MossStrength <= 0.30`.
+
+## `L-MESH-14` — Semantic LOD1/LOD2 Construction & Post-Build Token Hygiene
+- **Fix:** Never blind-decimate LOD2 (collapses columns/balustrades and spikes eaves). Strip interior props/icicles/fine lattice first; keep solid low-poly plinth, intact columns, and simplified roof shells with protected UV seams & weighted normals. Keep Blender script `< 350` lines; pass `--skip-bake` when 2K PBR maps already passed; inspect composite sheets only; combine Unity packaging + ASTC + `AuditPrefabGeometryJson` + `CaptureStudySheetJson` in 1 call.
+
+## `L-MESH-15` — Closed Concave Soffits, Safe AO Margin, Matte BIRP & `+Z` Forward
+- **Fix:** Cap hip-ridge curl to a low-slung concave arc and seal soffits/fascia tightly against the drum (0 sky gaps). Unify outward normals/caps on stair cheek stringers, keep `>= 4–8 px` UV padding at 2K, and clamp AO bake distance (0 floor/tabletop speckles). In BIRP `Standard` `_MetallicGlossMap` (`R=Metallic`, `A=1-Roughness`), enforce `R=0` and matte `A <= 0.15` (snow) / `<= 0.25` (stone/timber). Face front entrance toward Unity `+Z`.
+
+## `L-MESH-16` — Multi-LOD Submesh Parity, Trapezoid Roof UVs, Open Clerestory & Clean Overlay
+- **Fix:** Sort polygons by `material_index` (slot-0 first) identically across LOD0/1/2 and remap by material name in Unity (`ImportViaMaterialDescription` + `AddRemap`). On tapered roof sectors, scale `U` around `0.5` by true chord width `w(t) = lerp(r_eave, r_top, t)` (0 apex pinching). Cap BIRP snow `_GlossMapScale <= 0.30`, `_BumpScale <= 0.70`, albedo `<= 0.85`. Keep multi-tier lantern drums open (no inner blocker cylinder). Run `overlay_compare.py` on clean Blender ortho `*_front.png`, NEVER Unity `study-Front.png` containing the `1.70 m` mannequin.
+
+## `L-MESH-17` — Turnaround Material Decomposition, Non-Stretched Ridges & Seamless Lathes
+- **Fix:** Derive exact per-component material classes from the approved turnaround before texturing. Give hip ridges dedicated dark charcoal ceramic (`RidgeCeramic`) with uniform arc-length UVs (never a narrow roof-tile `v_band`) and seat upper ends `8–12 cm` inside the apex finial. Separate tiled masonry (plinth/stairs) from monolithic carved stone (tables/stools = mortar-free `TableStone`). Build curved stools/tables as 1 continuous lathe profile (`12+` / `10+` segs) with beveled rims (0 mid-belly seams).
+
+## `L-MESH-18` — 1-Atlas 1-Material Custom Shader, Local Box UVs & Snow-Cap Ridge Clearance
+- **Fix:** (1) Pack all decomposed `_D/_N/_M` tiles into **1 power-of-2 Atlas** (`2×2` or `4×2` in `2048×1024`), pass `tile_col_row=(col, row)` to `PartBuilder` (`UV0` tiling, `UV1` lightmap, `UV2`/`TEXCOORD2` tile coords), and bind **1 GPU-instanced custom multi-material atlas shader** (e.g., project-local `MultiMatAtlas` shader for BIRP or URP using `frac(uv0)` + half-texel inset + `tex2Dgrad` for 0 mip-bleed seams + per-tile `Metallic`/`Smoothness`/`BumpScale` = **1 Draw Call/LOD**, zero LOD slot swaps). (2) Use `PartBuilder.add_box(..., local_uv=True, rot_uv_90=True)` on rotated beams so wood grain stays strictly longitudinal. (3) Taper `snow_cap` to `0` near hip seams (`|s| -> 1`), embed ridge skirt `-2 cm` into `roof_tile`, and raise ceramic ridge spine `+5..7 cm` above snow across `TOPDOWN`, `ISO`, and `FRONT`.

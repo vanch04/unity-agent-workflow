@@ -1,8 +1,8 @@
 {
   "name": "unity-agent-workflow",
   "displayName": "Unity 6 Agent Workflow Kit",
-  "version": "4.4.0",
-  "description": "Portable v4.4 Unity 6 (URP & BIRP) level-design, Blender-only shared asset library, Unified Orchestrator with 0-token Pre-QA Gate, Verified Tool Registry, 6-Layer Persistent Blind QA Sandbox, non-destructive library ops, and Play Mode QA kit.",
+  "version": "4.7.0",
+  "description": "Portable v4.7 Unity 6 (URP & BIRP) Autonomous Map Factory: Hybrid Parallel DAG Orchestrator (10 roles, 7-stage 0-token Pre-QA + 6-Layer Blind QA Sandbox), Auto-Intake & Multi-Map Batch Queue, Blender-only shared asset library, PreToolUse safety hook, and Play Mode QA kit.",
   "logo": "assets/logo.svg",
   "author": {
     "name": "vanch04",

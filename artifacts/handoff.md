@@ -1,70 +1,55 @@
-# Session Context & Handoff — `unity-agent-workflow` (`v4.4` Clean Portable Kit)
+# Session Context & Handoff — `unity-agent-workflow` (`v4.7` Autonomous Map Factory)
 
-- **Updated:** 2026-12-28 14:28 (+07:00)
-- **Branch:** `main` (3 local commits ahead of `origin/main`: `7695f3e`, `0323744`, `c815232` + uncommitted clean-kit upgrades listed below)
-- **Kit Status:** Clean portable plugin/skill repository (**zero nested Unity sample projects**; all tests PASS).
-- **Hard Rules (User-Locked):**
-  1. **100% Blender-Only 3D Meshes** (`ZERO` C# procedural mesh generation); Unity C# strictly for JSON scene assembly, terrain/grass painting, shader/material wiring, lighting, cameras, and QA audits.
-  2. **100% `gemini-4-neon`** (zero `carbon`); control cost via effort tiering (`xhigh` / `high` / `medium`), 0-token `qa_precheck.py`, and shared reusable libraries.
-  3. **Design-First Read-Only Source Policy:** Never mutate original artist folders (`Assets/ArtResources/`, `Art/`, `Prefabs/`, `Scenes/`, `Terrain_Data/`, `Editor/`) or hand-edit `Packages/manifest.json` / `ProjectSettings/ProjectSettings.asset`; enforced both in `rules/AGENTS.md` and deterministically via `hooks.json`.
-  4. **In-Project Persistent 6-Layer Blind QA Sandbox:** `artifacts/dispatch/runs/<stepId>/attempt-XX/qa-sandbox/` shared 100% between AGY UI (`run_workflow`) and CLI (`watch_dispatch.ps1`).
-  5. **Interactive Choices & Human Gates:** Present multi-option decisions via `ask_question` UI; never commit/push without explicit user confirmation.
+- **Updated:** 2026-12-29 (+07:00)
+- **Repo:** Portable Unity 6 Agent Workflow Kit (`main`, `v4.7` clean kit — zero nested sample Unity projects, zero hardcoded machine paths)
+- **Python Auto-Detection:** `run_pipeline.ps1` (`Find-RealPython`) and `watch_dispatch.ps1` (`Resolve-PythonExecutable`) probe `$env:PYTHON_BIN`, `python`/`python3`/`py`, and installed Blender Python automatically.
 
----
+## Standing Rules (User-Locked)
+1. **100% `gemini-4-neon` (ZERO `carbon`):** Effort tiering: `high` for fresh builds, `medium` for retries (`attempt >= 2` / `qaFailCount >= 1`) and Blind QA; minimize token burn with 0-token `qa_precheck.py` and shared asset libraries.
+2. **100% Blender-Only 3D Meshes:** Zero C# procedural meshes; Unity C# strictly for JSON scene assembly, terrain/grass painting, shader/material wiring, lighting, cameras, and QA audits.
+3. **1-Atlas + 1-Material Preferred Hero Packaging (`L-MESH-18`):** Prefer 1 packed power-of-2 atlas + 1 GPU-instanced multi-material atlas shader (1 Draw Call/LOD, works on both BIRP and URP) so multi-LOD material slots never swap.
+4. **Root-Cause-First Retry:** `autoRetryOnQaFail: false` by default in `pipeline.template.json` — read `qa-report.json` and patch the exact root cause before re-dispatching (honored by both CLI and AGY UI).
+5. **Private Orchestrator Notes:** Keep machine-specific project state, local paths, and Drive folder IDs strictly inside gitignored `.orchestrator-brain/` — never commit private IDs or host paths into the portable kit.
+6. **Git Safety Gate:** Never `git commit` or `git push` without explicit user confirmation.
 
-## 1. Completed & Verified Upgrades (Ready to Commit in Working Tree)
+## 1. Completed & Verified Kit Upgrades (`v4.4 → v4.7`)
 
-### A. Blender Shared Primitives & Pre-UV Hygiene (`L-MESH-13`)
-- **NEW `scripts/blender/u3d_blender_lib/arch_primitives.py`** (exported in `__init__.py` & registered in `scripts/tool-registry.json`): `PartBuilder` with `add_box`, `add_framed_panel`, `add_cylinder`, `add_bishop_tube(..., v_band=...)`, watertight parametric-slope `add_gable_thatch_roof` / `add_shed_thatch_roof` / `add_cupola_thatch_roof` (`v_max=0.98`, `nonManifold=0`), `add_gable_triangle_wall`, and `make_textured_preview_material`.
-- **UPDATED `scripts/blender/u3d_blender_lib/studio_render.py`:** Added `_create_y0_skirt_mask()` (`mask_below_z0=True`) so `-0.40 m` terrain skirts do not distort ortho turnaround silhouettes.
-- **UPDATED `lessons/mesh-and-roof-lessons.md` & `skills/u3d-mesh-architecture/SKILL.md`:** Added **`L-MESH-13`** (mandatory Pre-UV `_BaseMap` classification: `Tileable` vs `TrimSheet v_band` vs `FramedCutout 0..1` vs `BakedAtlas`, parametric slope UVs, real texture preview in Blender).
+### A. Full Lifecycle QA Coverage & Antigravity Plugin Guard
+- **Antigravity Plugin Completion:** `hooks.json` + `scripts/python/u3d_pretool_guard.py` (33/33 tests), `plugin.json` (`4.7.0`, `logo`, `author`), `assets/logo.svg`, and `optionalExternalPlugins.chrome-devtools-plugin` for WebGL/WebGPU.
+- **7-Stage Blind QA + 0-Token Pre-QA:** Added `scripts/orchestrator/qa-skills/{qa-setup.md,qa-layout.md,qa-asset-library.md}`, expanded `qa-report-schema.json` (7 stages), added `_check_scene_setup`, `_check_level_layout`, `_check_asset_library` + stale-overlay guard in `qa_precheck.py`, updated `rules/AGENTS.md` §2.5.
+- **Blender Primitives & `L-MESH-13..18`:** `u3d_blender_lib.arch_primitives` (`PartBuilder`, `local_uv=True`, `tile_col_row` UVTile layer, parametric slope roofs, Bishop tubes), `studio_render.py` `Y=0` skirt mask, and `overlay_compare.py` border flood-fill + pure-stdlib PNG alpha + adaptive `5×5` `bg_tol`.
+- **Tool Registry & Docs Sync:** Exact C# method names & CLI flags preserved in `scripts/tool-registry.json` (`<= 7,168 B`), all skills `<= 4,500 B`, all lessons `<= 9,000 B`.
 
-### B. Pure-Stdlib `overlay_compare.py` False-Fail Fix
-- **UPDATED `scripts/python/overlay_compare.py`** (100% stdlib, `schemaVersion: 1` & existing CLI flags unchanged):
-  - Replaced global pixel thresholding in `extract_foreground_mask()` with **iterative 4-way border-connected BFS flood-fill** (`collections.deque`) so enclosed dark cores/shadows remain foreground (`1`).
-  - Added pure-stdlib PNG alpha extraction (`colorType == 6` RGBA and `colorType == 4` Grayscale+Alpha); uses `alpha >= 16` directly when `min_alpha < 250`.
-  - Added adaptive `bg_tol` using four `5×5` corner patches (`bg_tol=5.0` when `spread <= 3`, `16.0` when `spread > 3`) plus optional `--bg-tol <float>` override.
-  - Verified on `--self-test` (PASS), external dark-backdrop renders (`oni_dragon_shrine`: plinth IoU `0.81 / 0.79 / 0.82` PASS), and Xà Điện regression (`0.94 / 0.89 / 0.93` PASS).
+### B. `v4.5` Hybrid Parallel DAG Scheduler
+- **NEW `scripts/orchestrator/dag_scheduler.py`:** 0-token cycle/dependency validator, `maxParallel`, `maxBlenderParallel`, single-process `unity_lock`, `failPolicy: "cancel-dependents"|"halt-all"`, 100% backward-compatible with v4.4 sequential pipelines (4-scenario async `--self-test` PASS).
+- **UPDATED `scripts/orchestrator/runners/u3d_stage_qa_workflow.py` & `watch_dispatch.ps1`:**
+  - UI runner locks `unity_lock` across both `_unity_editor_preflight` and Unity Builder execution, releases before Blind QA, honors `autoRetryOnQaFail`, and reports skipped `"done"` steps on resume.
+  - CLI runner validates DAG via `dag_scheduler.py`, schedules steps in topological dependency order (order-independent `dependsOn`), supports `-PipelinePath`, and uses `$attemptInfo.number` cleanly under StrictMode.
+- **UPDATED `scripts/orchestrator/config/roles.json` (`4.7`) & `docs/templates/pipeline.template.json`:** 10 roles (incl. `map-director`, `scene-setup`, `level-layout`, `asset-library`, `shader-lookdev-birp`, `mobile-optimization`), 7 QA critics, `resourceLock`, `pool`.
 
-### C. Antigravity Plugin Standard Completion & `PreToolUse` Safety Guard
-- **NEW `hooks.json` + `scripts/python/u3d_pretool_guard.py` (33/33 self-tests PASS + 5/5 `cmd /c` E2E PASS):**
-  - `deny`: direct writes/edits/shell overwrites on `Packages/manifest.json`, `Packages/packages-lock.json`, `ProjectSettings/ProjectSettings.asset`, and read-only Unity source folders (`Assets/{ArtResources,Art,Prefabs,Scenes,Terrain_Data,Editor}/`), exempting `Assets/_AI_Generated/`, `AgentBuilders/`, `artifacts/`, `packages/`.
-  - `deny`: `unity ... console clear`.
-  - `ask` (Human Gate): `git push` (ignores quoted strings inside commit messages).
-- **UPDATED `plugin.json` + NEW `assets/logo.svg`:** Added `logo` (`assets/logo.svg`, 256×256 transparent SVG) and `author`.
-- **UPDATED `skills/skill-router.json` (`13,727 / 15,000 B`) & `skills/u3d-qa-release/references/build-web-and-release.md`:** Added `craft-game-floors` under `externalUnityPlugin.delegatesBySkill.u3d-qa-release`, registered `u3d_pretool_guard.py`, and added `optionalExternalPlugins.chrome-devtools-plugin` for `webgl_webgpu`.
-- **UPDATED `scripts/python/validate_pack.py`:** Enforces `plugin.json` `logo` validation, `hooks.json` schema & referenced script existence, and `optionalExternalPlugins` validation.
+### C. `v4.6` Auto-Intake & `map-director`
+- **NEW `scripts/python/intake_map_folder.py`:** Pure-stdlib PNG/JPEG/WebP dimension reader; scans `<project>/inbox/<mapId>/` (`brief.md` or `brief.txt` + images), mirrors refs to `artifacts/references/<mapId>/`, emits `intake-bundle.json` + `plan-<mapId>.md`, and optionally registers into `batch-queue.json`.
 
-### D. Unified `UI ↔ CLI` Orchestrator Live Verification & Fixes
-- Verified live bidirectional cross-resume (`UI → CLI → UI`) on `artifacts/dispatch/pipeline.json` (`sync-demo-ui-cli-v44`): UI completed Step 1 (`10s`, 0-token `qa_precheck.py` PASS) → CLI auto-skipped Step 1 and completed Step 2 (`0.16s`, 0-token `qa_precheck.py` PASS) → UI resumed and auto-skipped both steps (`0` tokens).
-- **FIXED 2 real production bugs in `scripts/orchestrator/runners/watch_dispatch.ps1`:**
-  1. `Resolve-PythonExecutable` now probes candidate execution (`python -B -c "import sys; print(sys.executable)"`) instead of blindly excluding all `*\WindowsApps\*`, properly detecting real Microsoft Store Python installs so 0-token `qa_precheck.py` works in CLI mode.
-  2. CLI Blind QA prompt now passes exact staged JSON file lists (`ref/*`, `evidence/*`) and forbids shell/Bash commands inside the read-only `allow: []` sandbox (100% parity with `u3d_stage_qa_workflow.py`).
+### D. `v4.7` Multi-Map Batch Queue & Shared Asset Library
+- **NEW `scripts/orchestrator/batch_runner.py`:** Auto-Intake, live `agy usage --json` Quota Circuit Breaker (`command.data.groups[].buckets[].remaining_fraction`, auto-locating `AGY_BIN` / `%LOCALAPPDATA%\agy\bin\agy.exe`), 0-token DAG validation on generated `map-director` pipelines, `supervised` vs `unattended-batch` modes, and per-map fault isolation emitting `artifacts/qa-runs/<mapId>/review-summary.html`.
+- **NEW `scripts/python/register_shared_asset.py`:** Copies `reusable: true` QA-passed assets into `Assets/_AI_Generated/Shared/Generated/<assetId>/` (**excluding `.meta` files** to prevent Unity duplicate GUID conflicts) and indexes them in `shared-assets-index.json`.
+- **NEW `docs/templates/batch-queue.template.json`** & **UPDATED `scripts/orchestrator/run_pipeline.ps1`:** Unified `-Mode status|cli|watch|intake|batch`.
 
-### E. Clean Portable Kit Separation (`samples/` Extracted)
-- Gracefully closed Unity Editor locking `jx3d-urp-sample` and moved `jx3d-urp-sample` + `jx3d-birp-sample` + `README.md` out of the kit repo to sibling `../samples/`.
-- Updated `.agents/skills.json` in both moved sample projects to inherit from `../../unity agent workflow/.agents/skills.json` and documented UPM package re-link commands in `../samples/README.md`.
-- Removed `samples/` from kit repo (`6,986` tracked entries deleted from working tree), added `/samples/` to `.gitignore`, cleaned all stale `samples/` references across kit docs/scripts (`0` hits remaining), and created **[docs/NEW_PROJECT_SETUP.md](../docs/NEW_PROJECT_SETUP.md)** linked from [README.md](../README.md).
+## 2. Ready-to-Run Multi-Map Factory Commands (Host PowerShell)
+Drop map folders (`brief.md` or `brief.txt` + reference images) into `<project>/inbox/<mapId>/`, then run:
+```powershell
+# 1) Scan inbox & generate intake bundles + batch-queue.json
+powershell -ExecutionPolicy Bypass -File "<kit>/scripts/orchestrator/run_pipeline.ps1" -Mode intake -ProjectPath "<project>"
 
----
+# 2) Run multi-map autonomous batch (quota breaker + fault isolation)
+powershell -ExecutionPolicy Bypass -File "<kit>/scripts/orchestrator/run_pipeline.ps1" -Mode batch -ProjectPath "<project>" -AllowAllTools
 
-## 2. Verification Status (All Green)
+# 3) Check single pipeline status + 0-token DAG validation
+powershell -ExecutionPolicy Bypass -File "<kit>/scripts/orchestrator/run_pipeline.ps1" -Mode status -ProjectPath "<project>"
+```
 
-| Check | Result |
-| :--- | :---: |
-| `python -B scripts/python/validate_pack.py --self-test` | **PASS** (18 skills, `plugin.json`, `hooks.json`, `rules/AGENTS.md`, `skill-router.json`, `.agents/skills.json`, lessons, 0 YAML, 0 broken links) |
-| `python -B scripts/python/u3d_pretool_guard.py --self-test` | **PASS** (33/33 cases + 5/5 `cmd /c` E2E) |
-| `python -B scripts/python/overlay_compare.py --self-test` | **PASS** (incl. dark-core flood-fill + RGBA/Gray+Alpha) |
-| `python -B scripts/orchestrator/qa_precheck.py --self-test` | **PASS** |
-| Bidirectional `UI → CLI → UI` live pipeline test | **PASS** (0-token auto-skip verified both ways) |
-
----
-
-## 3. Open / Next Recommended Actions
-
-1. **Commit & Push Clean Kit (`main`):** Stage & commit all clean-kit upgrades + `samples/` removal once user confirms (ask explicit confirmation before `git push`).
-2. **Optional Antigravity Plugin Integrations (deferred from earlier audit):**
-   - **Option 1 (`blender` plugin):** Hybrid CLI + `blender_blender` MCP (`search_api_docs` / `get_python_api_docs` + optional viewport/blend inspection).
-   - **Option 2 (`gemini-api-cli`):** Optional shell image/transparent cutout (`--background transparent`) & CLI-mode media generation fallback.
-   - **Option 4 (Global Plugin Install):** Install/link kit into `~/.gemini/config/plugins/unity-agent-workflow/` so every external Unity project auto-loads `rules/AGENTS.md`, `hooks.json`, and all 18 skills.
-3. **If Reopening External Samples (`../samples/`):** Run the 2 `unity command package add` commands in `../samples/README.md` to re-point local UPM packages (`com.vanch.u3d-workflow.{core,urp|birp}`) to the sibling kit folder.
+## 3. Open / Next Actions
+1. **Commit & Push Kit `v4.7`:** Stage & commit verified kit updates after user confirmation.
+2. **Optional Future Upgrades:**
+   - Upgrade CLI `watch_dispatch.ps1` to true non-blocking parallel worker pools (`maxParallel` / `maxBlenderParallel`) matching AGY UI `u3d_stage_qa_workflow.py`.
+   - Optionally package a reusable `MultiMatAtlas` shader into `packages/com.vanch.u3d-workflow.{birp,urp}/Shaders/` and/or install the kit as a Global Antigravity Plugin (`~/.gemini/config/plugins/unity-agent-workflow/`).

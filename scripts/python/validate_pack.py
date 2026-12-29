@@ -373,23 +373,31 @@ def check_pack(pack: Path, kit_root: Path = None):
                     if not spath or not (pdir / spath).is_dir():
                         errors.append(f"Missing UPM sample path '{spath}' in {pjson}")
 
-    # 7. Validate v4.4 Specialist Orchestrator, Pre-QA Gate, Tool Registry & Pure-ASCII PowerShell scripts.
+    # 7. Validate v4.7 Specialist Orchestrator, Pre-QA Gate, DAG/Batch runners, Tool Registry & Pure-ASCII PowerShell scripts.
     if kit_root is not None:
         orch_dir = kit_root / "scripts/orchestrator"
         known_roles = set()
         if orch_dir.is_dir():
-            if not (orch_dir / "qa_precheck.py").is_file():
-                errors.append(f"Missing deterministic Pre-QA gate: {orch_dir / 'qa_precheck.py'}")
+            for req_py in ("qa_precheck.py", "dag_scheduler.py", "batch_runner.py"):
+                if not (orch_dir / req_py).is_file():
+                    errors.append(f"Missing orchestrator core script: {orch_dir / req_py}")
+            qa_stage_enum = None
             for jf in (
                 orch_dir / "config/roles.json",
                 orch_dir / "config/builder-settings.json",
                 orch_dir / "config/qa-settings.json",
                 orch_dir / "schemas/result-schema.json",
                 orch_dir / "schemas/qa-report-schema.json",
+                kit_root / "docs/templates/pipeline.template.json",
+                kit_root / "docs/templates/batch-queue.template.json",
             ):
                 if jf.is_file():
                     try:
-                        json.loads(jf.read_text(encoding="utf-8-sig"))
+                        jdoc = json.loads(jf.read_text(encoding="utf-8-sig"))
+                        if jf.name == "qa-report-schema.json" and isinstance(jdoc, dict):
+                            st_enum = ((jdoc.get("properties") or {}).get("stage") or {}).get("enum")
+                            if isinstance(st_enum, list):
+                                qa_stage_enum = set(st_enum)
                     except (ValueError, TypeError) as exc:
                         errors.append(f"Invalid JSON in {jf}: {exc}")
             roles_json = orch_dir / "config/roles.json"
@@ -417,6 +425,11 @@ def check_pack(pack: Path, kit_root: Path = None):
                         sf = qmeta.get("skillFile", "")
                         if not sf or not (kit_root / sf).is_file():
                             errors.append(f"Missing QA skillFile '{sf}' for critic '{qname}' in roles.json")
+                        qstage = qmeta.get("stage")
+                        if qa_stage_enum is not None and qstage and qstage not in qa_stage_enum:
+                            errors.append(
+                                f"QA critic '{qname}' stage '{qstage}' in roles.json is missing from qa-report-schema.json enum {sorted(qa_stage_enum)}"
+                            )
                 except (ValueError, TypeError):
                     pass
 
@@ -463,7 +476,7 @@ def check_pack(pack: Path, kit_root: Path = None):
     # 8. Check ALL local Markdown links across the entire portable kit.
     md_files = list(pack.rglob("*.md"))
     if kit_root is not None:
-        for extra in ("AGENTS.md", "README.md"):
+        for extra in ("AGENTS.md", "README.md", "artifacts/handoff.md"):
             p = kit_root / extra
             if p.is_file():
                 md_files.append(p)
@@ -585,17 +598,33 @@ def self_test():
         assert any("scripts/unity/Templates" in e for e in check_pack(pack, kit)[0]), "Duplicate Templates dir undetected"
         (kit / "scripts/unity/Templates").rmdir()
 
-        # Validate v4.4 orchestrator config, qa_precheck.py, tool-registry.json, and pure ASCII .ps1
+        # Validate v4.7 orchestrator config, qa_precheck.py, dag_scheduler.py, batch_runner.py, stage enum parity, tool-registry.json, and pure ASCII .ps1
         (kit / "scripts/orchestrator/config").mkdir(parents=True)
+        (kit / "scripts/orchestrator/schemas").mkdir(parents=True)
         (kit / "scripts/orchestrator/qa-skills").mkdir(parents=True)
         (kit / "scripts/orchestrator/qa-skills/qa-test.md").write_text("# QA\n", encoding="utf-8")
+        (kit / "scripts/orchestrator/schemas/qa-report-schema.json").write_text(json.dumps({
+            "type": "object",
+            "properties": {"stage": {"type": "string", "enum": ["test-stage"]}},
+        }), encoding="utf-8")
         (kit / "scripts/orchestrator/config/roles.json").write_text(json.dumps({
             "roles": {"r1": {"skills": ["u3d-boss"], "lessons": ["mesh.md"], "pairedQa": "qa-test"}},
-            "qaCritics": {"qa-test": {"skillFile": "scripts/orchestrator/qa-skills/qa-test.md"}},
+            "qaCritics": {"qa-test": {"stage": "test-stage", "skillFile": "scripts/orchestrator/qa-skills/qa-test.md"}},
         }), encoding="utf-8")
         assert any("qa_precheck.py" in e for e in check_pack(pack, kit)[0]), "Missing qa_precheck.py undetected"
         (kit / "scripts/orchestrator/qa_precheck.py").write_text("# precheck\n", encoding="utf-8")
+        (kit / "scripts/orchestrator/dag_scheduler.py").write_text("# dag\n", encoding="utf-8")
+        (kit / "scripts/orchestrator/batch_runner.py").write_text("# batch\n", encoding="utf-8")
         assert not check_pack(pack, kit)[0], "Valid orchestrator config rejected"
+        (kit / "scripts/orchestrator/config/roles.json").write_text(json.dumps({
+            "roles": {"r1": {"skills": ["u3d-boss"], "lessons": ["mesh.md"], "pairedQa": "qa-test"}},
+            "qaCritics": {"qa-test": {"stage": "unregistered-stage", "skillFile": "scripts/orchestrator/qa-skills/qa-test.md"}},
+        }), encoding="utf-8")
+        assert any("missing from qa-report-schema.json enum" in e for e in check_pack(pack, kit)[0]), "Stage enum drift undetected"
+        (kit / "scripts/orchestrator/config/roles.json").write_text(json.dumps({
+            "roles": {"r1": {"skills": ["u3d-boss"], "lessons": ["mesh.md"], "pairedQa": "qa-test"}},
+            "qaCritics": {"qa-test": {"stage": "test-stage", "skillFile": "scripts/orchestrator/qa-skills/qa-test.md"}},
+        }), encoding="utf-8")
 
         # Validate tool-registry.json path check & size budget
         (kit / "scripts/tool-registry.json").write_text(json.dumps({

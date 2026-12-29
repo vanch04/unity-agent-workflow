@@ -1,0 +1,15 @@
+{
+  "version": "4.7",
+  "mode": "supervised",
+  "minWeeklyQuotaPct": 10,
+  "autoIntakeInbox": true,
+  "maps": [
+    {
+      "mapId": "example-map-01",
+      "status": "queued",
+      "intakeBundle": "artifacts/intake/example-map-01/intake-bundle.json",
+      "planTaskFile": "artifacts/dispatch/steps/plan-example-map-01.md",
+      "pipelinePath": "artifacts/dispatch/pipelines/example-map-01.pipeline.json"
+    }
+  ]
+}

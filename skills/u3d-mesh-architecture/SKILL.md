@@ -5,7 +5,7 @@ description: "Specialized Stage 2/3 Blender-only 3D asset modeling & sculpt skil
 
 # Blender-Only 3D Mesh Craft, Sculpting, PBR Bake & LODs (`Steps 5–7`)
 
-Execute Steps 5–7 of [u3d-asset-generation](../u3d-asset-generation/SKILL.md) (and external FBX/glTF imports via [external asset integration](references/external-asset-integration.md)). Consult [mesh-and-roof-lessons](../../lessons/mesh-and-roof-lessons.md) (`L-MESH-01..13`) and the active `lessons/arch-styles/<style>.md` when solving geometry defects.
+Execute Steps 5–7 of [u3d-asset-generation](../u3d-asset-generation/SKILL.md) (and external FBX/glTF imports via [external asset integration](references/external-asset-integration.md)). Consult [mesh-and-roof-lessons](../../lessons/mesh-and-roof-lessons.md) (`L-MESH-01..18`) and the active `lessons/arch-styles/<style>.md` when solving geometry defects.
 
 ## 1. Blender-Only Mesh Policy & Export Contract
 
@@ -13,7 +13,7 @@ Execute Steps 5–7 of [u3d-asset-generation](../u3d-asset-generation/SKILL.md) 
 - **High-Poly -> Cycles PBR Bake -> 3-LOD FBX:** For sculpted/organic heroes, rocks, and carved trims, sculpt/subdivide high-poly detail in Blender, decimate/retopo clean game-ready `LOD0` + `LOD1` + `LOD2` with non-overlapping UVs, bake `_D/_N/_M/_E` maps in Cycles, and export a single multi-LOD `.fbx` (`apply_scale_options='FBX_SCALE_ALL'`, `axis_forward='-Z'`, `axis_up='Y'`, `use_mesh_modifiers=True`, `mesh_smooth_type='FACE'`).
 - **Mobile Budget (`50%–85%` LOD0 Ceiling):** Spend tris ([MOBILE_ASSET_STANDARDS.md](../../docs/MOBILE_ASSET_STANDARDS.md)) on real 3D silhouettes (roof curves, eaves, brackets, portals, plinths, sculpted silhouettes); bake micro-grain/tiles/carvings into `_N/_M`.
 
-## 2. Structural, Roof & UV Hygiene Principles (`L-MESH-01..13`)
+## 2. Structural, Roof & UV Hygiene Principles (`L-MESH-01..18`)
 
 1. **Continuous Topology & Clean Pivots (`L-MESH-10`, `L-MESH-11`, `L-MESH-12`):** Reuse `u3d_blender_lib.arch_primitives` (`PartBuilder`, parametric slope roofs, Bishop tubes, framed panels) instead of rewriting boilerplate geometry; split into semantic single-material sub-meshes (`_LOD0/_LOD1/_LOD2`), apply transforms (`scale = 1,1,1`), recalculate outward normals, interpenetrate adjoining parts `5–15 mm` (`>= 2 cm` non-coplanar seam clearance), add `-0.35..-0.50 m` terrain skirts, keep walls `>= 0.10 m` thick, and anchor pivot at base center `Y = 0`.
 2. **Compound Roofs (`L-MESH-01..04`, `L-MESH-09`):** Lock elevations/rear masses from Sheet `2A+2B`; keep paired gable slopes symmetric; remove buried interior fascia; run hip ridges/verge ribs `100%` into valleys; keep attic volumes `< minValleyY - 0.15 m`; align rafters/brackets cleanly along eaves.

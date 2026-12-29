@@ -8,7 +8,7 @@ Tài liệu này hướng dẫn mang bộ kit `unity-agent-workflow` vào **bấ
 
 - **Unity 6 (`6000.x`)** + **Unity CLI** (`unity --version`) và plugin Unity chính chủ của Antigravity (`using-unity` + `unity-pipeline`).
 - **Blender `5.2+`** (`blender --version` hoặc đặt biến môi trường `BLENDER_BIN`) — bắt buộc cho mọi bước tạo 3D mesh/foliage.
-- **Python `3.10+`** (pure stdlib, không cần `pip install`).
+- **Python `3.10+`** (pure stdlib, không cần `pip install`). **Lưu ý Windows:** Nếu `python --version` bị chặn bởi Microsoft Store AppExecutionAlias stub (`Access denied / cannot be accessed`), vào *Settings → Apps → Advanced app settings → App execution aliases* tắt `python.exe`/`python3.exe` (hoặc cài Python chính thức vào `PATH` / trỏ tới Python đi kèm Blender `5.2`) để `hooks.json` (`PreToolUse` guard) luôn chạy ổn định.
 
 ---
 

@@ -22,7 +22,15 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
-VALID_STAGES = ("blender-asset", "shader-lookdev", "flora-terrain", "level-assembly")
+VALID_STAGES = (
+    "scene-setup",
+    "level-layout",
+    "asset-library",
+    "blender-asset",
+    "shader-lookdev",
+    "flora-terrain",
+    "level-assembly",
+)
 
 TIER_MAX_TRIS = {
     "A": 250,
@@ -253,6 +261,17 @@ def _check_blender_asset(
                         f"<= {max_drift:.1f}% aspect drift.",
                         "Re-lock sub-band heights with 0.5 m pixel-ruler to match turnaround proportions.",
                     ))
+
+        ov_plinth = _find_file(ev_files, ("overlay-plinth-front.png",), ())
+        ov_front = _find_file(ev_files, ("overlay-front.png",), ())
+        if ov_plinth is not None and ov_front is not None:
+            if (ov_plinth.stat().st_mtime - ov_front.stat().st_mtime) > 60.0:
+                defects.append(_make_defect(
+                    "PRE-BLENDER-STALE-OVERLAY", "major", ov_front.name, "mtime",
+                    f"{ov_front.name} is older than {ov_plinth.name} by >60s (stale overlay risk).",
+                    "All overlay-*.png files freshly generated from the clean mannequin-free ortho front render.",
+                    "Delete stale overlay-front.png or overwrite it with the clean overlay-plinth-front.png.",
+                ))
 
     if lod0_tris >= 150 and len(lods) < 2:
         defects.append(_make_defect(
@@ -719,6 +738,208 @@ def _check_level_assembly(
             ))
 
 
+def _check_scene_setup(
+    ev_files: List[Path],
+    defects: List[Dict[str, str]],
+    reviewed: List[str],
+    metrics: Dict[str, Any],
+) -> None:
+    audit_file = _find_file(ev_files, ("setup-audit.json",), ("setup-audit.json", "hc0-audit.json"))
+    if audit_file is None:
+        defects.append(_make_defect(
+            "PRE-SETUP-NO-AUDIT", "blocker", "none", "qa-sandbox/evidence",
+            "Missing setup-audit.json in evidence/.",
+            "Valid setup-audit.json confirming UPM packages, sandbox bootstrap, art-direction.md, and production-plan.md.",
+            "Run Stage 0 setup verification and stage setup-audit.json in evidenceFiles.",
+        ))
+        return
+
+    reviewed.append(f"evidence/{audit_file.name}")
+    data, err = _load_json_safe(audit_file)
+    if err or data is None:
+        defects.append(_make_defect(
+            "PRE-SETUP-BAD-JSON", "blocker", audit_file.name, "root",
+            err or "Invalid JSON.",
+            "Valid JSON object in setup-audit.json.",
+            "Re-export setup-audit.json as valid UTF-8 JSON.",
+        ))
+        return
+
+    if data.get("passed") is False:
+        defects.append(_make_defect(
+            "PRE-SETUP-FAILED", "blocker", audit_file.name, "passed",
+            "setup-audit.json reported passed=false.",
+            "setup-audit.json passed=true.",
+            "Resolve all Stage 0 setup/UPM/sandbox errors before advancing to HC-1.",
+        ))
+
+    c_errs = _as_int(_first_present(data, ("consoleErrors", "console_errors", "errorCount"))) or 0
+    metrics["setupConsoleErrors"] = c_errs
+    if c_errs > 0:
+        defects.append(_make_defect(
+            "PRE-SETUP-CONSOLE-ERRORS", "blocker", audit_file.name, "consoleErrors",
+            f"setup-audit.json reported {c_errs} console error(s).",
+            "0 console errors.",
+            "Fix Unity Console errors after installing UPM packages and bootstrapping sandbox.",
+        ))
+
+
+def _check_level_layout(
+    ev_files: List[Path],
+    defects: List[Dict[str, str]],
+    reviewed: List[str],
+    metrics: Dict[str, Any],
+) -> None:
+    calib_file = _find_file(
+        ev_files,
+        ("calibration.json", "placement-catalog.json"),
+        ("calibration.json", "placement-catalog.json"),
+    )
+    if calib_file is None:
+        defects.append(_make_defect(
+            "PRE-LAYOUT-NO-CALIB", "blocker", "none", "qa-sandbox/evidence",
+            "Missing calibration.json or placement-catalog.json in evidence/.",
+            "Valid calibration.json / placement-catalog.json with coordinateSpace='world3d' and reprojectionErrorPx < 1.5.",
+            "Run rectify_ground_plane.py (Gate 2) and stage calibration.json or placement-catalog.json.",
+        ))
+    else:
+        reviewed.append(f"evidence/{calib_file.name}")
+        cdata, cerr = _load_json_safe(calib_file)
+        if cerr or cdata is None:
+            defects.append(_make_defect(
+                "PRE-LAYOUT-BAD-CALIB-JSON", "blocker", calib_file.name, "root",
+                cerr or "Invalid JSON.",
+                "Valid JSON object.",
+                "Re-export calibration.json / placement-catalog.json.",
+            ))
+        else:
+            coord_space = str(cdata.get("coordinateSpace") or "").strip().lower()
+            if coord_space and coord_space != "world3d":
+                defects.append(_make_defect(
+                    "PRE-LAYOUT-NOT-WORLD3D", "blocker", calib_file.name, "coordinateSpace",
+                    f"coordinateSpace='{coord_space}' instead of 'world3d'.",
+                    "coordinateSpace='world3d' (multi-tier ground-contact calibration).",
+                    "Re-run u3d-camera-calib Gate 2 using true 3D elevationTiers.",
+                ))
+            reproj = _as_float(_first_present(cdata, ("reprojectionErrorPx", "reprojection_error_px", "meanReprojectionErrorPx")))
+            if reproj is not None:
+                metrics["reprojectionErrorPx"] = reproj
+                if reproj >= 1.5:
+                    defects.append(_make_defect(
+                        "PRE-LAYOUT-REPROJ-HIGH", "major", calib_file.name, "reprojectionErrorPx",
+                        f"reprojectionErrorPx={reproj:.3f}px >= 1.5px threshold.",
+                        "reprojectionErrorPx < 1.5px.",
+                        "Refine ground-contact anchor correspondences in rectify_ground_plane.py (0 roof picks).",
+                    ))
+
+    spatial_file = _find_file(ev_files, ("spatial-audit.json",), ("spatial-audit.json",))
+    if spatial_file is None:
+        defects.append(_make_defect(
+            "PRE-LAYOUT-NO-SPATIAL-AUDIT", "blocker", "none", "qa-sandbox/evidence",
+            "Missing spatial-audit.json in evidence/.",
+            "Valid spatial-audit.json from Gate 2.5 spatial_layout_solver.py with passed=true and 0 errors.",
+            "Run scripts/python/spatial_layout_solver.py and stage spatial-audit.json.",
+        ))
+    else:
+        reviewed.append(f"evidence/{spatial_file.name}")
+        sdata, serr = _load_json_safe(spatial_file)
+        if serr or sdata is None:
+            defects.append(_make_defect(
+                "PRE-LAYOUT-BAD-SPATIAL-JSON", "blocker", spatial_file.name, "root",
+                serr or "Invalid JSON.",
+                "Valid JSON object.",
+                "Re-run spatial_layout_solver.py to emit valid spatial-audit.json.",
+            ))
+        else:
+            s_errs = sdata.get("errors")
+            s_err_cnt = _as_int(_first_present(sdata, ("errorCount", "error_count")))
+            if s_err_cnt is None and isinstance(s_errs, list):
+                s_err_cnt = len(s_errs)
+            metrics["spatialErrorCount"] = s_err_cnt or 0
+            if sdata.get("passed") is False or (s_err_cnt or 0) > 0:
+                defects.append(_make_defect(
+                    "PRE-LAYOUT-SPATIAL-FAILED", "blocker", spatial_file.name, "spatial-audit",
+                    f"spatial-audit.json failed (passed={sdata.get('passed')}, errors={s_err_cnt or 0}).",
+                    "spatial-audit.json passed=true with 0 errors.",
+                    "Fix Gate 2.5 spatial constraints (stair slopes, >=1.70m clearances, >=3.2m stair width, loops).",
+                ))
+
+    geo_file = _find_file(ev_files, ("geo.json", "geometry-audit.json"), ("geo.json",))
+    if geo_file is not None:
+        reviewed.append(f"evidence/{geo_file.name}")
+        gdata, gerr = _load_json_safe(geo_file)
+        if gerr or gdata is None:
+            defects.append(_make_defect(
+                "PRE-LAYOUT-BAD-GEO-JSON", "blocker", geo_file.name, "root",
+                gerr or "Invalid JSON.",
+                "Valid JSON object.",
+                "Re-run VerifySceneGeometry.cs.",
+            ))
+        else:
+            g_errs = gdata.get("errors")
+            g_cnt = len(g_errs) if isinstance(g_errs, list) else (_as_int(gdata.get("errorCount")) or 0)
+            metrics["layoutGeoErrors"] = g_cnt
+            if gdata.get("passed") is False or g_cnt > 0:
+                defects.append(_make_defect(
+                    "PRE-LAYOUT-GEO-FAILED", "blocker", geo_file.name, "geo",
+                    f"VerifySceneGeometry reported passed={gdata.get('passed')}, errors={g_cnt}.",
+                    "passed=true and 0 geometry errors on graybox/pads.",
+                    "Fix floating/buried graybox markers and terrain pads before HC-1.",
+                ))
+
+
+def _check_asset_library(
+    ev_files: List[Path],
+    defects: List[Dict[str, str]],
+    reviewed: List[str],
+    metrics: Dict[str, Any],
+) -> None:
+    lib_file = _find_file(
+        ev_files,
+        ("library-match-report.json", "asset-library-summary.json"),
+        ("library-match-report.json", "asset-library-summary.json"),
+    )
+    if lib_file is None:
+        defects.append(_make_defect(
+            "PRE-LIB-NO-REPORT", "blocker", "none", "qa-sandbox/evidence",
+            "Missing library-match-report.json or asset-library-summary.json in evidence/.",
+            "Valid library-match-report.json or asset-library-summary.json staged in evidence/.",
+            "Run IndexAssetLibrary.cs / query_asset_catalog.py and stage the library report.",
+        ))
+    else:
+        reviewed.append(f"evidence/{lib_file.name}")
+        ldata, lerr = _load_json_safe(lib_file)
+        if lerr or ldata is None:
+            defects.append(_make_defect(
+                "PRE-LIB-BAD-JSON", "blocker", lib_file.name, "root",
+                lerr or "Invalid JSON.",
+                "Valid JSON object.",
+                "Re-export library report as valid JSON.",
+            ))
+        else:
+            if ldata.get("passed") is False:
+                defects.append(_make_defect(
+                    "PRE-LIB-FAILED", "blocker", lib_file.name, "passed",
+                    f"{lib_file.name} reported passed=false.",
+                    "passed=true.",
+                    "Resolve library indexing or match-gate failures.",
+                ))
+
+    report_md = _find_file(ev_files, ("ai-asset-report.md",))
+    if report_md is not None:
+        reviewed.append(f"evidence/{report_md.name}")
+        md_text = report_md.read_text(encoding="utf-8-sig", errors="replace")
+        m_intact = re.search(r"allOriginalsIntact[`*\s:=]+(true|false)", md_text, re.I)
+        if m_intact and m_intact.group(1).lower() != "true":
+            metrics["allOriginalsIntact"] = False
+            defects.append(_make_defect(
+                "PRE-LIB-ORIGINALS-MUTATED", "blocker", report_md.name, "allOriginalsIntact",
+                "ai-asset-report.md reports allOriginalsIntact=false.",
+                "allOriginalsIntact=true (Design-First Read-Only source folders untouched).",
+                "Revert edits to original library folders and re-run ExportAiAssetReport.cs.",
+            ))
+
+
 def run_precheck(
     stage: str,
     step_id: str,
@@ -755,7 +976,13 @@ def run_precheck(
                 "Capture required QA renders (preferably consolidated via build_contact_sheet.py) and stage them.",
             ))
 
-        if stage == "blender-asset":
+        if stage == "scene-setup":
+            _check_scene_setup(ev_files, defects, reviewed, metrics)
+        elif stage == "level-layout":
+            _check_level_layout(ev_files, defects, reviewed, metrics)
+        elif stage == "asset-library":
+            _check_asset_library(ev_files, defects, reviewed, metrics)
+        elif stage == "blender-asset":
             _check_blender_asset(ev_files, defects, reviewed, metrics)
         elif stage == "shader-lookdev":
             _check_shader_lookdev(ev_files, defects, reviewed, metrics)
@@ -959,6 +1186,56 @@ def self_test() -> None:
         })
         code, rep = run_precheck("level-assembly", "s4", "qa-level", sb_l_bad, static_only=False)
         assert code == EXIT_PRECHECK_FAIL and len(rep["defects"]) >= 4, (code, rep)
+        _validate_against_qa_schema(rep, schema_path)
+
+        # 5. scene-setup: PASS static -> 0, FAIL consoleErrors -> 2
+        sb_su_ok = make_sb("su_ok", {"setup-audit.json": {"passed": True, "consoleErrors": 0}})
+        code, rep = run_precheck("scene-setup", "s0", "qa-setup", sb_su_ok, static_only=True)
+        assert code == EXIT_STATIC_PASS and rep["verdict"] == "PASS", (code, rep)
+        _validate_against_qa_schema(rep, schema_path)
+
+        sb_su_bad = make_sb("su_bad", {"setup-audit.json": {"passed": False, "consoleErrors": 2}})
+        code, rep = run_precheck("scene-setup", "s0", "qa-setup", sb_su_bad, static_only=True)
+        assert code == EXIT_PRECHECK_FAIL and len(rep["defects"]) == 2, (code, rep)
+        _validate_against_qa_schema(rep, schema_path)
+
+        # 6. level-layout: PASS -> 10, FAIL high reproj + spatial error -> 2
+        sb_ly_ok = make_sb("ly_ok", {
+            "tri-view-gate-sheet.png": dummy_png,
+            "calibration.json": {"coordinateSpace": "world3d", "reprojectionErrorPx": 0.85},
+            "spatial-audit.json": {"passed": True, "errors": []},
+            "geo.json": {"passed": True, "errors": []},
+        })
+        code, rep = run_precheck("level-layout", "s1_ly", "qa-layout", sb_ly_ok, static_only=False)
+        assert code == EXIT_NEED_VISUAL_QA, (code, rep)
+        _validate_against_qa_schema(rep, schema_path)
+
+        sb_ly_bad = make_sb("ly_bad", {
+            "tri-view-gate-sheet.png": dummy_png,
+            "calibration.json": {"coordinateSpace": "2d_proxy", "reprojectionErrorPx": 3.2},
+            "spatial-audit.json": {"passed": False, "errors": ["Stair width < 3.2m"]},
+        })
+        code, rep = run_precheck("level-layout", "s1_ly", "qa-layout", sb_ly_bad, static_only=False)
+        assert code == EXIT_PRECHECK_FAIL and len(rep["defects"]) == 3, (code, rep)
+        _validate_against_qa_schema(rep, schema_path)
+
+        # 7. asset-library: PASS -> 10, FAIL originals mutated -> 2
+        sb_al_ok = make_sb("al_ok", {
+            "tier1-contact-sheet.png": dummy_png,
+            "library-match-report.json": {"passed": True, "matchedCount": 14, "gapCount": 5},
+            "ai-asset-report.md": "# AI Asset Report\n- `allOriginalsIntact`: true\n",
+        })
+        code, rep = run_precheck("asset-library", "s2_al", "qa-asset-library", sb_al_ok, static_only=False)
+        assert code == EXIT_NEED_VISUAL_QA, (code, rep)
+        _validate_against_qa_schema(rep, schema_path)
+
+        sb_al_bad = make_sb("al_bad", {
+            "tier1-contact-sheet.png": dummy_png,
+            "library-match-report.json": {"passed": False},
+            "ai-asset-report.md": "# AI Asset Report\n- `allOriginalsIntact`: false\n",
+        })
+        code, rep = run_precheck("asset-library", "s2_al", "qa-asset-library", sb_al_bad, static_only=False)
+        assert code == EXIT_PRECHECK_FAIL and len(rep["defects"]) == 2, (code, rep)
         _validate_against_qa_schema(rep, schema_path)
 
     print("PASS qa_precheck self-test")
