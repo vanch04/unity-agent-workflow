@@ -12,13 +12,16 @@ Implements MCP over newline-delimited JSON-RPC 2.0 (stdio) + SEP-1865 MCP Apps U
       * `app_read_evidence_image`  : Return base64 data URI for a whitelisted QA screenshot inside the project.
       * `app_read_text_file`       : Read `SCENE_CONTEXT.md`, `production-plan.md`, `ai-asset-report.md`, or `*.stderr.log`.
       * `app_requeue_step`         : Atomically reset a failed/blocked step + pipeline back to `queued`.
-      * `app_discover_projects`    : List detected Unity/kit projects with dispatch artifacts for quick switching.
+      * `app_start_runner`         : Launch `run_pipeline.ps1` (status/intake/cli/watch/batch) detached with live log capture.
+      * `app_stop_runner`          : Safely stop the Dashboard-launched live runner process tree by recorded PID.
 """
 import argparse
 import base64
+import ctypes
 import json
 import mimetypes
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -31,12 +34,13 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 KIT_ROOT = SCRIPT_DIR.parent.parent
 APP_URI = "ui://u3d-workflow/dashboard.html"
 SERVER_NAME = "unity-agent-workflow-dashboard"
-SERVER_VERSION = "4.7.0"
+SERVER_VERSION = "4.7.1"
 DEFAULT_MCP_PROTOCOL = "2025-06-18"
 MAX_IMAGE_BYTES = 3 * 1024 * 1024  # 3 MiB safety cap for base64 transfer
 MAX_TEXT_CHARS = 64000
 ALLOWED_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
 ALLOWED_TEXT_EXTS = {".md", ".json", ".log", ".txt", ".html"}
+ALLOWED_RUNNER_MODES = ("status", "intake", "cli", "watch", "batch")
 
 # Quota cache (avoids spawning `agy usage --json` more than once per 60s)
 _QUOTA_CACHE: Dict[str, Any] = {"ts": 0.0, "groups": None}
@@ -57,9 +61,28 @@ def _load_json_safe(path: Path) -> Optional[Any]:
 
 def _save_json_atomic(path: Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    payload = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(payload, encoding="utf-8")
+    last_err: Optional[Exception] = None
+    for attempt in range(12):
+        try:
+            tmp.replace(path)
+            return
+        except (PermissionError, OSError) as exc:
+            last_err = exc
+            time.sleep(0.05 * (attempt + 1))
+    try:
+        path.write_text(payload, encoding="utf-8")
+    except Exception:
+        if last_err is not None:
+            raise last_err
+        raise
+    finally:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def _is_within(child: Path, parent: Path) -> bool:
@@ -68,6 +91,305 @@ def _is_within(child: Path, parent: Path) -> bool:
         return True
     except ValueError:
         return False
+
+
+def _pid_alive(pid: Optional[int]) -> bool:
+    if not isinstance(pid, int) or pid <= 0:
+        return False
+    if os.name == "nt":
+        try:
+            k32 = ctypes.windll.kernel32
+            PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+            STILL_ACTIVE = 259
+            handle = k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+            if not handle:
+                return False
+            try:
+                code = ctypes.c_ulong(0)
+                if k32.GetExitCodeProcess(handle, ctypes.byref(code)):
+                    return code.value == STILL_ACTIVE
+                return False
+            finally:
+                k32.CloseHandle(handle)
+        except Exception:
+            return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def _terminate_pid_tree(pid: int) -> bool:
+    if not _pid_alive(pid):
+        return False
+    if os.name == "nt":
+        try:
+            subprocess.run(
+                ["taskkill", "/PID", str(pid), "/T", "/F"],
+                capture_output=True,
+                timeout=8,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            return True
+        except Exception:
+            return False
+    try:
+        os.kill(pid, signal.SIGTERM)
+        return True
+    except OSError:
+        return False
+
+
+def _read_tail(path: Path, max_lines: int = 80, max_bytes: int = 24000) -> Tuple[str, int, int]:
+    """Read the last `max_lines` lines of a log file without loading multi-MB logs."""
+    if not path.is_file():
+        return "", 0, 0
+    try:
+        size = path.stat().st_size
+        with path.open("rb") as fh:
+            if size > max_bytes:
+                fh.seek(size - max_bytes)
+            raw = fh.read()
+        text = raw.decode("utf-8", errors="replace")
+        lines = text.splitlines()
+        if size > max_bytes and len(lines) > 1:
+            lines = lines[1:]  # drop partial first line
+        tail = lines[-max_lines:]
+        return "\n".join(tail), len(tail), size
+    except OSError:
+        return "", 0, 0
+
+
+def _live_runner_paths(project_root: Path) -> Tuple[Path, Path]:
+    d = project_root / "artifacts/dispatch"
+    return d / "live-runner.pid.json", d / "live-runner.log"
+
+
+def get_live_runner_status(project_root: Path, steps: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+    pid_file, log_file = _live_runner_paths(project_root)
+    meta = _load_json_safe(pid_file) if pid_file.is_file() else None
+    pid = meta.get("pid") if isinstance(meta, dict) else None
+    alive = _pid_alive(pid)
+    started_epoch = meta.get("startedEpoch") if isinstance(meta, dict) else None
+    elapsed = None
+    if isinstance(started_epoch, (int, float)):
+        if alive:
+            elapsed = max(0.0, round(time.time() - float(started_epoch), 1))
+        elif isinstance(meta, dict) and isinstance(meta.get("stoppedEpoch"), (int, float)):
+            elapsed = max(0.0, round(float(meta["stoppedEpoch"]) - float(started_epoch), 1))
+        elif log_file.is_file():
+            elapsed = max(0.0, round(log_file.stat().st_mtime - float(started_epoch), 1))
+
+    log_tail, line_count, size_bytes = _read_tail(log_file, max_lines=90)
+
+    # Also detect active step stderr log (works even when CLI runner was started outside Dashboard)
+    active_step_log = None
+    active_step_id = None
+    for s in steps or []:
+        if s.get("status") == "running":
+            active_step_id = s.get("stepId")
+            sdir = project_root / "artifacts/dispatch/runs" / str(active_step_id)
+            if sdir.is_dir():
+                att_dirs = sorted(p for p in sdir.iterdir() if p.is_dir())
+                if att_dirs:
+                    latest = att_dirs[-1]
+                    for lname in ("qa.stderr.log", "builder.stderr.log"):
+                        cand = latest / lname
+                        if cand.is_file() and cand.stat().st_size > 0:
+                            stail, slines, ssize = _read_tail(cand, max_lines=60)
+                            active_step_log = {
+                                "stepId": active_step_id,
+                                "relPath": cand.relative_to(project_root).as_posix(),
+                                "absUri": cand.resolve().as_uri(),
+                                "lines": slines,
+                                "sizeBytes": ssize,
+                                "tail": stail,
+                            }
+                            break
+            break
+
+    return {
+        "alive": alive,
+        "pid": pid if isinstance(pid, int) else None,
+        "mode": (meta or {}).get("mode") if isinstance(meta, dict) else None,
+        "pipelinePath": (meta or {}).get("pipelinePath") if isinstance(meta, dict) else None,
+        "startedAt": (meta or {}).get("startedAt") if isinstance(meta, dict) else None,
+        "stoppedAt": (meta or {}).get("stoppedAt") if isinstance(meta, dict) else None,
+        "elapsedSec": elapsed,
+        "logRelPath": log_file.relative_to(project_root).as_posix() if log_file.is_file() else "artifacts/dispatch/live-runner.log",
+        "logAbsUri": log_file.resolve().as_uri() if log_file.is_file() else None,
+        "logLines": line_count,
+        "logSizeBytes": size_bytes,
+        "logTail": log_tail,
+        "activeStepId": active_step_id,
+        "activeStepLog": active_step_log,
+    }
+
+
+def start_live_runner(
+    plugin_root: Path,
+    project_root: Path,
+    mode: str,
+    pipeline_rel: Optional[str] = None,
+    allow_all_tools: bool = False,
+) -> Dict[str, Any]:
+    mode = str(mode or "").strip().lower()
+    if mode not in ALLOWED_RUNNER_MODES:
+        raise ValueError(f"Unsupported runner mode '{mode}'. Allowed: {', '.join(ALLOWED_RUNNER_MODES)}")
+
+    project_root = project_root.resolve()
+    plugin_root = plugin_root.resolve()
+    launcher = (plugin_root / "scripts/orchestrator/run_pipeline.ps1").resolve()
+    if not launcher.is_file():
+        raise FileNotFoundError(f"run_pipeline.ps1 not found at {launcher}")
+
+    cur = get_live_runner_status(project_root)
+    if cur["alive"]:
+        raise RuntimeError(f"A live runner is already running (PID {cur['pid']}, mode={cur['mode']}). Stop it first.")
+
+    cmd = [
+        "powershell",
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        str(launcher),
+        "-Mode",
+        mode,
+        "-ProjectPath",
+        str(project_root),
+    ]
+    resolved_pipe_rel = None
+    if pipeline_rel:
+        pipe_abs = (project_root / pipeline_rel).resolve()
+        if not _is_within(pipe_abs, project_root) or not pipe_abs.is_file():
+            raise FileNotFoundError(f"Pipeline file not found within project: {pipeline_rel}")
+        cmd.extend(["-PipelinePath", str(pipe_abs)])
+        resolved_pipe_rel = pipe_abs.relative_to(project_root).as_posix()
+    if allow_all_tools and mode in ("cli", "watch", "batch"):
+        cmd.append("-AllowAllTools")
+
+    pid_file, log_file = _live_runner_paths(project_root)
+    log_file.parent.mkdir(parents=True, exist_ok=True)
+    started_at = _utc_now()
+    started_epoch = time.time()
+
+    with log_file.open("wb") as fh:
+        banner = (
+            f"[{started_at}] === U3D Live Runner START (mode={mode}, project={project_root.name}) ===\n"
+            f"[{started_at}] CMD: {' '.join(cmd)}\n\n"
+        ).encode("utf-8")
+        fh.write(banner)
+        fh.flush()
+
+        popen_kwargs: Dict[str, Any] = {
+            "cwd": str(project_root),
+            "stdin": subprocess.DEVNULL,
+            "stdout": fh,
+            "stderr": subprocess.STDOUT,
+            "close_fds": True,
+        }
+        if os.name == "nt":
+            popen_kwargs["creationflags"] = (
+                getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x200)
+                | getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+            )
+        else:
+            popen_kwargs["start_new_session"] = True
+
+        proc = subprocess.Popen(cmd, **popen_kwargs)
+
+    meta = {
+        "pid": proc.pid,
+        "mode": mode,
+        "pipelinePath": resolved_pipe_rel,
+        "allowAllTools": bool(allow_all_tools),
+        "startedAt": started_at,
+        "startedEpoch": started_epoch,
+        "stoppedAt": None,
+        "stoppedEpoch": None,
+        "command": " ".join(cmd),
+        "logPath": log_file.relative_to(project_root).as_posix(),
+    }
+    _save_json_atomic(pid_file, meta)
+    return {
+        "ok": True,
+        "pid": proc.pid,
+        "mode": mode,
+        "startedAt": started_at,
+        "logRelPath": meta["logPath"],
+    }
+
+
+def stop_live_runner(project_root: Path) -> Dict[str, Any]:
+    project_root = project_root.resolve()
+    pid_file, log_file = _live_runner_paths(project_root)
+    meta = _load_json_safe(pid_file) if pid_file.is_file() else None
+    if not isinstance(meta, dict) or not isinstance(meta.get("pid"), int):
+        return {"ok": True, "stoppedPid": None, "wasAlive": False}
+
+    pid = int(meta["pid"])
+    was_alive = _terminate_pid_tree(pid)
+    stopped_at = _utc_now()
+    meta["stoppedAt"] = stopped_at
+    meta["stoppedEpoch"] = time.time()
+    _save_json_atomic(pid_file, meta)
+
+    # Clean up any steps left stuck in 'running' so the DAG never shows ghost running nodes after Stop
+    recovered_steps: List[str] = []
+    pipe_cands: List[Path] = []
+    if meta.get("pipelinePath"):
+        pipe_cands.append((project_root / str(meta["pipelinePath"])).resolve())
+    pipe_cands.append((project_root / "artifacts/dispatch/pipeline.json").resolve())
+    pdir = project_root / "artifacts/dispatch/pipelines"
+    if meta.get("mode") == "batch" and pdir.is_dir():
+        pipe_cands.extend(sorted(pdir.glob("*.json")))
+    seen_p = set()
+    for pabs in pipe_cands:
+        key = str(pabs).lower()
+        if key in seen_p or not _is_within(pabs, project_root) or not pabs.is_file():
+            continue
+        seen_p.add(key)
+        pdoc = _load_json_safe(pabs)
+        if not isinstance(pdoc, dict):
+            continue
+        changed = False
+        for s in pdoc.get("steps") or []:
+            if isinstance(s, dict) and s.get("status") == "running":
+                s["status"] = "queued"
+                recovered_steps.append(str(s.get("stepId")))
+                changed = True
+        if pdoc.get("status") == "running":
+            pdoc["status"] = "queued"
+            changed = True
+        if changed:
+            _save_json_atomic(pabs, pdoc)
+
+    # Also reset any in-flight map in batch-queue.json if stopped mid-batch
+    qpath = (project_root / "artifacts/dispatch/batch-queue.json").resolve()
+    if qpath.is_file():
+        qdoc = _load_json_safe(qpath)
+        if isinstance(qdoc, dict):
+            qchanged = False
+            for m in qdoc.get("maps") or []:
+                if isinstance(m, dict) and m.get("status") in ("running", "planning"):
+                    m["status"] = "queued"
+                    qchanged = True
+            if qdoc.get("status") == "running":
+                qdoc["status"] = "queued"
+                qchanged = True
+            if qchanged:
+                _save_json_atomic(qpath, qdoc)
+
+    if log_file.parent.is_dir():
+        try:
+            with log_file.open("ab") as fh:
+                rec_note = f", recovered_running={recovered_steps}" if recovered_steps else ""
+                fh.write(f"\n[{stopped_at}] === U3D Live Runner STOPPED by Dashboard (PID {pid}, wasAlive={was_alive}{rec_note}) ===\n".encode("utf-8"))
+        except OSError:
+            pass
+    return {"ok": True, "stoppedPid": pid, "wasAlive": was_alive, "stoppedAt": stopped_at, "recoveredSteps": recovered_steps}
 
 
 def _resolve_agy_bin() -> Optional[str]:
@@ -230,6 +552,23 @@ def _collect_runs(project_root: Path) -> Dict[str, List[Dict[str, Any]]]:
                             "relPath": rel,
                             "isImage": f.suffix.lower() in ALLOWED_IMAGE_EXTS,
                             "sizeBytes": f.stat().st_size,
+                            "tag": "EVIDENCE",
+                        })
+
+            sb_ref_dir = adir / "qa-sandbox/ref"
+            ref_files: List[Dict[str, Any]] = []
+            if sb_ref_dir.is_dir():
+                for f in sorted(sb_ref_dir.iterdir()):
+                    if f.is_file() and f.suffix.lower() in ALLOWED_IMAGE_EXTS:
+                        rel = f.relative_to(project_root).as_posix()
+                        low = f.name.lower()
+                        tag = "TURNAROUND" if any(k in low for k in ("turnaround", "cutout", "atlas", "pbr", "plate", "clean")) else "REF"
+                        ref_files.append({
+                            "name": f.name,
+                            "relPath": rel,
+                            "isImage": True,
+                            "sizeBytes": f.stat().st_size,
+                            "tag": tag,
                         })
 
             usage = br.get("usage") if isinstance(br.get("usage"), dict) else {}
@@ -249,12 +588,99 @@ def _collect_runs(project_root: Path) -> Dict[str, List[Dict[str, Any]]]:
                 "defects": qso.get("defects") if isinstance(qso.get("defects"), list) else [],
                 "metrics": qso.get("metrics") if isinstance(qso.get("metrics"), dict) else {},
                 "evidence": ev_files,
+                "refImages": ref_files,
                 "builderStderrPath": b_stderr.relative_to(project_root).as_posix() if b_stderr.is_file() and b_stderr.stat().st_size > 0 else None,
                 "qaStderrPath": q_stderr.relative_to(project_root).as_posix() if q_stderr.is_file() and q_stderr.stat().st_size > 0 else None,
             })
         # Most recent attempt first for easy inspection
         out[sdir.name] = list(reversed(attempts))
     return out
+
+
+def _collect_step_turnaround_images(
+    project_root: Path,
+    step: Dict[str, Any],
+    runs_map: Dict[str, List[Dict[str, Any]]],
+    limit: int = 16,
+) -> List[Dict[str, Any]]:
+    """Resolve related turnaround sheets, cutout/PBR plates, and ref images for a pipeline step."""
+    found: List[Dict[str, Any]] = []
+    seen_rel = set()
+    seen_name = set()
+
+    def _add_path(p: Path, forced_tag: Optional[str] = None) -> None:
+        if len(found) >= limit:
+            return
+        try:
+            rp = p.resolve()
+        except OSError:
+            return
+        if not rp.is_file() or rp.suffix.lower() not in ALLOWED_IMAGE_EXTS or not _is_within(rp, project_root):
+            return
+        rel = rp.relative_to(project_root).as_posix()
+        key_rel = rel.lower()
+        key_name = rp.name.lower()
+        if key_rel in seen_rel or key_name in seen_name:
+            return
+        seen_rel.add(key_rel)
+        seen_name.add(key_name)
+        low = rel.lower()
+        tag = forced_tag or ("TURNAROUND" if any(k in low for k in ("turnaround", "raw-plate", "cutout", "atlas", "pbr", "clean")) else "REF")
+        found.append({
+            "name": rp.name,
+            "relPath": rel,
+            "isImage": True,
+            "sizeBytes": rp.stat().st_size,
+            "tag": tag,
+        })
+
+    qa_obj = step.get("qa") or {}
+    ref_globs = qa_obj.get("refFiles") or qa_obj.get("refPaths") or []
+    # Prioritize turnaround/raw-plate globs first so turnarounds show at the front of the gallery
+    ordered_globs = sorted(
+        [str(g).strip() for g in ref_globs if str(g).strip()],
+        key=lambda g: (0 if any(k in g.lower() for k in ("turnaround", "raw-plate")) else 1, g),
+    )
+    for pat in ordered_globs:
+        norm = pat.replace("\\", "/")
+        if norm.startswith("/") or ".." in norm.split("/"):
+            continue
+        try:
+            if any(ch in norm for ch in "*?["):
+                for match in sorted(project_root.glob(norm)):
+                    _add_path(match)
+            else:
+                _add_path(project_root / norm)
+        except OSError:
+            pass
+
+    # Also infer turnaround folder from `qa.evidenceFiles` (`artifacts/qa-runs/<map>/<assetId>/...`
+    # -> `artifacts/references/<map>/turnarounds/<assetId>/*`) so steps whose refFiles omit turnaround globs still show them.
+    ev_globs = qa_obj.get("evidenceFiles") or qa_obj.get("evidencePaths") or []
+    for evp in ev_globs:
+        norm = str(evp or "").replace("\\", "/")
+        parts = [p for p in norm.split("/") if p]
+        if len(parts) >= 4 and parts[0].lower() == "artifacts" and parts[1].lower() == "qa-runs":
+            ta_dir = project_root / "artifacts" / "references" / parts[2] / "turnarounds" / parts[3]
+            if ta_dir.is_dir():
+                try:
+                    for f in sorted(ta_dir.iterdir()):
+                        if f.is_file() and f.suffix.lower() in ALLOWED_IMAGE_EXTS:
+                            _add_path(f, forced_tag="TURNAROUND")
+                except OSError:
+                    pass
+
+    # Also pull any generated turnaround images from sibling `<stepId>__turnaround` runs
+    sid = str(step.get("stepId") or "")
+    ta_runs = runs_map.get(f"{sid}__turnaround") or []
+    if ta_runs:
+        for ev in ta_runs[0].get("evidence") or []:
+            if ev.get("isImage") and ev.get("relPath"):
+                _add_path(project_root / str(ev["relPath"]), forced_tag="TURNAROUND")
+
+    # Sort TURNAROUND ahead of generic REF while preserving name order
+    found.sort(key=lambda x: (0 if x.get("tag") == "TURNAROUND" else 1, x["name"].lower()))
+    return found
 
 
 def _resolve_roles_map() -> Dict[str, Any]:
@@ -282,8 +708,9 @@ def collect_project_state(
 
     pipe_doc = _load_json_safe(pipe_path)
     pipe_rel_out = pipe_path.relative_to(project_root).as_posix() if pipe_path.is_file() and _is_within(pipe_path, project_root) else None
+    runs_map = _collect_runs(project_root)
 
-    # Enrich steps with resolved lock & effective dependsOn
+    # Enrich steps with resolved lock, effective dependsOn & related turnaround/ref images
     enriched_steps: List[Dict[str, Any]] = []
     if isinstance(pipe_doc, dict) and isinstance(pipe_doc.get("steps"), list):
         raw_steps = pipe_doc["steps"]
@@ -317,6 +744,8 @@ def collect_project_state(
                 "builderError": s.get("builderError"),
                 "blockedBy": s.get("blockedBy"),
                 "reusable": bool(s.get("reusable", False)),
+                "startedAt": s.get("startedAt") or s.get("updatedAt"),
+                "turnaroundImages": _collect_step_turnaround_images(project_root, s, runs_map),
             })
 
     batch_doc = _load_json_safe(project_root / "artifacts/dispatch/batch-queue.json")
@@ -379,15 +808,17 @@ def collect_project_state(
             "maxBlenderParallel": (pipe_doc or {}).get("maxBlenderParallel", 2) if isinstance(pipe_doc, dict) else 2,
             "autoRetryOnQaFail": bool((pipe_doc or {}).get("autoRetryOnQaFail", False)) if isinstance(pipe_doc, dict) else False,
             "maxQaRetries": int((pipe_doc or {}).get("maxQaRetries", 2)) if isinstance(pipe_doc, dict) else 2,
+            "imageGenMode": str((pipe_doc or {}).get("imageGenMode") or "orchestrator") if isinstance(pipe_doc, dict) else "orchestrator",
             "steps": enriched_steps,
         },
-        "runs": _collect_runs(project_root),
+        "runs": runs_map,
         "batchQueue": batch_doc,
         "inboxMaps": inbox_maps,
         "scenesIndex": scenes_doc,
         "sharedAssetCount": len((shared_idx or {}).get("assets", [])) if isinstance(shared_idx, dict) else 0,
         "quota": _read_quota(project_root, live_refresh=refresh_quota),
         "contextFiles": context_files,
+        "liveRunner": get_live_runner_status(project_root, enriched_steps),
     }
 
 
@@ -465,6 +896,74 @@ def requeue_pipeline_step(project_root: Path, step_id: str, pipeline_rel: Option
         "newStatus": "queued",
         "unblockedDependents": unblocked,
         "pipelineStatus": "queued",
+    }
+
+
+def set_pipeline_image_gen_mode(project_root: Path, image_gen_mode: str, pipeline_rel: Optional[str] = None) -> Dict[str, Any]:
+    mode = str(image_gen_mode or "").strip().lower()
+    if mode not in ("orchestrator", "agent-turnaround"):
+        raise ValueError("image_gen_mode must be 'orchestrator' or 'agent-turnaround'.")
+    project_root = project_root.resolve()
+    pipe_path = (project_root / (pipeline_rel or "artifacts/dispatch/pipeline.json")).resolve()
+    if not _is_within(pipe_path, project_root) or not pipe_path.is_file():
+        raise FileNotFoundError(f"Pipeline not found: {pipe_path}")
+    doc = _load_json_safe(pipe_path)
+    if not isinstance(doc, dict):
+        raise ValueError("Invalid pipeline.json format.")
+    prev = str(doc.get("imageGenMode") or "orchestrator")
+    doc["imageGenMode"] = mode
+    _save_json_atomic(pipe_path, doc)
+    return {"ok": True, "previousMode": prev, "imageGenMode": mode, "pipelinePath": pipe_path.relative_to(project_root).as_posix()}
+
+
+def requeue_batch_map(project_root: Path, map_id: str) -> Dict[str, Any]:
+    """Reset one map (or '*' for all non-done maps) in batch-queue.json and its plan/map pipelines to queued."""
+    project_root = project_root.resolve()
+    qpath = (project_root / "artifacts/dispatch/batch-queue.json").resolve()
+    if not _is_within(qpath, project_root) or not qpath.is_file():
+        raise FileNotFoundError("batch-queue.json not found in project.")
+    qdoc = _load_json_safe(qpath)
+    if not isinstance(qdoc, dict) or not isinstance(qdoc.get("maps"), list):
+        raise ValueError("Invalid batch-queue.json format.")
+
+    requeued: List[str] = []
+    pipelines_reset: List[str] = []
+    for m in qdoc["maps"]:
+        mid = str(m.get("mapId") or "")
+        st = str(m.get("status") or "")
+        if map_id == "*":
+            if st == "done":
+                continue
+        elif mid != map_id:
+            continue
+        m["status"] = "queued"
+        requeued.append(mid)
+
+        # Also reset matching plan-<mid>.pipeline.json and <mid>.pipeline.json if present & not done
+        for rel in (
+            f"artifacts/dispatch/pipelines/plan-{mid}.pipeline.json",
+            str(m.get("pipelinePath") or f"artifacts/dispatch/pipelines/{mid}.pipeline.json"),
+        ):
+            pabs = (project_root / rel).resolve()
+            if _is_within(pabs, project_root) and pabs.is_file():
+                pdoc = _load_json_safe(pabs)
+                if isinstance(pdoc, dict) and pdoc.get("status") != "done":
+                    pdoc["status"] = "queued"
+                    for s in pdoc.get("steps") or []:
+                        if s.get("status") != "done":
+                            s["status"] = "queued"
+                            s.pop("blockedBy", None)
+                    _save_json_atomic(pabs, pdoc)
+                    pipelines_reset.append(rel)
+
+    if not requeued:
+        raise ValueError(f"No matching non-done map found for '{map_id}'.")
+    qdoc["status"] = "queued"
+    _save_json_atomic(qpath, qdoc)
+    return {
+        "ok": True,
+        "requeuedMaps": requeued,
+        "pipelinesReset": pipelines_reset,
     }
 
 
@@ -578,6 +1077,64 @@ class U3dWorkflowMcpServer:
                 },
                 "_meta": {"ui": {"visibility": ["app"]}},
             },
+            {
+                "name": "app_start_runner",
+                "title": "Start Live CLI Runner",
+                "description": "App-only tool: start run_pipeline.ps1 (status/intake/cli/watch/batch) in background with live log capture.",
+                "inputSchema": {
+                    "type": "object",
+                    "required": ["project_path", "mode"],
+                    "properties": {
+                        "project_path": {"type": "string"},
+                        "mode": {"type": "string", "enum": list(ALLOWED_RUNNER_MODES)},
+                        "pipeline_path": {"type": "string"},
+                        "allow_all_tools": {"type": "boolean"},
+                    },
+                },
+                "_meta": {"ui": {"visibility": ["app"]}},
+            },
+            {
+                "name": "app_stop_runner",
+                "title": "Stop Live CLI Runner",
+                "description": "App-only tool: stop the currently running Dashboard-launched CLI runner process tree.",
+                "inputSchema": {
+                    "type": "object",
+                    "required": ["project_path"],
+                    "properties": {
+                        "project_path": {"type": "string"},
+                    },
+                },
+                "_meta": {"ui": {"visibility": ["app"]}},
+            },
+            {
+                "name": "app_requeue_batch_map",
+                "title": "Requeue Batch Map",
+                "description": "App-only tool: reset a map (or '*' for all non-done maps) in batch-queue.json and its pipelines back to queued.",
+                "inputSchema": {
+                    "type": "object",
+                    "required": ["project_path", "map_id"],
+                    "properties": {
+                        "project_path": {"type": "string"},
+                        "map_id": {"type": "string"},
+                    },
+                },
+                "_meta": {"ui": {"visibility": ["app"]}},
+            },
+            {
+                "name": "app_set_image_gen_mode",
+                "title": "Set Image Generation Mode",
+                "description": "App-only tool: toggle pipeline imageGenMode between 'orchestrator' and 'agent-turnaround'.",
+                "inputSchema": {
+                    "type": "object",
+                    "required": ["project_path", "image_gen_mode"],
+                    "properties": {
+                        "project_path": {"type": "string"},
+                        "pipeline_path": {"type": "string"},
+                        "image_gen_mode": {"type": "string", "enum": ["orchestrator", "agent-turnaround"]},
+                    },
+                },
+                "_meta": {"ui": {"visibility": ["app"]}},
+            },
         ]
 
     def resource_definitions(self) -> List[Dict[str, Any]]:
@@ -631,6 +1188,40 @@ class U3dWorkflowMcpServer:
             res = requeue_pipeline_step(proj, str(args.get("step_id") or ""), args.get("pipeline_path"))
             return {
                 "content": [{"type": "text", "text": f"Requeued step '{res['stepId']}' -> queued"}],
+                "structuredContent": res,
+            }
+        if name == "app_start_runner":
+            proj = self._pick_default_project(args.get("project_path"))
+            res = start_live_runner(
+                self.plugin_root,
+                proj,
+                str(args.get("mode") or ""),
+                pipeline_rel=args.get("pipeline_path"),
+                allow_all_tools=bool(args.get("allow_all_tools", False)),
+            )
+            return {
+                "content": [{"type": "text", "text": f"Started live runner mode={res['mode']} (PID {res['pid']})"}],
+                "structuredContent": res,
+            }
+        if name == "app_stop_runner":
+            proj = self._pick_default_project(args.get("project_path"))
+            res = stop_live_runner(proj)
+            return {
+                "content": [{"type": "text", "text": f"Stopped live runner PID={res['stoppedPid']} (wasAlive={res['wasAlive']})"}],
+                "structuredContent": res,
+            }
+        if name == "app_requeue_batch_map":
+            proj = self._pick_default_project(args.get("project_path"))
+            res = requeue_batch_map(proj, str(args.get("map_id") or ""))
+            return {
+                "content": [{"type": "text", "text": f"Requeued batch maps: {', '.join(res['requeuedMaps'])}"}],
+                "structuredContent": res,
+            }
+        if name == "app_set_image_gen_mode":
+            proj = self._pick_default_project(args.get("project_path"))
+            res = set_pipeline_image_gen_mode(proj, str(args.get("image_gen_mode") or ""), args.get("pipeline_path"))
+            return {
+                "content": [{"type": "text", "text": f"Set imageGenMode -> {res['imageGenMode']}"}],
                 "structuredContent": res,
             }
         raise KeyError(f"Unknown tool: {name}")
@@ -782,7 +1373,38 @@ def self_test() -> None:
         reloaded = _load_json_safe(pipe_p)
         assert reloaded["status"] == "queued" and reloaded["steps"][1]["status"] == "queued" and reloaded["steps"][2]["status"] == "queued"
 
-    print("PASS u3d_workflow_mcp self-test (6/6 JSON-RPC & security checks)")
+        # 7. Mode allowlist guard + Live runner start (0-token `-Mode status`) & log tail read
+        r_bad_mode = srv.handle_request({"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "app_start_runner", "arguments": {"project_path": str(proj), "mode": "cli; echo pwn"}}})
+        assert "error" in r_bad_mode, "Invalid runner mode was not blocked!"
+        r_start = srv.handle_request({"jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": {"name": "app_start_runner", "arguments": {"project_path": str(proj), "mode": "status"}}})
+        assert r_start["result"]["structuredContent"]["ok"] and isinstance(r_start["result"]["structuredContent"]["pid"], int), r_start
+        # Wait briefly for `-Mode status` (0-token fast validation) to emit log lines
+        for _ in range(30):
+            st = get_live_runner_status(proj)
+            if not st["alive"] and st["logLines"] >= 3:
+                break
+            time.sleep(0.2)
+        st = get_live_runner_status(proj)
+        assert "U3D Live Runner START" in st["logTail"], st
+
+        # 8. Safe stop on finished/idle runner
+        r_stop = srv.handle_request({"jsonrpc": "2.0", "id": 11, "method": "tools/call", "params": {"name": "app_stop_runner", "arguments": {"project_path": str(proj)}}})
+        assert r_stop["result"]["structuredContent"]["ok"] is True
+
+        # 9. Batch queue map requeue (map + plan pipeline)
+        _save_json_atomic(proj / "artifacts/dispatch/batch-queue.json", {
+            "version": "4.7", "status": "partial_needs_human",
+            "maps": [{"mapId": "demo-map", "status": "needs_human", "pipelinePath": "artifacts/dispatch/pipelines/demo-map.pipeline.json"}],
+        })
+        _save_json_atomic(proj / "artifacts/dispatch/pipelines/plan-demo-map.pipeline.json", {
+            "pipelineId": "plan-demo-map", "status": "blocked",
+            "steps": [{"stepId": "plan-demo-map", "role": "map-director", "status": "blocked"}],
+        })
+        r_bm = srv.handle_request({"jsonrpc": "2.0", "id": 12, "method": "tools/call", "params": {"name": "app_requeue_batch_map", "arguments": {"project_path": str(proj), "map_id": "demo-map"}}})
+        assert r_bm["result"]["structuredContent"]["requeuedMaps"] == ["demo-map"]
+        assert _load_json_safe(proj / "artifacts/dispatch/pipelines/plan-demo-map.pipeline.json")["status"] == "queued"
+
+    print("PASS u3d_workflow_mcp self-test (9/9 JSON-RPC, live runner, batch requeue & security checks)")
 
 
 def main() -> None:

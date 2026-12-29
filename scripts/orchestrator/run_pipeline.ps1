@@ -18,7 +18,8 @@ param(
     [string]$ProjectPath = "",
     [string]$PipelinePath = "",
     [switch]$AllowAllTools,
-    [switch]$CleanQaSandbox
+    [switch]$CleanQaSandbox,
+    [switch]$Sequential
 )
 
 Set-StrictMode -Version Latest
@@ -40,6 +41,7 @@ if ([string]::IsNullOrWhiteSpace($PipelinePath)) {
 
 $RolesPath = Join-Path $OrchestratorRoot "config\roles.json"
 $WatcherPath = Join-Path $OrchestratorRoot "runners\watch_dispatch.ps1"
+$ParallelCliPath = Join-Path $OrchestratorRoot "runners\parallel_cli_runner.py"
 $UiWorkflowPath = (Join-Path $OrchestratorRoot "runners\u3d_stage_qa_workflow.py").Replace("\", "/")
 $DagScript = Join-Path $OrchestratorRoot "dag_scheduler.py"
 $IntakeScript = Join-Path $KitRoot "scripts\python\intake_map_folder.py"
@@ -155,6 +157,15 @@ if ($Mode -eq "batch") {
     $bArgs = @("-B", $BatchScript, "--project", $ProjectPath)
     if ($AllowAllTools) { $bArgs += "--allow-all-tools" }
     & $pyExe @bArgs
+    exit $LASTEXITCODE
+}
+
+if ($Mode -eq "cli" -and -not $Sequential -and (Test-Path -LiteralPath $ParallelCliPath) -and (Test-Path -LiteralPath $PipelinePath)) {
+    $pyExe = Find-RealPython
+    $pArgs = @("-B", $ParallelCliPath, "--project", $ProjectPath, "--pipeline", $PipelinePath)
+    if ($AllowAllTools) { $pArgs += "--allow-all-tools" }
+    if ($CleanQaSandbox) { $pArgs += "--clean-qa-sandbox" }
+    & $pyExe @pArgs
     exit $LASTEXITCODE
 }
 

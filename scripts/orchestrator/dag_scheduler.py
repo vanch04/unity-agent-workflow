@@ -176,7 +176,7 @@ async def run_dag_async(
 
     by_id: Dict[str, Dict[str, Any]] = {str(s["stepId"]): s for s in steps}
     for s in steps:
-        if "status" not in s or not s["status"]:
+        if "status" not in s or not s["status"] or s["status"] == "pending":
             s["status"] = "queued"
 
     running_tasks: Dict[asyncio.Task, str] = {}

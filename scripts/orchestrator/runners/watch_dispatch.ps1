@@ -921,6 +921,18 @@ while ($true) {
             $pipeId = if ($pipe.PSObject.Properties["pipelineId"]) { [string]$pipe.pipelineId } else { "pipe-$(Get-Date -Format 'yyyyMMdd-HHmmss')" }
             Write-Host "`n[$(Get-Date -Format 'HH:mm:ss')] Picked up v4.7 pipeline: $pipeId" -ForegroundColor Green
 
+            # Recover any orphaned 'running' steps left behind by a previously stopped/interrupted run
+            $recoveredStale = [System.Collections.Generic.List[string]]::new()
+            foreach ($stCheck in @($pipe.steps)) {
+                if ($stCheck.PSObject.Properties["status"] -and [string]$stCheck.status -eq "running") {
+                    $stCheck | Add-Member -NotePropertyName "status" -NotePropertyValue "queued" -Force
+                    $recoveredStale.Add([string]$stCheck.stepId)
+                }
+            }
+            if ($recoveredStale.Count -gt 0) {
+                Write-Host "[$(Get-Date -Format 'HH:mm:ss')] [orchestrator] Recovered stale 'running' step(s) -> queued: $($recoveredStale -join ', ')" -ForegroundColor Yellow
+            }
+
             $pipe | Add-Member -NotePropertyName "status" -NotePropertyValue "running" -Force
             $pipe | Add-Member -NotePropertyName "runner" -NotePropertyValue "cli-watch_dispatch" -Force
             $pipe | Add-Member -NotePropertyName "startedAt" -NotePropertyValue (Get-Date -Format "o") -Force
@@ -1037,6 +1049,112 @@ while ($true) {
                     $autoRetryOnQaFail = if ($pipe.PSObject.Properties["autoRetryOnQaFail"] -and $null -ne $pipe.autoRetryOnQaFail) { [bool]$pipe.autoRetryOnQaFail } else { $false }
                     $qaFeedbackPath = ""
                     $stepHalted = $false
+
+                    # 0-Token Orchestrator-Supplied Image Handshake Preflight Gate (v4.7+ Two-Mode)
+                    # Mode 1 ("orchestrator", default):
+                    #   - First pass (no prior promptSpec blockers yet): DO NOT block at t=0; allow Builder CLI to inspect refs
+                    #     and emit exact {targetPath, attachRefs, promptSpec} blockers into builder-result.json.
+                    #   - Subsequent pass (promptSpec already exists on disk, plates still missing): block cleanly at 0 tokens.
+                    # Mode 2 ("agent-turnaround"):
+                    #   - If promptSpec exists and plates are missing, auto-dispatch turnaround-artist -> qa-turnaround before Blender.
+                    $imageGenMode = if ($pipe.PSObject.Properties["imageGenMode"] -and -not [string]::IsNullOrWhiteSpace([string]$pipe.imageGenMode)) {
+                        [string]$pipe.imageGenMode
+                    } elseif ($null -ne $rolesCfg -and $rolesCfg.PSObject.Properties["defaultImageGenMode"] -and -not [string]::IsNullOrWhiteSpace([string]$rolesCfg.defaultImageGenMode)) {
+                        [string]$rolesCfg.defaultImageGenMode
+                    } else {
+                        "orchestrator"
+                    }
+
+                    $missingRefGlobs = [System.Collections.Generic.List[string]]::new()
+                    if ($step.PSObject.Properties["qa"] -and $null -ne $step.qa) {
+                        $preflightRefs = if ($step.qa.PSObject.Properties["refFiles"] -and $null -ne $step.qa.refFiles) { @($step.qa.refFiles) } elseif ($step.qa.PSObject.Properties["refPaths"] -and $null -ne $step.qa.refPaths) { @($step.qa.refPaths) } else { @() }
+                        foreach ($rg in $preflightRefs) {
+                            $rgStr = [string]$rg
+                            if ($rgStr -match '(?i)(^|[\\/])(turnarounds?|raw-plates?)([\\/]|$)') {
+                                $fullGlob = if ([System.IO.Path]::IsPathRooted($rgStr)) { $rgStr } else { Join-Path $execProjectPath $rgStr }
+                                $matched = @(Get-ChildItem -Path $fullGlob -File -ErrorAction SilentlyContinue)
+                                if ($matched.Count -eq 0) {
+                                    $missingRefGlobs.Add($rgStr)
+                                }
+                            }
+                        }
+                    }
+
+                    # Check whether a prior ref-analysis promptSpec already exists for this step
+                    $priorPromptSpecFile = ""
+                    $stepRunsDir = Join-Path $RunsRoot $sId
+                    if (Test-Path $stepRunsDir) {
+                        $attemptDirs = @(Get-ChildItem -Path $stepRunsDir -Directory -Filter "attempt-*" -ErrorAction SilentlyContinue | Sort-Object Name -Descending)
+                        foreach ($ad in $attemptDirs) {
+                            $candRes = Join-Path $ad.FullName "builder-result.json"
+                            if (Test-Path $candRes) {
+                                try {
+                                    $candRaw = Get-Content -LiteralPath $candRes -Raw -Encoding UTF8 | ConvertFrom-Json
+                                    $candBlockers = $null
+                                    if ($candRaw.PSObject.Properties["structured_output"] -and $null -ne $candRaw.structured_output -and $candRaw.structured_output.PSObject.Properties["blockers"]) {
+                                        $candBlockers = @($candRaw.structured_output.blockers)
+                                    } elseif ($candRaw.PSObject.Properties["blockers"]) {
+                                        $candBlockers = @($candRaw.blockers)
+                                    }
+                                    if ($null -ne $candBlockers -and $candBlockers.Count -gt 0 -and (($candBlockers -join " ") -match "promptSpec")) {
+                                        $priorPromptSpecFile = $candRes
+                                        break
+                                    }
+                                } catch { }
+                            }
+                        }
+                    }
+
+                    if ($missingRefGlobs.Count -gt 0) {
+                        if ([string]::IsNullOrWhiteSpace($priorPromptSpecFile)) {
+                            Write-Host "[$(Get-Date -Format 'HH:mm:ss')] [Preflight:$sId] Missing turnaround plates AND no promptSpec emitted yet -> letting Builder CLI inspect refs & emit promptSpec blockers first (mode=$imageGenMode)." -ForegroundColor Cyan
+                        } elseif ($imageGenMode -eq "agent-turnaround" -and $null -ne $rolesCfg -and $rolesCfg.roles.PSObject.Properties["turnaround-artist"]) {
+                            Write-Host "[$(Get-Date -Format 'HH:mm:ss')] [Preflight:$sId] imageGenMode=agent-turnaround -> dispatching turnaround-artist + qa-turnaround using $priorPromptSpecFile" -ForegroundColor Magenta
+                            $taRoleMeta = $rolesCfg.roles."turnaround-artist"
+                            $taAttempt = New-AttemptDir -RunsRootDir $RunsRoot -StepId "${sId}__turnaround"
+                            $taPrompt = "Generate and stage ALL missing turnaround sheets and raw PBR/cutout plates defined in blockers inside '$priorPromptSpecFile' using the configured image-generation tool/backend (NEVER fake with PIL/procedural noise or cropped ref photos). If no real image-generation tool/API is available in this CLI environment, immediately return status='blocked' explaining that no image backend is configured."
+                            $taResPath = Join-Path $taAttempt.path "builder-result.json"
+                            $taErrPath = Join-Path $taAttempt.path "builder.stderr.log"
+                            $taModel = if ($taRoleMeta.PSObject.Properties["model"] -and $taRoleMeta.model) { [string]$taRoleMeta.model } else { $defaultModel }
+                            $taEffort = if ($taRoleMeta.PSObject.Properties["effort"] -and $taRoleMeta.effort) { [string]$taRoleMeta.effort } else { "high" }
+                            $taRes = Invoke-AgyBuilder -StepId "${sId}__turnaround" -ExecProjectPath $execProjectPath -TaskFileRel $sTaskFile -TaskPrompt $taPrompt -AttemptPath $taAttempt.path -Mode "accept-edits" -Effort $taEffort -Model $taModel -Timeout $defaultTimeout -ExtraAddDirs $extraDirs -OutResultPath $taResPath -OutStderrPath $taErrPath -RoleName "turnaround-artist" -RoleMeta $taRoleMeta -QaFeedbackFile ""
+                            # Re-verify whether missing globs are now satisfied
+                            $stillMissing = [System.Collections.Generic.List[string]]::new()
+                            foreach ($rgStr in $missingRefGlobs) {
+                                $fullGlob = if ([System.IO.Path]::IsPathRooted($rgStr)) { $rgStr } else { Join-Path $execProjectPath $rgStr }
+                                if (@(Get-ChildItem -Path $fullGlob -File -ErrorAction SilentlyContinue).Count -eq 0) {
+                                    $stillMissing.Add($rgStr)
+                                }
+                            }
+                            if ($taRes.status -ne "done" -or $stillMissing.Count -gt 0) {
+                                $missMsg = "Agent Turnaround could not stage missing plates (" + ($stillMissing -join ", ") + "). PromptSpec: $priorPromptSpecFile"
+                                Write-Host "[$(Get-Date -Format 'HH:mm:ss')] [Preflight:$sId] BLOCKED -- $missMsg" -ForegroundColor Yellow
+                                $step | Add-Member -NotePropertyName "status" -NotePropertyValue "blocked" -Force
+                                $step | Add-Member -NotePropertyName "builderStatus" -NotePropertyValue "blocked" -Force
+                                $step | Add-Member -NotePropertyName "builderError" -NotePropertyValue $missMsg -Force
+                                $step | Add-Member -NotePropertyName "qaNextAction" -NotePropertyValue "Configure CLI image backend or switch imageGenMode to 'orchestrator' and stage plates from $priorPromptSpecFile." -Force
+                                $step | Add-Member -NotePropertyName "finishedAt" -NotePropertyValue (Get-Date -Format "o") -Force
+                                $pipeStatus = "blocked"
+                                $pipeExitCode = 2
+                                Save-JsonAtomic -Path $PipelineJsonPath -Object $pipe
+                                $stepHalted = $true
+                                continue
+                            }
+                        } else {
+                            $missMsg = "Orchestrator Image Handshake required (0 tokens spent; promptSpec ready at $priorPromptSpecFile): missing turnaround/ref plates matching: " + ($missingRefGlobs -join ", ")
+                            Write-Host "[$(Get-Date -Format 'HH:mm:ss')] [Preflight:$sId] BLOCKED -- $missMsg" -ForegroundColor Yellow
+                            $step | Add-Member -NotePropertyName "status" -NotePropertyValue "blocked" -Force
+                            $step | Add-Member -NotePropertyName "builderStatus" -NotePropertyValue "blocked" -Force
+                            $step | Add-Member -NotePropertyName "builderError" -NotePropertyValue $missMsg -Force
+                            $step | Add-Member -NotePropertyName "qaNextAction" -NotePropertyValue "Generate & stage missing plates using promptSpec in $priorPromptSpecFile, then requeue step." -Force
+                            $step | Add-Member -NotePropertyName "finishedAt" -NotePropertyValue (Get-Date -Format "o") -Force
+                            $pipeStatus = "blocked"
+                            $pipeExitCode = 2
+                            Save-JsonAtomic -Path $PipelineJsonPath -Object $pipe
+                            $stepHalted = $true
+                            continue
+                        }
+                    }
 
                     while ($true) {
                         $attemptInfo = New-AttemptDir -RunsRootDir $RunsRoot -StepId $sId

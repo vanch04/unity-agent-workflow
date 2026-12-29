@@ -607,20 +607,25 @@ public static class IndexAssetLibrary
                         wb = new Bounds(stageOrigin + Vector3.up * 0.5f, Vector3.one);
                     }
 
-                    // Position 1.70m scale post at bottom-right of asset
-                    float maxHoriz = Mathf.Max(wb.size.x, wb.size.z, 0.8f);
-                    refPost.transform.position = new Vector3(
-                        wb.center.x + maxHoriz * 0.58f + 0.4f,
-                        wb.min.y + 0.85f,
-                        wb.center.z - maxHoriz * 0.58f
-                    );
-
                     // Frame 3/4 isometric view
                     Vector3 viewDir = new Vector3(1f, 0.72f, -1f).normalized;
+                    Vector3 fwdXZ = new Vector3(-viewDir.x, 0f, -viewDir.z).normalized;
+                    Vector3 camRight = Vector3.Cross(Vector3.up, fwdXZ).normalized;
+
+                    // Position 1.70m scale post strictly to screen-right of asset (never along viewDir in front of it)
+                    float rightExtent = Mathf.Abs(wb.extents.x * camRight.x) + Mathf.Abs(wb.extents.z * camRight.z);
+                    float lateralOffset = rightExtent + 0.25f + Mathf.Max(0.20f, rightExtent * 0.12f);
+                    refPost.transform.position = new Vector3(
+                        wb.center.x + camRight.x * lateralOffset,
+                        wb.min.y + 0.85f,
+                        wb.center.z + camRight.z * lateralOffset
+                    );
+
                     float radius = Mathf.Max(wb.extents.magnitude, 0.75f);
-                    camGo.transform.position = wb.center + viewDir * (radius * 4.5f + 5f);
-                    camGo.transform.LookAt(wb.center, Vector3.up);
-                    cam.orthographicSize = Mathf.Max(radius * 0.98f, 1.15f);
+                    Vector3 frameCenter = wb.center + camRight * (lateralOffset * 0.12f);
+                    camGo.transform.position = frameCenter + viewDir * (radius * 4.5f + 5f);
+                    camGo.transform.LookAt(frameCenter, Vector3.up);
+                    cam.orthographicSize = Mathf.Max(radius * 1.02f, lateralOffset * 0.88f + 0.30f, 1.15f);
 
                     cam.Render();
                     RenderTexture.active = rt;

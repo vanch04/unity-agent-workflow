@@ -67,10 +67,31 @@ def _load_json(path: Path) -> dict:
 
 
 def _save_json_atomic(path: Path, data: dict) -> None:
+    import time
+
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    payload = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(payload, encoding="utf-8")
+    last_err = None
+    for attempt in range(12):
+        try:
+            tmp.replace(path)
+            return
+        except (PermissionError, OSError) as exc:
+            last_err = exc
+            time.sleep(0.05 * (attempt + 1))
+    try:
+        path.write_text(payload, encoding="utf-8")
+    except Exception:
+        if last_err is not None:
+            raise last_err
+        raise
+    finally:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def _safe_id(raw: str) -> str:

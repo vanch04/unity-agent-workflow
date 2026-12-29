@@ -1,6 +1,7 @@
 {
   "version": "4.7",
   "meshPolicy": "blender-only",
+  "defaultImageGenMode": "orchestrator",
   "defaultMaxQaRetries": 2,
   "retryEffort": "medium",
   "defaultMaxParallel": 3,
@@ -66,6 +67,18 @@
       "unityPluginSkills": ["using-unity", "unity-pipeline", "generate-editor-search-query"],
       "lessons": ["unity-cli-and-ops-lessons.md", "layout-spatial-lessons.md"],
       "pairedQa": "qa-asset-library"
+    },
+    "turnaround-artist": {
+      "description": "Stage 2 Pre-Build Image Artist (Opt-In via imageGenMode=agent-turnaround): Reads ref-verified promptSpec + attachRefs from builder-result.json or turnaround-prompts.json, generates #808080 turnaround sheets & #FFFFFF foliage cutout plates via configured image-gen backend, and submits to qa-turnaround Blind QA before Blender runs.",
+      "model": "gemini-4-neon",
+      "mode": "accept-edits",
+      "effort": "high",
+      "resourceLock": "none",
+      "pool": "image",
+      "skills": ["u3d-ref-blueprint", "u3d-art-direction"],
+      "unityPluginSkills": [],
+      "lessons": ["proportion-and-ref-lessons.md", "foliage-and-organic-lessons.md"],
+      "pairedQa": "qa-turnaround"
     },
     "blender-asset": {
       "description": "Stage 2 Tier 2/3 (HC-2): All 3D mesh modeling, sculpting, UV unwrapping, Cycles PBR baking (_D/_N/_M/_E), and 3-LOD FBX export via Blender 5.2 headless. Zero C# mesh generation. Pure Blender runs parallel (resourceLock: none); auto-upgrades to unity lock if step declares unity-study evidence.",
@@ -164,6 +177,16 @@
     "qa-asset-library": {
       "stage": "asset-library",
       "skillFile": "scripts/orchestrator/qa-skills/qa-asset-library.md",
+      "model": "gemini-4-neon",
+      "mode": "plan",
+      "effort": "medium",
+      "resourceLock": "none",
+      "pool": "qa",
+      "isolatedSandbox": true
+    },
+    "qa-turnaround": {
+      "stage": "turnaround-artist",
+      "skillFile": "scripts/orchestrator/qa-skills/qa-turnaround.md",
       "model": "gemini-4-neon",
       "mode": "plan",
       "effort": "medium",

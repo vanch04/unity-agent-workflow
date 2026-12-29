@@ -40,10 +40,32 @@ def _utc_now() -> str:
 
 
 def _save_json_atomic(path: Path, data: Any) -> None:
+    import time
+
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    tmp.replace(path)
+    payload = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(payload, encoding="utf-8")
+    last_err: Optional[Exception] = None
+    for attempt in range(12):
+        try:
+            tmp.replace(path)
+            return
+        except (PermissionError, OSError) as exc:
+            last_err = exc
+            time.sleep(0.05 * (attempt + 1))
+    # Fallback for transient Windows reader locks (e.g. MCP Dashboard / AV polling)
+    try:
+        path.write_text(payload, encoding="utf-8")
+    except Exception:
+        if last_err is not None:
+            raise last_err
+        raise
+    finally:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def resolve_agy_executable(agy_bin: Optional[str] = None) -> Optional[str]:
@@ -168,16 +190,26 @@ def _auto_register_reusable_assets(project_path: Path, map_id: str, pipe_doc: Di
 
 
 def _default_cli_pipeline_executor(project_path: Path, pipeline_path: Path, allow_all_tools: bool) -> Tuple[int, Dict[str, Any]]:
-    watcher = KIT_ROOT / "scripts" / "orchestrator" / "runners" / "watch_dispatch.ps1"
-    cmd = [
-        "powershell", "-NoLogo", "-ExecutionPolicy", "Bypass",
-        "-File", str(watcher),
-        "-ProjectPath", str(project_path),
-        "-PipelinePath", str(pipeline_path),
-        "-Once",
-    ]
-    if allow_all_tools:
-        cmd.append("-AllowAllTools")
+    par_runner = KIT_ROOT / "scripts" / "orchestrator" / "runners" / "parallel_cli_runner.py"
+    if par_runner.is_file():
+        cmd = [
+            sys.executable, "-B", str(par_runner),
+            "--project", str(project_path),
+            "--pipeline", str(pipeline_path),
+        ]
+        if allow_all_tools:
+            cmd.append("--allow-all-tools")
+    else:
+        watcher = KIT_ROOT / "scripts" / "orchestrator" / "runners" / "watch_dispatch.ps1"
+        cmd = [
+            "powershell", "-NoLogo", "-ExecutionPolicy", "Bypass",
+            "-File", str(watcher),
+            "-ProjectPath", str(project_path),
+            "-PipelinePath", str(pipeline_path),
+            "-Once",
+        ]
+        if allow_all_tools:
+            cmd.append("-AllowAllTools")
     proc = subprocess.run(cmd)
     doc = json.loads(pipeline_path.read_text(encoding="utf-8-sig")) if pipeline_path.is_file() else {"status": "failed"}
     return proc.returncode, doc

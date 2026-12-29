@@ -190,6 +190,7 @@ def intake_map_folder(
 {brief_text or "(No brief.txt provided -- derive biome, palette, and elevation tiers directly from the staged reference images.)"}
 
 ## Mandatory Outputs (Do NOT Skip Any Stage)
+- **Tooling Rule:** Use native file Read/Write/List/Glob tools to inspect files and emit all outputs below; avoid unnecessary Bash/shell calls so this planning step never blocks under `accept-edits` mode.
 1. Read `{bundle_rel}` and inspect the reference images under `artifacts/references/{map_id}/`.
 2. Inspect `Assets/_AI_Generated/Data/Catalogs/asset-library-summary.json` and `shared-assets-index.json` (if present) and **prioritize Tier 1 & Shared reuse** to keep art style consistent and save 40-60% quota.
 3. Write:

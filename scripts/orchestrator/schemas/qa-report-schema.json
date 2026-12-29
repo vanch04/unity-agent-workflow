@@ -16,7 +16,7 @@
     "stepId": { "type": "string" },
     "stage": {
       "type": "string",
-      "enum": ["scene-setup", "level-layout", "asset-library", "blender-asset", "shader-lookdev", "flora-terrain", "level-assembly"]
+      "enum": ["scene-setup", "level-layout", "asset-library", "turnaround-artist", "blender-asset", "shader-lookdev", "flora-terrain", "level-assembly"]
     },
     "qaSkill": { "type": "string" },
     "verdict": {
