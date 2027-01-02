@@ -1,28 +1,50 @@
-{"version":"4.7","maxRegistryBytes":7168,"tools":[
-{"id":"intake-map","roles":["map-director","scene-setup"],"path":"scripts/python/intake_map_folder.py","entry":"CLI","verifiedOn":"Py3","argsSummary":"--project --all --update-queue","outputs":["intake-bundle.json"],"forbidsRewriting":true},
-{"id":"dag-sched","roles":["map-director","level-assembly"],"path":"scripts/orchestrator/dag_scheduler.py","entry":"CLI","verifiedOn":"Py3","argsSummary":"--validate <pipeline.json>","outputs":["dag-check"],"forbidsRewriting":true},
-{"id":"batch-run","roles":["map-director"],"path":"scripts/orchestrator/batch_runner.py","entry":"CLI","verifiedOn":"Py3","argsSummary":"--project --allow-all-tools","outputs":["batch-queue.json"],"forbidsRewriting":true},
-{"id":"shared-reg","roles":["blender-asset","asset-library"],"path":"scripts/python/register_shared_asset.py","entry":"CLI","verifiedOn":"Py3","argsSummary":"--project --asset-id --source-dir","outputs":["shared-assets-index.json"],"forbidsRewriting":true},
-{"id":"bootstrap-cs","roles":["scene-setup"],"path":"scripts/unity/Checks/BootstrapAiSandbox.cs","entry":"InitProjectJson,InitSceneJson","verifiedOn":"U6.7","argsSummary":"[id,name]","outputs":["SCENES_INDEX.json"],"forbidsRewriting":true},
-{"id":"index-lib-cs","roles":["map-director","scene-setup","asset-library"],"path":"scripts/unity/Checks/IndexAssetLibrary.cs","entry":"IndexToJson,RenderSpecificPathsJson","verifiedOn":"U6.7","argsSummary":"[root]","outputs":["asset-library-summary.json"],"forbidsRewriting":true},
-{"id":"query-lib","roles":["map-director","scene-setup","asset-library"],"path":"scripts/python/query_asset_catalog.py","entry":"CLI","verifiedOn":"Py3","argsSummary":"--category --target-size --top","outputs":["paths"],"forbidsRewriting":true},
-{"id":"rectify-gp","roles":["level-layout"],"path":"scripts/python/rectify_ground_plane.py","entry":"CLI","verifiedOn":"Py3","argsSummary":"--ref --out","outputs":["calibration.json","rectified-ground.png"],"forbidsRewriting":true},
-{"id":"spatial-sol","roles":["level-layout"],"path":"scripts/python/spatial_layout_solver.py","entry":"CLI","verifiedOn":"Py3","argsSummary":"--catalog --out","outputs":["spatial-audit.json","spatial-audit.png"],"forbidsRewriting":true},
-{"id":"terrain-mask","roles":["level-layout"],"path":"scripts/python/rectified_to_terrain_mask.py","entry":"CLI","verifiedOn":"Py3","argsSummary":"--in --biome --out","outputs":["terrain-mask-preview.png"],"forbidsRewriting":true},
-{"id":"blender-lib","roles":["blender-asset","flora-terrain"],"path":"scripts/blender/u3d_blender_lib","entry":"mesh_ops,arch_primitives,uv_bake,lod_export,studio_render","verifiedOn":"B5.2","argsSummary":"import","outputs":["fbx","lod-stats.json"],"forbidsRewriting":true},
-{"id":"blender-tpl","roles":["blender-asset"],"path":"scripts/blender/blender_asset_template.py","entry":"CLI","verifiedOn":"B5.2","argsSummary":"--name --out-dir --tier","outputs":["fbx","lod-stats.json"],"forbidsRewriting":true},
-{"id":"asset-study","roles":["asset-library","blender-asset"],"path":"scripts/unity/Tools/AssetStudyTools.cs","entry":"AuditPrefabGeometryJson,CaptureStudySheetJson,RenderTurntableJson","verifiedOn":"U6.7","argsSummary":"[pf,dir]","outputs":["study-*.png"],"forbidsRewriting":true},
-{"id":"overlay","roles":["level-layout","blender-asset","level-assembly"],"path":"scripts/python/overlay_compare.py","entry":"CLI","verifiedOn":"Py3","argsSummary":"--mode full|plinth","outputs":["overlay.png"],"forbidsRewriting":true},
-{"id":"sheet","roles":["level-layout","asset-library","blender-asset","shader-lookdev","shader-lookdev-birp","flora-terrain","level-assembly"],"path":"scripts/python/build_contact_sheet.py","entry":"CLI","verifiedOn":"Py3","argsSummary":"--cols --out","outputs":["*-sheet.png"],"forbidsRewriting":true},
-{"id":"img2pbr","roles":["blender-asset","shader-lookdev","shader-lookdev-birp","flora-terrain"],"path":"scripts/python/image_to_pbr.py","entry":"CLI","verifiedOn":"Py3","argsSummary":"--make-seamless|--alpha-cutout","outputs":["*_{D,N,M}.png"],"forbidsRewriting":true},
-{"id":"lint-shd","roles":["shader-lookdev","shader-lookdev-birp"],"path":"scripts/python/lint_shaders.py","entry":"CLI","verifiedOn":"Py3","argsSummary":"<dir> --out","outputs":["shader-audit.json"],"forbidsRewriting":true},
-{"id":"urp-pkg","roles":["shader-lookdev","flora-terrain"],"path":"packages/com.vanch.u3d-workflow.urp","entry":"UPM","verifiedOn":"U6.7","argsSummary":"5 shaders","outputs":["shaders"],"forbidsRewriting":true},
-{"id":"birp-pkg","roles":["shader-lookdev-birp","flora-terrain"],"path":"packages/com.vanch.u3d-workflow.birp","entry":"UPM","verifiedOn":"U6","argsSummary":"3 shaders","outputs":["shaders"],"forbidsRewriting":true},
-{"id":"flora-cs","roles":["flora-terrain"],"path":"scripts/unity/Tools/FloraAndTerrainTools.cs","entry":"PaintDomainWarpedGrassJson","verifiedOn":"U6.7","argsSummary":"[cfg]","outputs":["grass-report.json"],"forbidsRewriting":true},
-{"id":"grass-qa","roles":["flora-terrain"],"path":"scripts/python/verify_terrain_grass_blend.py","entry":"CLI","verifiedOn":"Py3","argsSummary":"<off> <on>","outputs":["heatmap.png"],"forbidsRewriting":true},
-{"id":"level-cs","roles":["level-layout","level-assembly","flora-terrain"],"path":"scripts/unity/Tools/LevelAssemblyTools.cs","entry":"PlaceDirectSlotsJson,SmoothCoastlineTerrainJson,BakeTerrainColorMapJson","verifiedOn":"U6.7","argsSummary":"[spec]","outputs":["Scene"],"forbidsRewriting":true},
-{"id":"qa-cap-cs","roles":["level-layout","shader-lookdev","shader-lookdev-birp","flora-terrain","level-assembly"],"path":"scripts/unity/Tools/QaCaptureAndInspectTools.cs","entry":"InspectShadersAndDetailsJson,CaptureMultiViewPanelJson","verifiedOn":"U6.7","argsSummary":"[spec]","outputs":["panel.png"],"forbidsRewriting":true},
-{"id":"geo-qa","roles":["level-layout","level-assembly","mobile-optimization"],"path":"scripts/unity/Checks/VerifySceneGeometry.cs","entry":"RunJson","verifiedOn":"U6.7","argsSummary":"[cat]","outputs":["geo.json"],"forbidsRewriting":true},
-{"id":"budget-qa","roles":["level-assembly","mobile-optimization"],"path":"scripts/unity/Checks/AuditMobileBudget.cs","entry":"RunJson","verifiedOn":"U6.7","argsSummary":"audit","outputs":["budget.json"],"forbidsRewriting":true},
-{"id":"asset-rpt","roles":["scene-setup","asset-library","level-assembly","mobile-optimization"],"path":"scripts/unity/Checks/ExportAiAssetReport.cs","entry":"RunJson","verifiedOn":"U6.7","argsSummary":"report","outputs":["ai-asset-report.md"],"forbidsRewriting":true},
-{"id":"probe-qa","roles":["level-assembly","mobile-optimization"],"path":"scripts/unity/Checks/SampleSceneProbe.cs","entry":"SnapshotJson,AuditGroundingJson","verifiedOn":"U6.7","argsSummary":"playmode","outputs":["playmode-snapshot.json"],"forbidsRewriting":true}]}
+{
+  "version": "6.0",
+  "description": "Verified Kit v6.0 tool index by role.",
+  "toolsByRole": {
+    "director": [
+      "scripts/python/intake_map_folder.py",
+      "scripts/unity/Checks/BootstrapAiSandbox.cs",
+      "scripts/orchestrator/runner.py"
+    ],
+    "layout": [
+      "scripts/python/crop_ref.py",
+      "scripts/python/rectify_ground_plane.py",
+      "scripts/python/rectified_to_terrain_mask.py",
+      "scripts/python/spatial_layout_solver.py",
+      "scripts/python/overlay_compare.py",
+      "scripts/unity/Tools/GenericLayoutBuilder.cs",
+      "scripts/unity/Checks/VerifySceneGeometry.cs"
+    ],
+    "lookdev": [
+      "scripts/python/image_to_pbr.py",
+      "scripts/python/lint_shaders.py",
+      "scripts/unity/Tools/LookdevPresetEngine.cs",
+      "scripts/unity/Checks/SampleSceneProbe.cs"
+    ],
+    "assets": [
+      "scripts/unity/Checks/IndexAssetLibrary.cs",
+      "scripts/python/query_asset_catalog.py",
+      "scripts/unity/Tools/AssetStudyTools.cs",
+      "scripts/blender/golden_arch_hero.py",
+      "scripts/blender/golden_organic_sculpt.py",
+      "scripts/python/image_to_pbr.py",
+      "scripts/python/build_contact_sheet.py"
+    ],
+    "assembly": [
+      "scripts/unity/Tools/LevelAssemblyTools.cs",
+      "scripts/unity/Tools/FloraAndTerrainTools.cs",
+      "scripts/unity/Tools/QaCaptureAndInspectTools.cs",
+      "scripts/unity/Checks/VerifySceneGeometry.cs",
+      "scripts/unity/Checks/AuditMobileBudget.cs",
+      "scripts/unity/Checks/SampleSceneProbe.cs"
+    ],
+    "qa": [
+      "scripts/unity/Checks/SampleSceneProbe.cs",
+      "scripts/unity/Checks/ExportAiAssetReport.cs",
+      "scripts/python/compare_captures.py",
+      "scripts/python/export_context_worktree.py",
+      "scripts/python/validate_pack.py"
+    ]
+  }
+}

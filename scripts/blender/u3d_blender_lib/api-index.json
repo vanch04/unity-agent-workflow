@@ -1,0 +1,80 @@
+{
+  "version": "5.0",
+  "usage": "Quick lookup table for u3d_blender_lib so Builders do NOT need to open all library .py files.",
+  "modules": {
+    "mesh_ops": [
+      "get_cycles_thread_cap()",
+      "configure_cycles_threads(scene: Any)",
+      "reset_metric_scene()",
+      "set_bsdf_input(bsdf: Any, name: str, value: Any)",
+      "safe_shade_smooth(obj: Any)",
+      "refresh_depsgraph(obj: Any = None)",
+      "ensure_principled_material(name: str, rgba: Tuple[float, float, float, float], roughness: float = 0.78, metallic: float = 0.0)",
+      "apply_hero_bevel(obj: Any, width: float = 0.04, segments: int = 2)",
+      "add_subterranean_skirt(width_x: float, depth_y: float, top_z: float = 0.5, skirt_depth: float = 0.4, material: Any = None, bevel_width: float = 0.04)",
+      "join_parts_to_hero(parts: List[Any], hero_name: str)",
+      "recenter_pivot_y0(obj: Any, expected_skirt_depth: float = 0.4)",
+      "audit_uv_coverage(obj: Any, min_uv_area: float = 1e-08, grid_res: int = 128, max_stretch_ratio: float = 3.5)",
+      "finalize_topology_and_audit(obj: Any)",
+      "finalize_submeshes_and_audit(parts: Sequence[Any])"
+    ],
+    "arch_primitives": [
+      "make_textured_preview_material(name: str, tex_path: Optional[Path] = None, rgba_fallback: Tuple[float, float, float, float] = (0.65, 0.65, 0.65, 1.0), roughness: float = 0.78, metallic: float = 0.0, emission_rgba: Optional[Tuple[float, float, float, float]] = None, emission_strength: float = 0.0, alpha_clip: bool = False)",
+      "PartBuilder.add_box(cx: float, cy: float, cz: float, sx: float, sy: float, sz: float, rot_euler: Tuple[float, float, float] = (0.0, 0.0, 0.0), taper_top: float = 1.0, uv_scale: Optional[float] = None, rot_uv_90: bool = False, uv_rect: Optional[Tuple[float, float, float, float]] = None, local_uv: bool = True)",
+      "PartBuilder.add_framed_panel(cx: float, cy: float, cz: float, width: float, depth: float, height: float, facing: str = '-Y', uv_rect: Tuple[float, float, float, float] = (0.0, 0.0, 1.0, 1.0), rim_uv_rect: Tuple[float, float, float, float] = (0.02, 0.02, 0.1, 0.98), back_mirrors_front: bool = True)",
+      "PartBuilder.add_cylinder(cx: float, cy: float, z0: float, z1: float, r_bot: float, r_top: float, segs: int = 10, u_tiles: float = 1.0, v_scale: Optional[float] = None, v_band: Optional[Tuple[float, float]] = None, cap_bottom: bool = True, cap_top: bool = True)",
+      "PartBuilder.add_bishop_tube(points: Sequence[Tuple[float, float, float]], radii: Sequence[float], segs: int = 8, u_scale: float = 0.45, v_band: Optional[Tuple[float, float]] = None, uv_along_u: bool = False, cap_ends: bool = True)",
+      "PartBuilder.add_gable_roof(cx: float, ridge_y: float, eave_z: float, ridge_z: float, half_len_x: float, half_span_y: float, thickness: float = 0.32, sag: float = 0.16, corner_flare_x: float = 0.18, corner_lift_z: float = 0.18, x_segs: int = 8, slope_segs: int = 3, u_scale: float = 0.28, v_scale: float = 0.3, v_eave: float = 0.03, v_max: Optional[float] = 0.98, add_eave_skirt: bool = False, eave_trim_v_band: Optional[Tuple[float, float]] = None)",
+      "PartBuilder.add_shed_roof(cx: float, y_eave: float, y_top: float, z_eave: float, z_top: float, half_len_x: float, thickness: float = 0.26, corner_lift_z: float = 0.08, x_segs: int = 4, u_scale: float = 0.32, v_scale: float = 0.34, v_eave: float = 0.02, axis: str = 'Y', eave_trim_v_band: Optional[Tuple[float, float]] = None)",
+      "PartBuilder.add_cupola_roof(cx: float, cy: float, z_eave: float, z_apex: float, half_w: float, thickness: float = 0.24, corner_lift: float = 0.12, sides: int = 4, u_scale: float = 0.36, v_scale: Optional[float] = None, v_eave: float = 0.02, eave_trim_v_band: Optional[Tuple[float, float]] = None)",
+      "PartBuilder.add_trapezoid_roof_slope(eave_p0: Tuple[float, float, float], eave_p1: Tuple[float, float, float], ridge_p0: Tuple[float, float, float], ridge_p1: Tuple[float, float, float], thickness: float = 0.28, sag: float = 0.14, corner_lift_z: float = 0.14, corner_flare_xy: float = 0.0, flare_center_xy: Optional[Tuple[float, float]] = None, u_segs: int = 8, slope_segs: int = 3, u_scale: float = 0.3, v_scale: float = 0.3, v_eave: float = 0.02, eave_trim_v_band: Optional[Tuple[float, float]] = None, cap_sides: bool = False, cap_ridge: bool = False)",
+      "PartBuilder.add_hip_roof(cx: float, cy: float, eave_z: float, ridge_z: float, half_w_x: float, half_d_y: float, ridge_half_x: Optional[float] = None, ridge_half_y: float = 0.0, thickness: float = 0.28, sag: float = 0.14, corner_lift_z: float = 0.16, corner_flare_xy: float = 0.12, u_segs: int = 8, slope_segs: int = 3, u_scale: float = 0.3, v_scale: float = 0.3, v_eave: float = 0.02, eave_trim_v_band: Optional[Tuple[float, float]] = None, close_soffit: bool = True)",
+      "PartBuilder.add_contour_extrusion(contour_source: Union[Path, str, Dict[str, Any]], cx: float, cy: float, cz: float, width: Optional[float] = None, height: Optional[float] = None, depth: float = 0.14, facing: str = '-Y', rot_euler: Tuple[float, float, float] = (0.0, 0.0, 0.0), anchor_bottom: bool = True, double_sided_uv: bool = True)",
+      "PartBuilder.add_railing_run(p0: Tuple[float, float, float], p1: Tuple[float, float, float], height: float = 0.92, thickness: float = 0.22, bays: int = 2, add_end_newels: bool = True)",
+      "PartBuilder.add_gable_triangle_wall(x_plane: float, y_center: float, half_span_y: float, z_base: float, z_peak: float, thickness_x: float = 0.22)",
+      "PartBuilder.finalize()"
+    ],
+    "organic_primitives": [
+      "load_material_library(lib_path: Optional[Path])",
+      "resolve_material_entry(lib_doc: Dict[str, Any], material_id: str, base_dir: Optional[Path] = None)",
+      "load_shared_material(mat_name: str, lib_path: Optional[Path] = None, material_id: Optional[str] = None, project_root: Optional[Path] = None, fallback_rgba: Tuple[float, float, float, float] = (0.55, 0.55, 0.55, 1.0), roughness: float = 0.78, metallic: float = 0.0)",
+      "eval_catmull_rom(pts: Sequence[Any], t: float)",
+      "eval_catmull_rom_f(vals: Sequence[float], t: float)",
+      "eval_bezier(p0: Any, p1: Any, p2: Any, p3: Any, t: float)",
+      "make_bishop_tube(name: str, centers: Sequence[Any], radii_u: Sequence[float], radii_v: Sequence[float], segs: int = 20, cap_ends: bool = True, vertical_up: bool = False, ventral_flat: float = 0.9)",
+      "make_bezier_tube(name: str, p0: Any, p1: Any, p2: Any, p3: Any, r0: float, r1: float, samples: int = 14, segs: int = 12, oval: float = 1.0, cap_ends: bool = True)",
+      "sweep_profile(bm: Any, uv_layer: Any, stations: Sequence[Tuple[Tuple[float, float, float], float, float]], *, superellipse_n: float = 2.0, flat_bottom: float = 0.0, top_ridge: float = 0.0, end_flare: Tuple[float, float] = (1.0, 1.0), segs: int = 12, u_tiles: float = 1.0, v_scale: float = 0.6, cap_start: bool = True, cap_end: bool = True, mat_index: int = 0)",
+      "build_skin_network(name: str, nodes: Sequence[Tuple[float, float, float]], edges: Sequence[Tuple[int, int]], radii: Sequence[Union[float, Tuple[float, float]]], *, subsurf_levels: int = 2, material: Optional[Any] = None)",
+      "carve_boolean(target_obj: Any, cutter_objs: Sequence[Any], *, operation: str = 'DIFFERENCE', solver: str = 'EXACT', delete_cutters: bool = True)",
+      "remesh_and_polish(obj: Any, *, voxel_ratio: float = 0.012, voxel_size: Optional[float] = None, smooth_iters: int = 3, smooth_factor: float = 0.38, displace_strength: float = 0.0, displace_scale: float = 0.35)",
+      "displace_surface_relief(obj: Any, pattern: str = 'DIAMOND', amplitude: float = 0.015, freq: float = 4.8, noise_amp: float = 0.008, noise_scale: float = 5.0, region_fn: Optional[Callable[..., Any]] = None, exclude_fn: Optional[Callable[..., Any]] = None)",
+      "make_object_space_surface(name: str, base_rgba: Tuple[float, float, float, float] = (0.36, 0.36, 0.34, 1.0), *, crevice_rgba: Optional[Tuple[float, float, float, float]] = None, edge_rgba: Optional[Tuple[float, float, float, float]] = None, underside_rgba: Optional[Tuple[float, float, float, float]] = None, underside_wave_scale: float = 0.0, pointiness_weight: float = 0.35, roughness_range: Tuple[float, float] = (0.62, 0.88), metallic: float = 0.0, grain_type: str = 'NOISE', grain_scale: float = 6.0, macro_scale: float = 2.6, macro_weight: float = 0.25, bump_strength: float = 0.25, ao_distance: float = 0.25)",
+      "paint_collapse_priority_vg(obj: Any, priority_fn: Callable[[float, float, float], float], vg_name: str = 'CollapsePriority')",
+      "import_external_sculpt_glb(glb_path: Path, target_height_m: float = 3.0, name: str = 'ImportedSculpt')"
+    ],
+    "uv_bake": [
+      "unwrap_non_overlapping(obj: Any, angle_limit_deg: float = 66.0, island_margin: float = 0.025)",
+      "unwrap_organic_seams(obj: Any, island_margin: float = 0.008, smooth_iters: int = 6, min_chart_faces: int = 16)",
+      "bake_multires_normal(obj: Any, out_png: Path, size: int = 1024, margin: int = 16)",
+      "bake_cycles_pbr(obj: Any, out_dir: Path, asset_name: str, size: int = 512, samples: int = 16, include_mask: bool = True, max_smoothness: float = 0.85, default_metallic: float = 0.0)",
+      "bake_high_to_low_pbr(hp_obj: Any, lp_obj: Any, out_dir: Path, asset_name: str, *, size: int = 1024, samples: int = 16, cage_extrusion: Optional[float] = None, max_ray_distance: Optional[float] = None, ao_cavity_strength: float = 0.2, ao_gamma: float = 1.05, ao_into_albedo: Optional[float] = None, max_smoothness: float = 0.55, default_metallic: float = 0.0, normal_boost: float = 1.1, margin: int = 16, wire_preview: bool = True)"
+    ],
+    "highpoly_bake": [
+      "retopo_curvature_weighted(hp_obj: Any, lowpoly_name: str, target_tris: int, *, pre_decimate_tris: int = 50000, curvature_factor: float = 3.5, shrinkwrap: bool = True)",
+      "bake_hunyuan_glb_to_asset(glb_path: Path, out_fbx_path: Path, tex_dir: Path, asset_name: str, *, target_height_m: float = 3.0, rot_z_deg: float = 0.0, lod0_tris: int = 3200, lod1_ratio: float = 0.5, lod2_ratio: float = 0.24, voxel_ratio: float = 0.014, retopo_mode: str = 'curvature', curvature_factor: float = 3.5, tex_size: int = 1024, bake_samples: int = 16, material_preset: str = 'carved_stone', tier: str = 'B', study_sheet_path: Optional[Path] = None, clear_scene: bool = False)"
+    ],
+    "lod_export": [
+      "compute_lod_targets(lod0_tris: int, tier: str)",
+      "validate_lod_stats(stats: Dict[str, Any])",
+      "verify_fbx_lods_on_disk(fbx_path: Path, expected_mesh_names: Sequence[str])",
+      "duplicate_decimated_lod(src_obj: Any, lod_name: str, ratio: float, vertex_group: Optional[str] = None, vg_factor: float = 0.0, invert_vg: bool = False)",
+      "retopo_highpoly_to_lowpoly(hp_obj: Any, lowpoly_name: str, target_tris: int = 1600, voxel_size: Optional[float] = 0.032, smooth_iters: int = 2, *, voxel_ratio: Optional[float] = None, priority_regions: Optional[Sequence[Tuple[Any, float]]] = None, vg_name: str = 'CollapsePriority', vg_factor: float = 0.65, shrinkwrap_offset: float = 0.002)",
+      "make_priority_lods(lod0_obj: Any, base_name: str, lod1_target_tris: int = 660, lod2_target_tris: int = 280, vertex_group: str = 'CollapsePriority', vg_factor: float = 1.6)",
+      "build_and_export_lods(lod0: Union[Any, Sequence[Any]], meta0: Dict[str, Any], asset_name: str, tier: str, out_dir: Path, baked_maps: Optional[List[str]] = None, lod1_parts: Optional[Sequence[Any]] = None, lod2_parts: Optional[Sequence[Any]] = None, strip_in_lod1: Optional[Sequence[str]] = None, strip_in_lod2: Optional[Sequence[str]] = None)",
+      "finalize_and_render_asset(lod0_parts: Sequence[Any], asset_name: str, tier: str, out_dir: Path, *, qa_dir: Optional[Path] = None, baked_maps: Optional[Sequence[str]] = None, lod1_parts: Optional[Sequence[Any]] = None, lod2_parts: Optional[Sequence[Any]] = None, strip_in_lod2: Optional[Sequence[str]] = None, render_studio: bool = True, res_x: int = 960, res_y: int = 720)"
+    ],
+    "studio_render": [
+      "render_turnaround_and_lods(lod_objs: Sequence[Union[Any, Sequence[Any]]], out_dir: Path, asset_name: str, res_x: int = 640, res_y: int = 480, mask_below_z0: bool = True)"
+    ]
+  }
+}

@@ -37,12 +37,18 @@
 - **Cliff Geology & Water:** Cliffs `<rock type>` · Water `<color/clarity/shoreline>`
 - **Lighting, Fog & Weather:** Sun `<pitch deg + #HEX>` · Ambient `<#HEX>` · Fog `<range m + #HEX>` · Weather `<wind/rain/snow/mist>`
 
-## 4. Concrete Visual Style DNA, Style Anchors & Foliage Grammar
+## 4. Concrete Visual Style DNA, Style Anchors & Objective Color Bible (HSV/Hex Lock)
 
-- **Visual Style Anchor Assets (ALWAYS attach 1–2 to `image-generator` calls!):**
+- **Visual Style Anchor Assets (MANDATORY: attach 2–4 to EVERY turnaround & `SharedPlates` prompt!):**
   - Map Mood/Palette Ref: `<artifacts/references/<sceneId>/01-overview.jpg>`
-  - Authentic Existing Texture DNA (Type B): `<Assets/ArtResources/.../Leaf_or_Flora_Albedo.png>`, `<.../Stone_Albedo.png>`
-- **Core Swatches:** Primary `<#HEX>`, Accent `<#HEX>`, Neutral Stone/Plaster `<#HEX>`, Deep Wood `<#HEX>`, Foliage Root/Mid/Tip `<#HEX / #HEX / #HEX>`
+  - Dedicated Water/Lookdev Style Ref (when present): `<artifacts/references/<sceneId>/water_style_ref.png>`
+  - Authentic Existing Texture / Hero DNA (2–3 files): `<Assets/ArtResources/.../Stone_Albedo.png>`, `<.../Timber_Albedo.png>`
+- **Locked Objective HSV / Hex Swatches (Paste into every turnaround & plate prompt — zero washed-out grey-beige drift):**
+  - Water Shallow / Mid / Deep: `<#HEX (H/S/V)>` / `<#HEX>` / `<#HEX>`
+  - Terrain Base / Bank / Shadow AO: `<#HEX>` / `<#HEX>` / `<#HEX>`
+  - Architecture Primary Wood / Roof / Stone / Accent: `<#HEX>` / `<#HEX>` / `<#HEX>` / `<#HEX>`
+  - Foliage Root / Mid / Tip: `<#HEX / #HEX / #HEX>`
+  - Roughness Hierarchy Target (`spread >= 0.18`): Metal/Jade `<0.32–0.48>` · Wet Stone `<0.52–0.65>` · Weathered Wood `<0.68–0.76>` · Stone Masonry `<0.78–0.84>` · Thatch/Cloth `<0.86–0.92>`
 - **Sun & Shadow Mood:** `<e.g. Warm golden-neutral sun (#FFF7E6) + cool mossy-teal sky ambient — zero dead black shadows>`
 - **Surface & Foliage Rendering Spec:** `<e.g. Photo-referenced matte semi-PBR botanical cards matching ArtResources venation & muted olive tones; PURE SOLID FLAT WHITE (#FFFFFF) cutout backdrop -> image_to_pbr.py --alpha-cutout --chroma-mode white --dilate-px 18 --seat-bottom (NEVER blue screen on green/natural foliage!).>`
 - **Negative Style Guardrails (STRICTLY FORBIDDEN):** `<e.g. NO cartoon/vector outlines, NO pastel/cyan bounce, NO drawn dirt mounds beneath grass stems, NO flat plastic shading.>`

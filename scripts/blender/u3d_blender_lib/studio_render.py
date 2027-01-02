@@ -1,9 +1,11 @@
-"""Headless Cycles CPU 5-view turnaround, 3-LOD wireframe renders, and contact-sheet builder for Blind QA."""
+"""Headless Cycles CPU 5-view turnaround, 3-LOD wireframe renders (single-mesh or semantic sub-mesh groups), and contact-sheet builder for Blind QA."""
 import math
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Sequence, Tuple, Union
+
+from . import mesh_ops
 
 
 def _setup_studio_lighting_and_camera(scene: Any, center: Tuple[float, float, float], radius: float) -> Any:
@@ -13,6 +15,7 @@ def _setup_studio_lighting_and_camera(scene: Any, center: Tuple[float, float, fl
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
     scene.cycles.samples = 16
+    mesh_ops.configure_cycles_threads(scene)
     if hasattr(scene.cycles, "use_denoising"):
         scene.cycles.use_denoising = False
     scene.render.image_settings.file_format = "PNG"
@@ -58,12 +61,24 @@ def _setup_studio_lighting_and_camera(scene: Any, center: Tuple[float, float, fl
     return cam_obj
 
 
-def _compute_bounds(obj: Any) -> Tuple[Tuple[float, float, float], float]:
+def _normalize_lod_groups(lod_objs: Sequence[Union[Any, Sequence[Any]]]) -> List[List[Any]]:
+    groups: List[List[Any]] = []
+    for item in lod_objs:
+        if isinstance(item, (list, tuple)):
+            grp = [o for o in item if o is not None]
+        else:
+            grp = [item] if item is not None else []
+        if grp:
+            groups.append(grp)
+    return groups
+
+
+def _compute_bounds(objs: Sequence[Any]) -> Tuple[Tuple[float, float, float], float]:
     from mathutils import Vector
 
-    corners = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
-    min_v = Vector((min(c.x for c in corners), min(c.y for c in corners), min(c.z for c in corners)))
-    max_v = Vector((max(c.x for c in corners), max(c.y for c in corners), max(c.z for c in corners)))
+    all_corners = [obj.matrix_world @ Vector(c) for obj in objs for c in obj.bound_box]
+    min_v = Vector((min(c.x for c in all_corners), min(c.y for c in all_corners), min(c.z for c in all_corners)))
+    max_v = Vector((max(c.x for c in all_corners), max(c.y for c in all_corners), max(c.z for c in all_corners)))
     center = (min_v + max_v) * 0.5
     radius = max(0.5, (max_v - min_v).length * 0.5)
     return (center.x, center.y, center.z), radius
@@ -117,7 +132,7 @@ def _create_y0_skirt_mask(center: Tuple[float, float, float], radius: float) -> 
 
 
 def render_turnaround_and_lods(
-    lod_objs: List[Any],
+    lod_objs: Sequence[Union[Any, Sequence[Any]]],
     out_dir: Path,
     asset_name: str,
     res_x: int = 640,
@@ -126,30 +141,33 @@ def render_turnaround_and_lods(
 ) -> Dict[str, Any]:
     """
     Render 5-view turnaround (Front, Rear, Left, Right, Iso) on LOD0 + wireframe strip across all LODs.
-    Consolidates renders into `turnaround-sheet.png` (and `lods-wireframe.png`) for low-token Blind QA.
+    Accepts BOTH single-mesh `[LOD0, LOD1, LOD2]` AND semantic sub-mesh groups `[[LOD0_parts...], [LOD1_parts...], [LOD2_parts...]]`.
+    Consolidates renders into `turnaround-sheet.png` (and `lods-wireframe.png`) for crisp Blind QA.
     When `mask_below_z0=True` (default), hides `-0.40 m` terrain skirts below Z=0 so ortho silhouette overlays match ground datum.
     """
     import bpy
 
     out_dir = Path(out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
-    if not lod_objs:
+    lod_groups = _normalize_lod_groups(lod_objs)
+    if not lod_groups:
         return {"views": [], "lodWireframes": [], "turnaroundSheet": None, "lodSheet": None}
 
-    lod0 = lod_objs[0]
+    lod0_group = lod_groups[0]
     scene = bpy.context.scene
     scene.render.resolution_x = int(res_x)
     scene.render.resolution_y = int(res_y)
     scene.render.resolution_percentage = 100
 
-    center, radius = _compute_bounds(lod0)
+    center, radius = _compute_bounds(lod0_group)
     cam = _setup_studio_lighting_and_camera(scene, center, radius)
     dist = radius * 3.5
     skirt_mask = _create_y0_skirt_mask(center, radius) if mask_below_z0 else None
 
-    # Hide LOD1/LOD2 during LOD0 5-view turnaround
-    for idx, obj in enumerate(lod_objs):
-        obj.hide_render = idx != 0
+    # Hide LOD1/LOD2 groups during LOD0 5-view turnaround
+    for idx, grp in enumerate(lod_groups):
+        for obj in grp:
+            obj.hide_render = idx != 0
 
     cx, cy, cz = center
     views = [
@@ -179,26 +197,32 @@ def render_turnaround_and_lods(
         bsdf.inputs["Roughness"].default_value = 0.6
 
     lod_pngs: List[Path] = []
-    for idx, obj in enumerate(lod_objs):
-        for j, other in enumerate(lod_objs):
-            other.hide_render = j != idx
-        wf = obj.modifiers.new("QA_WireOverlay", "WIREFRAME")
-        wf.thickness = max(0.004, radius * 0.004)
-        wf.use_replace = False
-        wf.material_offset = len(obj.data.materials)
-        obj.data.materials.append(wire_mat)
+    for idx, grp in enumerate(lod_groups):
+        for j, other_grp in enumerate(lod_groups):
+            for other in other_grp:
+                other.hide_render = j != idx
+        added_wf: List[Tuple[Any, Any]] = []
+        for obj in grp:
+            wf = obj.modifiers.new("QA_WireOverlay", "WIREFRAME")
+            wf.thickness = max(0.004, radius * 0.004)
+            wf.use_replace = False
+            wf.material_offset = len(obj.data.materials)
+            obj.data.materials.append(wire_mat)
+            added_wf.append((obj, wf))
         out_lod = out_dir / f"{asset_name}_LOD{idx}_wire.png"
         scene.render.filepath = str(out_lod)
         bpy.ops.render.render(write_still=True)
         lod_pngs.append(out_lod)
-        obj.modifiers.remove(wf)
-        obj.data.materials.pop()
+        for obj, wf in added_wf:
+            obj.modifiers.remove(wf)
+            obj.data.materials.pop()
 
     # Clean up temporary skirt mask & restore render visibility
     if skirt_mask is not None:
         bpy.data.objects.remove(skirt_mask, do_unlink=True)
-    for obj in lod_objs:
-        obj.hide_render = False
+    for grp in lod_groups:
+        for obj in grp:
+            obj.hide_render = False
 
     turnaround_sheet = out_dir / "turnaround-sheet.png"
     lod_sheet = out_dir / "lods-wireframe.png"

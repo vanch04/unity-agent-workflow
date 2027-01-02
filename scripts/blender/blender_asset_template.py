@@ -52,11 +52,32 @@ def _self_test_no_blender() -> None:
         "zeroAreaUvFaces": 12,
     })
     assert not bad_ok and len(bad_errs) >= 4, bad_errs
+    assert lod_export._strip_lod_suffix("SM_Hall_ThatchRoof_LOD0") == "SM_Hall_ThatchRoof"
+    assert hasattr(lod_export, "verify_fbx_lods_on_disk") and hasattr(lod_export, "retopo_highpoly_to_lowpoly") and hasattr(lod_export, "make_priority_lods")
+    assert hasattr(uv_bake, "bake_selected_to_active_pbr")
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix="u3d-fbx-chk-") as td:
+        fp = Path(td) / "demo.fbx"
+        fp.write_bytes(b"Kaydara FBX\x00A_LOD0\x00A_LOD1\x00A_LOD2\x00")
+        chk_ok = lod_export.verify_fbx_lods_on_disk(fp, ["A_LOD0", "A_LOD1", "A_LOD2"])
+        assert chk_ok["fbxVerified"] and not chk_ok["fbxMissingMeshes"], chk_ok
+        chk_bad = lod_export.verify_fbx_lods_on_disk(fp, ["A_LOD0", "B_LOD0"])
+        assert not chk_bad["fbxVerified"] and chk_bad["fbxMissingMeshes"] == ["B_LOD0"], chk_bad
+    import os
+    prev = os.environ.get("U3D_BLENDER_THREADS")
+    try:
+        os.environ["U3D_BLENDER_THREADS"] = "6"
+        assert mesh_ops.get_cycles_thread_cap() == 6
+    finally:
+        if prev is None:
+            os.environ.pop("U3D_BLENDER_THREADS", None)
+        else:
+            os.environ["U3D_BLENDER_THREADS"] = prev
     print("PASS blender_asset_template self-test")
 
 
-def build_lod0_parts(asset_name: str) -> Any:
-    """Override this function in per-asset scripts. Demo builds a stone shrine pedestal with -0.40 m skirt."""
+def build_lod0_parts(asset_name: str) -> List[Any]:
+    """Override this function in per-asset scripts. Returns semantic single-material sub-meshes (`L-MESH-10`, ZERO monolithic join)."""
     import bpy
 
     mat_stone = mesh_ops.ensure_principled_material("M_StonePlinth", (0.46, 0.45, 0.42, 1.0), roughness=0.82)
@@ -64,11 +85,14 @@ def build_lod0_parts(asset_name: str) -> Any:
 
     parts: List[Any] = []
     # 1. Grounded plinth with -0.40 m subterranean skirt
-    parts.append(mesh_ops.add_subterranean_skirt(2.6, 2.6, top_z=0.50, skirt_depth=0.40, material=mat_stone, bevel_width=0.05))
+    plinth = mesh_ops.add_subterranean_skirt(2.6, 2.6, top_z=0.50, skirt_depth=0.40, material=mat_stone, bevel_width=0.05)
+    plinth.name = f"{asset_name}_Plinth_LOD0"
+    parts.append(plinth)
 
     # 2. Fluted central column shaft (Z = 0.48..2.65 m)
     bpy.ops.mesh.primitive_cylinder_add(vertices=20, radius=0.46, depth=2.18, location=(0.0, 0.0, 1.57))
     col = bpy.context.active_object
+    col.name = f"{asset_name}_ColumnShaft_LOD0"
     mesh_ops.apply_hero_bevel(col, width=0.03, segments=2)
     col.data.materials.append(mat_stone)
     parts.append(col)
@@ -76,12 +100,13 @@ def build_lod0_parts(asset_name: str) -> Any:
     # 3. Sculpted lotus capital crown (Z = 2.60..3.10 m)
     bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=12, radius=0.68, location=(0.0, 0.0, 2.82))
     cap = bpy.context.active_object
+    cap.name = f"{asset_name}_LotusCapital_LOD0"
     cap.scale = (1.0, 1.0, 0.42)
     bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
     cap.data.materials.append(mat_trim)
     parts.append(cap)
 
-    return mesh_ops.join_parts_to_hero(parts, f"{asset_name}_LOD0")
+    return parts
 
 
 def _run_inside_blender(args: argparse.Namespace) -> None:
@@ -89,17 +114,18 @@ def _run_inside_blender(args: argparse.Namespace) -> None:
     out_dir = Path(args.out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    lod0 = build_lod0_parts(args.name)
-    meta0 = mesh_ops.finalize_topology_and_audit(lod0)
-    uv_bake.unwrap_non_overlapping(lod0)
-    meta0.update(mesh_ops.audit_uv_coverage(lod0))
+    lod0_parts = build_lod0_parts(args.name)
+    for part in lod0_parts:
+        uv_bake.unwrap_non_overlapping(part)
+    meta0 = mesh_ops.finalize_submeshes_and_audit(lod0_parts)
 
     baked_maps: List[str] = []
     if args.bake_pbr:
-        baked_maps = uv_bake.bake_cycles_pbr(lod0, out_dir, args.name, size=args.bake_size)
+        for part in lod0_parts:
+            baked_maps.extend(uv_bake.bake_cycles_pbr(part, out_dir, part.name, size=args.bake_size))
 
-    exported_objs, stats = lod_export.build_and_export_lods(
-        lod0=lod0,
+    exported_groups, stats = lod_export.build_and_export_lods(
+        lod0=lod0_parts,
         meta0=meta0,
         asset_name=args.name,
         tier=args.tier,
@@ -109,7 +135,7 @@ def _run_inside_blender(args: argparse.Namespace) -> None:
 
     if args.render_studio:
         stats["studioRenders"] = studio_render.render_turnaround_and_lods(
-            exported_objs, out_dir, args.name, res_x=args.render_width, res_y=args.render_height
+            exported_groups, out_dir, args.name, res_x=args.render_width, res_y=args.render_height
         )
         (out_dir / "lod-stats.json").write_text(json.dumps(stats, indent=2) + "\n", encoding="utf-8")
 
@@ -130,8 +156,8 @@ def main() -> None:
     parser.add_argument("--bake-pbr", action="store_true")
     parser.add_argument("--bake-size", type=int, default=512)
     parser.add_argument("--render-studio", action="store_true")
-    parser.add_argument("--render-width", type=int, default=512)
-    parser.add_argument("--render-height", type=int, default=384)
+    parser.add_argument("--render-width", type=int, default=640)
+    parser.add_argument("--render-height", type=int, default=480)
     parser.add_argument("--demo", action="store_true")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv)

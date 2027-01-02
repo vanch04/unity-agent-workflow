@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "assetId": "<AssetCompoundId>",
+  "mapId": "<sceneId>",
+  "materialLibrary": "Assets/_AI_Generated/Maps/<sceneId>/Materials/SharedPlates/material-library.json",
+  "turnaroundSheet": "artifacts/references/<sceneId>/turnarounds/<assetId>/turnaround-sheet.png",
+  "boundsMeters": {
+    "widthX": 14.0,
+    "depthZ": 10.0,
+    "heightY": 9.5,
+    "plinthSkirtY": -0.45
+  },
+  "splitTriggersChecked": {
+    "archetypeMixingSplit": true,
+    "repeatPartsGroupedIntoKit": true,
+    "shaderSplitApplied": true,
+    "scriptLineBudgetPerStep": 900
+  },
+  "subAssets": [
+    {
+      "id": "<AssetCompoundId>_Shell",
+      "archetype": "ARCH_SHELL",
+      "tier": "D",
+      "lod0TriBudget": 6000,
+      "singleMeshProp": false,
+      "scriptPath": "AgentBuilders/Blender/build_<asset>_shell.py",
+      "outputFbx": "Assets/_AI_Generated/Maps/<sceneId>/Models/<AssetCompoundId>/SM_<AssetCompoundId>_Shell.fbx",
+      "materials": ["stone_masonry", "dark_timber", "golden_thatch", "crimson_glow"]
+    },
+    {
+      "id": "<AssetCompoundId>_HeroSculpt",
+      "archetype": "ORGANIC_SCULPT",
+      "tier": "C",
+      "lod0TriBudget": 4500,
+      "singleMeshProp": true,
+      "scriptPath": "AgentBuilders/Blender/build_<asset>_sculpt.py",
+      "outputFbx": "Assets/_AI_Generated/Maps/<sceneId>/Models/<AssetCompoundId>/SM_<AssetCompoundId>_HeroSculpt.fbx",
+      "materials": ["carved_stone", "jade_bronze"]
+    },
+    {
+      "id": "<AssetCompoundId>_RepeatKit",
+      "archetype": "REPEATABLE_PART",
+      "tier": "B",
+      "lod0TriBudget": 1200,
+      "singleMeshProp": false,
+      "scriptPath": "AgentBuilders/Blender/build_<asset>_kit.py",
+      "outputFbx": "Assets/_AI_Generated/Maps/<sceneId>/Models/<AssetCompoundId>/SM_<AssetCompoundId>_BalustradeBay.fbx",
+      "materials": ["carved_stone", "crimson_glow"]
+    }
+  ],
+  "sockets": [
+    {
+      "name": "Socket_HeroSculpt_Center",
+      "pos": [0.0, 4.20, 2.85],
+      "rotY": 0.0,
+      "targetSubAsset": "<AssetCompoundId>_HeroSculpt"
+    },
+    {
+      "name": "Socket_Balustrade_Left",
+      "pos": [-4.50, 1.40, 3.60],
+      "rotY": 0.0,
+      "targetSubAsset": "<AssetCompoundId>_RepeatKit"
+    },
+    {
+      "name": "Socket_Balustrade_Right",
+      "pos": [4.50, 1.40, 3.60],
+      "rotY": 180.0,
+      "targetSubAsset": "<AssetCompoundId>_RepeatKit"
+    }
+  ]
+}

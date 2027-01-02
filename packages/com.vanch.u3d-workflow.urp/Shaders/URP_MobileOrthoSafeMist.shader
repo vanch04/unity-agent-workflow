@@ -127,13 +127,20 @@ Shader "UnityAgentWorkflow/URP_MobileOrthoSafeMist"
                 float dist = length(centered) * 2.0;
                 if (dist >= 1.0) discard;
 
+                // Strict unwarped UV perimeter + outer radial guard so alpha ALWAYS reaches 0.0
+                // well inside the quad bounds (zero visible rectangular quad borders in Ortho/Persp)
+                float uvFadeX = smoothstep(0.0, 0.24, IN.uv.x) * smoothstep(0.0, 0.24, 1.0 - IN.uv.x);
+                float uvFadeY = smoothstep(0.0, 0.24, IN.uv.y) * smoothstep(0.0, 0.24, 1.0 - IN.uv.y);
+                float outerCircleGuard = 1.0 - smoothstep(0.52, 0.94, dist);
+                float borderGuard = uvFadeX * uvFadeY * outerCircleGuard;
+
                 float windScale = (_GlobalWindScale > 0.00001) ? _GlobalWindScale : 1.0;
                 float t = (_GlobalWindTime > 0.0 ? _GlobalWindTime : _Time.y) * _DriftSpeed * windScale;
 
                 float warpN = Fbm3(centered * 3.2 + IN.seedOff + float2(t * 0.4, -t * 0.3));
                 float warpDist = dist + (warpN - 0.5) * 0.42;
                 float radial = 1.0 - smoothstep(max(0.05, 0.88 - _Softness * 1.8), 0.96, warpDist);
-                radial = radial * radial * (3.0 - 2.0 * radial);
+                radial = radial * radial * (3.0 - 2.0 * radial) * borderGuard;
 
                 float ang = (1.0 - dist) * _SwirlStrength + t * 0.35;
                 float sa, ca;
@@ -167,7 +174,7 @@ Shader "UnityAgentWorkflow/URP_MobileOrthoSafeMist"
                     float fragEye = (unity_OrthoParams.w > 0.5)
                         ? lerp(_ProjectionParams.y, _ProjectionParams.z, orthoFrag)
                         : LinearEyeDepth(IN.positionCS.z, _ZBufferParams);
-                    softFade = saturate((sceneEye - fragEye) / 1.65);
+                    softFade = saturate((sceneEye - fragEye) / 2.6);
                 }
 
                 float3 viewDirWS = GetWorldSpaceNormalizeViewDir(IN.posWS);

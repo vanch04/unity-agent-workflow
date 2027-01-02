@@ -24,6 +24,9 @@ using UnityEngine.SceneManagement;
 public class AuditGroupBudgetEntry
 {
     public string name;
+    public string category;
+    public int instanceCount;
+    public int perInstanceLod0Tris;
     public int lod0Triangles;
     public int lod1Triangles;
     public int lod2Triangles;
@@ -32,6 +35,26 @@ public class AuditGroupBudgetEntry
     public int lodTierCount;
     public bool lodReductionOk;
     public bool exceedsBuildingLimit;
+}
+
+[Serializable]
+public class AuditCategoryBudgetSummary
+{
+    public int walkwayRoadTris;
+    public float walkwayRoadPctOfCap;
+    public float walkwayRoadMaxPct;
+    public int heroArchTris;
+    public float heroArchPctOfCap;
+    public float heroArchMaxPct;
+    public int foliageGrassTris;
+    public float foliageGrassPctOfScene;
+    public float foliageGrassMinPct;
+    public bool foliageMinEnforced;
+    public int heroTreeInstances;
+    public int groveTreeInstances;
+    public int avgGroveTreeTris;
+    public int otherTris;
+    public float otherPctOfCap;
 }
 
 [Serializable]
@@ -66,6 +89,7 @@ public class AuditBudgetReportData
     public bool passed;
     public string[] errors;
     public string[] warnings;
+    public AuditCategoryBudgetSummary categoryBudgets;
     public AuditTerrainEntry[] terrains;
     public AuditGroupBudgetEntry[] topGroups;
 }
@@ -84,18 +108,24 @@ public static class AuditMobileBudget
     public static string RunJson()
     {
         // Default mid-range Mobile 60 FPS ceiling (pipeline-agnostic: URP_Mobile or BIRP_Mobile!).
-        return RunWithProfileJson("auto_mobile", 150000, 12000, 2048, 4);
+        return RunWithProfileAndCategoriesJson("auto_mobile", 150000, 12000, 2048, 4, false);
+    }
+
+    public static string RunFinalJson()
+    {
+        // Stage 3D / Final Mobile audit: enforces Foliage/Grass >= 25% scene allocation as a HARD ERROR.
+        return RunWithProfileAndCategoriesJson("auto_mobile", 150000, 12000, 2048, 4, true);
     }
 
     public static string RunPcJson()
     {
         // Desktop/PC profile (pipeline-agnostic: URP_PC or BIRP_PC).
-        return RunWithProfileJson("auto_pc", 500000, 35000, 2048, 8);
+        return RunWithProfileAndCategoriesJson("auto_pc", 500000, 35000, 2048, 8, false);
     }
 
     public static string RunWithLimitsJson(int maxSceneLod0Tris, int maxSingleAssetTris, int maxTextureSize)
     {
-        return RunWithProfileJson("auto_mobile", maxSceneLod0Tris, maxSingleAssetTris, maxTextureSize, 4);
+        return RunWithProfileAndCategoriesJson("auto_mobile", maxSceneLod0Tris, maxSingleAssetTris, maxTextureSize, 4, false);
     }
 
     public static string RunWithProfileJson(
@@ -104,6 +134,17 @@ public static class AuditMobileBudget
         int maxSingleAssetTris,
         int maxTextureSize,
         int maxTerrainLayers)
+    {
+        return RunWithProfileAndCategoriesJson(profile, maxSceneLod0Tris, maxSingleAssetTris, maxTextureSize, maxTerrainLayers, false);
+    }
+
+    public static string RunWithProfileAndCategoriesJson(
+        string profile,
+        int maxSceneLod0Tris,
+        int maxSingleAssetTris,
+        int maxTextureSize,
+        int maxTerrainLayers,
+        bool enforceFoliageMin)
     {
         string detectedPipeline = DetectActivePipeline();
         string effectiveProfile;
@@ -120,6 +161,7 @@ public static class AuditMobileBudget
         var uniqueMaterials = new HashSet<Material>();
         var uniqueTextures = new HashSet<Texture>();
         var groupStats = new Dictionary<string, (int tris, int renderers, bool hasLod, int maxTiers, int lod1Tris, int lod2Tris)>();
+        var groupInstances = new Dictionary<string, HashSet<GameObject>>();
         int instancingDisabledMaterials = 0;
         int heavyMeshColliders = 0;
         int negativeScaleRenderers = 0;
@@ -205,6 +247,14 @@ public static class AuditMobileBudget
             }
 
             string groupKey = GetLogicalAssetKey(r.transform);
+            var prefabRootForInst = PrefabUtility.GetOutermostPrefabInstanceRoot(r.gameObject);
+            GameObject instObj = prefabRootForInst != null ? prefabRootForInst : r.transform.root.gameObject;
+            if (!groupInstances.TryGetValue(groupKey, out var instSet))
+            {
+                instSet = new HashSet<GameObject>();
+                groupInstances[groupKey] = instSet;
+            }
+            instSet.Add(instObj);
             bool hasLod = r.GetComponentInParent<LODGroup>() != null;
             lodGroupMeta.TryGetValue(groupKey, out var lgInfo);
             if (groupStats.TryGetValue(groupKey, out var cur))
@@ -286,17 +336,22 @@ public static class AuditMobileBudget
             });
         }
 
-        var topGroups = groupStats
+        var allGroups = groupStats
             .Select(kv =>
             {
                 int l0 = kv.Value.tris;
+                int instCnt = groupInstances.TryGetValue(kv.Key, out var iset) ? Mathf.Max(1, iset.Count) : 1;
+                int perInstL0 = Mathf.RoundToInt((float)l0 / instCnt);
                 int tiers = kv.Value.maxTiers;
                 int l1 = kv.Value.lod1Tris;
                 int l2 = kv.Value.lod2Tris;
-                bool ok = l0 < 1500 || (tiers >= 2 && l1 > 0 && l1 <= Mathf.CeilToInt(l0 * 0.70f));
+                bool ok = perInstL0 < 1500 || (tiers >= 2 && l1 > 0 && l1 <= Mathf.CeilToInt(l0 * 0.70f));
                 return new AuditGroupBudgetEntry
                 {
                     name = kv.Key,
+                    category = ClassifyAssetCategory(kv.Key),
+                    instanceCount = instCnt,
+                    perInstanceLod0Tris = perInstL0,
                     lod0Triangles = l0,
                     lod1Triangles = l1,
                     lod2Triangles = l2,
@@ -304,29 +359,112 @@ public static class AuditMobileBudget
                     hasLodGroup = kv.Value.hasLod,
                     lodTierCount = tiers,
                     lodReductionOk = ok,
-                    exceedsBuildingLimit = l0 > maxSingleAssetTris
+                    exceedsBuildingLimit = perInstL0 > maxSingleAssetTris
                 };
             })
             .OrderByDescending(g => g.lod0Triangles)
-            .Take(20)
             .ToArray();
 
+        // Pillar 5: Per-Category LOD0 Tri-Budget Caps (HARD ERRORS, not warnings!)
+        int walkwayTris = 0;
+        int heroArchTris = 0;
+        int foliageTris = 0;
+        int otherTris = 0;
+        for (int i = 0; i < allGroups.Length; i++)
+        {
+            var g = allGroups[i];
+            if (g.category == "WalkwayRoad") walkwayTris += g.lod0Triangles;
+            else if (g.category == "HeroArch") heroArchTris += g.lod0Triangles;
+            else if (g.category == "FoliageGrass") foliageTris += g.lod0Triangles;
+            else otherTris += g.lod0Triangles;
+        }
+
+        // Measure Hero vs. Grove tree instance ratio so heavy 1,500-2,000t Hero trees never starve mass 180-240t Grove forests
+        int heroTreeInstances = 0;
+        int groveTreeInstances = 0;
+        int heroTreeTris = 0;
+        int groveTreeTris = 0;
+        var treeRootTris = new Dictionary<GameObject, int>();
+        for (int i = 0; i < allRenderers.Length; i++)
+        {
+            var r = allRenderers[i];
+            if (!r.enabled || !r.gameObject.activeInHierarchy || secondaryLodRenderers.Contains(r)) continue;
+            var rootGo = PrefabUtility.GetOutermostPrefabInstanceRoot(r.gameObject);
+            if (rootGo == null) continue;
+            string lowRoot = rootGo.name.ToLowerInvariant();
+            if (!IsTreePrefabName(lowRoot)) continue;
+            int rt = CountRendererTriangles(r);
+            if (treeRootTris.ContainsKey(rootGo)) treeRootTris[rootGo] += rt;
+            else treeRootTris[rootGo] = rt;
+        }
+        foreach (var kv in treeRootTris)
+        {
+            int instTris = kv.Value;
+            if (instTris <= 0) continue;
+            string lowName = kv.Key.name.ToLowerInvariant();
+            bool isHeroTree = lowName.Contains("hero") || instTris >= 750;
+            if (isHeroTree) { heroTreeInstances++; heroTreeTris += instTris; }
+            else { groveTreeInstances++; groveTreeTris += instTris; }
+        }
+        int totalTreeInstances = heroTreeInstances + groveTreeInstances;
+        int avgGroveTreeTris = groveTreeInstances > 0 ? Mathf.RoundToInt((float)groveTreeTris / groveTreeInstances) : 0;
+
+        float capF = Mathf.Max(1f, maxSceneLod0Tris);
+        float walkwayPct = (float)Math.Round(100.0 * walkwayTris / capF, 2);
+        float heroArchPct = (float)Math.Round(100.0 * heroArchTris / capF, 2);
+        float otherPct = (float)Math.Round(100.0 * otherTris / capF, 2);
+        float foliageScenePct = totalTris > 0 ? (float)Math.Round(100.0 * foliageTris / (double)totalTris, 2) : 0f;
+
+        const float MaxWalkwayPct = 18.0f;
+        const float MaxHeroArchPct = 35.0f;
+        const float MinFoliagePct = 25.0f;
+
+        bool isFullPopulatedScene = totalTris >= Mathf.RoundToInt(maxSceneLod0Tris * 0.55f);
+        bool checkFoliageMin = enforceFoliageMin || (isFullPopulatedScene && foliageTris > 0);
+
+        if (walkwayPct > MaxWalkwayPct)
+        {
+            errors.Add($"CAT-BUDGET-WALKWAY: Walkway/Road category consumes {walkwayTris} LOD0 tris ({walkwayPct:F1}% of {maxSceneLod0Tris} cap > {MaxWalkwayPct:F0}% hard ceiling). Decimate/simplify modular walkways so they do not starve foliage.");
+        }
+        if (heroArchPct > MaxHeroArchPct)
+        {
+            errors.Add($"CAT-BUDGET-HEROARCH: Hero Architecture category consumes {heroArchTris} LOD0 tris ({heroArchPct:F1}% of {maxSceneLod0Tris} cap > {MaxHeroArchPct:F0}% hard ceiling). Reduce building LOD0 counts or tighten architectural instancing.");
+        }
+        if (checkFoliageMin && foliageScenePct < MinFoliagePct)
+        {
+            errors.Add($"CAT-BUDGET-FOLIAGE: Foliage/Grass allocation is {foliageTris} tris ({foliageScenePct:F1}% of {totalTris} scene tris < {MinFoliagePct:F0}% minimum allocation). Rebalance scene triangle budget to restore lush canopy/flora density.");
+        }
+        if (checkFoliageMin && totalTreeInstances >= 20 && heroTreeInstances > totalTreeInstances * 0.25f && heroTreeTris > foliageTris * 0.50f && totalTreeInstances < 220)
+        {
+            errors.Add($"CAT-BUDGET-HERO-TREE-BLOAT: {heroTreeInstances}/{totalTreeInstances} trees are heavy Hero instances ({heroTreeTris} tris = {(100f * heroTreeTris / Mathf.Max(1, foliageTris)):F0}% of foliage budget), starving forest density (<220 trees). Keep >=85% trees as <=240t Grove instances and reserve Hero trees for <=12-18 focal landmarks.");
+        }
+        else if (groveTreeInstances >= 10 && avgGroveTreeTris > 280)
+        {
+            warnings.Add($"Grove tree LOD0 average is {avgGroveTreeTris} tris (> 240t target); tighten Grove LOD0 to 180-240 tris so maps support 350-500+ lush trees.");
+        }
+
+        var topGroups = allGroups.Take(20).ToArray();
+        int hardSingleCap = Mathf.CeilToInt(maxSingleAssetTris * 1.5f);
         for (int i = 0; i < topGroups.Length; i++)
         {
             var g = topGroups[i];
-            if (g.exceedsBuildingLimit)
+            if (g.perInstanceLod0Tris > hardSingleCap)
             {
-                warnings.Add($"Asset group '{g.name}' has {g.lod0Triangles} LOD0 tris (exceeds cap {maxSingleAssetTris}).");
+                errors.Add($"CAT-BUDGET-SINGLE-ASSET: Asset '{g.name}' ({g.category}) consumes {g.perInstanceLod0Tris} LOD0 tris/instance (exceeds 1.5x single-asset hard cap {hardSingleCap}).");
             }
-            if (g.lod0Triangles >= 1500 && !g.hasLodGroup)
+            else if (g.exceedsBuildingLimit)
             {
-                warnings.Add($"Asset group '{g.name}' ({g.lod0Triangles} tris) is missing a LODGroup.");
+                warnings.Add($"Asset '{g.name}' ({g.category}) has {g.perInstanceLod0Tris} LOD0 tris/instance (exceeds soft cap {maxSingleAssetTris}).");
             }
-            else if (g.lod0Triangles >= 1500 && g.lodTierCount < 2)
+            if (g.perInstanceLod0Tris >= 1500 && !g.hasLodGroup)
             {
-                warnings.Add($"Asset group '{g.name}' ({g.lod0Triangles} tris) has hollow 1-tier LODGroup (add LOD1/LOD2).");
+                warnings.Add($"Asset group '{g.name}' ({g.perInstanceLod0Tris} tris/inst) is missing a LODGroup.");
             }
-            else if (g.lod0Triangles >= 1500 && !g.lodReductionOk)
+            else if (g.perInstanceLod0Tris >= 1500 && g.lodTierCount < 2)
+            {
+                warnings.Add($"Asset group '{g.name}' ({g.perInstanceLod0Tris} tris/inst) has hollow 1-tier LODGroup (add LOD1/LOD2).");
+            }
+            else if (g.perInstanceLod0Tris >= 1500 && !g.lodReductionOk)
             {
                 warnings.Add($"Asset group '{g.name}' LOD1 ({g.lod1Triangles} tris) does not meaningfully reduce LOD0 ({g.lod0Triangles} tris).");
             }
@@ -336,6 +474,25 @@ public static class AuditMobileBudget
         {
             errors.Add($"Total scene LOD0 triangles ({totalTris}) exceeded budget ({maxSceneLod0Tris}).");
         }
+
+        var categorySummary = new AuditCategoryBudgetSummary
+        {
+            walkwayRoadTris = walkwayTris,
+            walkwayRoadPctOfCap = walkwayPct,
+            walkwayRoadMaxPct = MaxWalkwayPct,
+            heroArchTris = heroArchTris,
+            heroArchPctOfCap = heroArchPct,
+            heroArchMaxPct = MaxHeroArchPct,
+            foliageGrassTris = foliageTris,
+            foliageGrassPctOfScene = foliageScenePct,
+            foliageGrassMinPct = MinFoliagePct,
+            foliageMinEnforced = checkFoliageMin,
+            heroTreeInstances = heroTreeInstances,
+            groveTreeInstances = groveTreeInstances,
+            avgGroveTreeTris = avgGroveTreeTris,
+            otherTris = otherTris,
+            otherPctOfCap = otherPct
+        };
 
         var report = new AuditBudgetReportData
         {
@@ -356,6 +513,7 @@ public static class AuditMobileBudget
             passed = errors.Count == 0,
             errors = errors.ToArray(),
             warnings = warnings.ToArray(),
+            categoryBudgets = categorySummary,
             terrains = terrainEntries.ToArray(),
             topGroups = topGroups
         };
@@ -447,6 +605,36 @@ public static class AuditMobileBudget
         }
         else if (r is SkinnedMeshRenderer smr) m = smr.sharedMesh;
         return m != null ? CountTriangles(m) : 0;
+    }
+
+    private static string ClassifyAssetCategory(string groupName)
+    {
+        string low = (groupName ?? string.Empty).ToLowerInvariant();
+        if (ContainsAny(low, "boardwalk", "causeway", "bridge", "walkway", "pier", "dock", "quay", "plank", "stair", "ramp", "road", "path", "trail", "deck", "curb", "slab", "_bw_", "bw_"))
+            return "WalkwayRoad";
+        if (ContainsAny(low, "cliff", "boulder", "rock", "sculpt", "statue", "monument", "lantern", "bollard", "pot", "jar", "barrel", "crate"))
+            return "PropTerrainOther";
+        if (ContainsAny(low, "tree", "pine", "cypress", "willow", "bamboo", "fern", "bush", "shrub", "reed", "lotus", "lily", "grass", "turf", "flora", "foliage", "vine", "leaf", "canopy", "flower", "mangrove", "banyan", "palm", "hedge", "peach", "maple", "cherry", "plum", "blossom", "oak", "cedar", "birch", "grove", "orchard"))
+            return "FoliageGrass";
+        if (ContainsAny(low, "hall", "palace", "temple", "shrine", "gate", "arch", "paifang", "tower", "pavilion", "pagoda", "cloister", "inn", "house", "cottage", "hut", "stilt", "altar", "grotto", "sanctum", "wall", "parapet", "building", "roof", "plinth", "terrace", "courtyard", "pillar", "column", "keep", "citadel", "monastery", "yurt"))
+            return "HeroArch";
+        return "PropTerrainOther";
+    }
+
+    private static bool IsTreePrefabName(string low)
+    {
+        if (ContainsAny(low, "bush", "shrub", "fern", "grass", "lotus", "lily", "reed", "flower", "bamboo", "stump", "log"))
+            return false;
+        return ContainsAny(low, "tree", "peach", "maple", "willow", "pine", "cypress", "cherry", "plum", "oak", "cedar", "birch", "banyan", "mangrove", "palm", "grove", "sapling");
+    }
+
+    private static bool ContainsAny(string haystack, params string[] needles)
+    {
+        for (int i = 0; i < needles.Length; i++)
+        {
+            if (haystack.IndexOf(needles[i], StringComparison.Ordinal) >= 0) return true;
+        }
+        return false;
     }
 
     private static string GetLogicalAssetKey(Transform t)

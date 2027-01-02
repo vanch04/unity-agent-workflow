@@ -28,6 +28,10 @@ using UnityEngine.Rendering;
 ///   4. RenderTurntableJson(string pathsCsv, string outPngPath, int tileSize, float pitchDeg, float yawDeg)
 ///        -> Generalized 4-angle orientation turntable (0/90/180/270 deg) under calibrated map camera
 ///           (L-LAY-07) with Cyan (-Z) and Yellow (+X) ground axes.
+///   5. WireMultiLodPrefabsJson(string specJson)
+///        -> Shared data-driven 3-LOD Prefab packager: wires 1..N Blender FBXs into Unity Prefabs with
+///           per-submesh or single material binding, _LOD0/_LOD1/_LOD2 LODGroup (with automatic Ortho-safe
+///           threshold clamping when orthoSize > 0), primitive BoxColliders, and Unity 6 static flags.
 /// </summary>
 public static class AssetStudyTools
 {
@@ -158,6 +162,7 @@ public static class AssetStudyTools
                 else if (r is SkinnedMeshRenderer smr) m = smr.sharedMesh;
 
                 bool isCutoutOrDoubleSided = false;
+                bool hasNormalMap = false;
                 foreach (var mat in r.sharedMaterials)
                 {
                     if (mat == null)
@@ -165,6 +170,8 @@ public static class AssetStudyTools
                         errors.Add($"Missing material on child '{r.name}'.");
                         continue;
                     }
+                    if (mat.HasProperty("_BumpMap") && mat.GetTexture("_BumpMap") != null)
+                        hasNormalMap = true;
                     string sName = mat.shader != null ? mat.shader.name : "<null>";
                     if (sName.IndexOf("Foliage", StringComparison.OrdinalIgnoreCase) >= 0 ||
                         sName.IndexOf("Grass", StringComparison.OrdinalIgnoreCase) >= 0 ||
@@ -188,7 +195,16 @@ public static class AssetStudyTools
 
                 if (m != null)
                 {
-                    uniqueMeshes.Add(m);
+                    if (uniqueMeshes.Add(m) && hasNormalMap)
+                    {
+                        string mPath = AssetDatabase.GetAssetPath(m);
+                        if (!string.IsNullOrEmpty(mPath) && mPath.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase))
+                        {
+                            var mImp = AssetImporter.GetAtPath(mPath) as ModelImporter;
+                            if (mImp != null && mImp.importNormals != ModelImporterNormals.Import)
+                                errors.Add($"FBX '{Path.GetFileName(mPath)}' has importNormals={mImp.importNormals} instead of Import (breaks Cycles tangent-space normal maps!).");
+                        }
+                    }
                     int tris = CountTriangles(m);
                     lod0Tris += tris;
                     if (!hasBounds) { wb = r.bounds; hasBounds = true; } else wb.Encapsulate(r.bounds);
@@ -989,6 +1005,583 @@ public static class AssetStudyTools
         if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
         if (mat.HasProperty("_Color")) mat.SetColor("_Color", color);
         return mat;
+    }
+
+    // =========================================================================
+    // 5. SHARED DATA-DRIVEN 3-LOD PREFAB PACKAGER (ZERO PER-MAP C# BOILERPLATE)
+    // =========================================================================
+    [Serializable]
+    private class WirePrefabsSpec
+    {
+        public float orthoSize = 0f;
+        public List<WirePrefabEntry> entries = new List<WirePrefabEntry>();
+    }
+
+    [Serializable]
+    private class WirePrefabEntry
+    {
+        public string fbxPath;
+        public string prefabPath;
+        public string defaultMaterialPath;
+        public Dictionary<string, string> submeshMaterials;
+        public float lod0Height = 0.24f;
+        public float lod1Height = 0.08f;
+        public float lod2Height = 0.01f;
+        public bool lod2DisableShadows = false;
+        public bool setStaticFlags = true;
+        public List<WireBoxCollider> boxColliders;
+    }
+
+    [Serializable]
+    private class WireBoxCollider
+    {
+        public float[] center;
+        public float[] size;
+    }
+
+    public static string WireMultiLodPrefabsJson(string specJson)
+    {
+        var spec = JsonConvert.DeserializeObject<WirePrefabsSpec>(specJson ?? "{}");
+        if (spec == null || spec.entries == null || spec.entries.Count == 0)
+            return JsonConvert.SerializeObject(new { passed = false, error = "entries[] is required." }, Formatting.Indented);
+
+        var results = new List<object>();
+        var errors = new List<string>();
+
+        foreach (var e in spec.entries)
+        {
+            string fbxPath = (e.fbxPath ?? "").Replace("\\", "/").Trim();
+            string pfPath = (e.prefabPath ?? "").Replace("\\", "/").Trim();
+            // Always lock Blender FBX normals to Import + MikkTSpace tangents so baked tangent-space normal maps match Cycles 1:1
+            var fbxImp = AssetImporter.GetAtPath(fbxPath) as ModelImporter;
+            if (fbxImp != null && (fbxImp.importNormals != ModelImporterNormals.Import || fbxImp.importTangents != ModelImporterTangents.CalculateMikk))
+            {
+                fbxImp.importNormals = ModelImporterNormals.Import;
+                fbxImp.importTangents = ModelImporterTangents.CalculateMikk;
+                fbxImp.SaveAndReimport();
+            }
+            var src = AssetDatabase.LoadAssetAtPath<GameObject>(fbxPath);
+            if (src == null)
+            {
+                errors.Add($"FBX not found: {fbxPath}");
+                continue;
+            }
+
+            string pfDir = Path.GetDirectoryName(pfPath)?.Replace("\\", "/") ?? "";
+            if (!string.IsNullOrEmpty(pfDir)) EnsureAssetFolder(pfDir);
+
+            Material defMat = !string.IsNullOrEmpty(e.defaultMaterialPath)
+                ? AssetDatabase.LoadAssetAtPath<Material>(e.defaultMaterialPath.Replace("\\", "/"))
+                : null;
+            var subMatCache = new Dictionary<string, Material>(StringComparer.OrdinalIgnoreCase);
+            if (e.submeshMaterials != null)
+            {
+                foreach (var kv in e.submeshMaterials)
+                {
+                    var m = AssetDatabase.LoadAssetAtPath<Material>((kv.Value ?? "").Replace("\\", "/"));
+                    if (m != null) subMatCache[kv.Key] = m;
+                }
+            }
+
+            var root = new GameObject(Path.GetFileNameWithoutExtension(pfPath));
+            try
+            {
+                var inst = (GameObject)PrefabUtility.InstantiatePrefab(src, root.transform);
+                inst.transform.localPosition = Vector3.zero;
+                inst.transform.localRotation = Quaternion.identity;
+                inst.transform.localScale = Vector3.one;
+
+                foreach (var oldLg in inst.GetComponentsInChildren<LODGroup>(true))
+                    UnityEngine.Object.DestroyImmediate(oldLg);
+
+                var l0 = new List<Renderer>();
+                var l1 = new List<Renderer>();
+                var l2 = new List<Renderer>();
+                int t0 = 0, t1 = 0, t2 = 0;
+
+                foreach (var mr in inst.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    Material chosen = defMat;
+                    foreach (var kv in subMatCache)
+                    {
+                        if (mr.name.IndexOf(kv.Key, StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            chosen = kv.Value;
+                            break;
+                        }
+                    }
+                    if (chosen != null)
+                    {
+                        chosen.enableInstancing = true;
+                        var mats = new Material[Mathf.Max(1, mr.sharedMaterials.Length)];
+                        for (int mi = 0; mi < mats.Length; mi++) mats[mi] = chosen;
+                        mr.sharedMaterials = mats;
+                    }
+
+                    string up = mr.name.ToUpperInvariant();
+                    int tris = CountRendererMeshTriangles(mr);
+                    if (up.EndsWith("_LOD2"))
+                    {
+                        if (e.lod2DisableShadows) mr.shadowCastingMode = ShadowCastingMode.Off;
+                        l2.Add(mr);
+                        t2 += tris;
+                    }
+                    else if (up.EndsWith("_LOD1"))
+                    {
+                        l1.Add(mr);
+                        t1 += tris;
+                    }
+                    else
+                    {
+                        l0.Add(mr);
+                        t0 += tris;
+                    }
+                }
+
+                if (l0.Count == 0)
+                {
+                    errors.Add($"FBX '{fbxPath}' contains ZERO _LOD0 renderers (found LOD1={l1.Count}, LOD2={l2.Count})!");
+                    continue;
+                }
+
+                var lg = root.AddComponent<LODGroup>();
+                float h0 = e.lod0Height > 0f ? e.lod0Height : 0.24f;
+                float h1 = e.lod1Height > 0f ? e.lod1Height : 0.08f;
+                float h2 = e.lod2Height > 0f ? e.lod2Height : 0.01f;
+
+                // Auto-clamp thresholds for wide Isometric Orthographic cameras so props do not drop to LOD2 in overview!
+                if (spec.orthoSize > 0.1f)
+                {
+                    Bounds b0 = ComputeVisibleBounds(inst, Vector3.zero);
+                    float maxDim = Mathf.Max(b0.size.x, b0.size.y, b0.size.z, 0.5f);
+                    float scrH = maxDim / (2f * spec.orthoSize);
+                    if (l2.Count > 0 && h1 >= scrH * 0.92f)
+                    {
+                        h0 = Mathf.Clamp(scrH * 0.72f, 0.015f, h0);
+                        h1 = Mathf.Clamp(scrH * 0.34f, 0.008f, Mathf.Min(h1, h0 * 0.65f));
+                        h2 = Mathf.Clamp(Mathf.Min(h2, h1 * 0.40f), 0.002f, 0.015f);
+                    }
+                }
+
+                var lodList = new List<LOD> { new LOD(h0, l0.ToArray()) };
+                if (l1.Count > 0) lodList.Add(new LOD(h1, l1.ToArray()));
+                if (l2.Count > 0) lodList.Add(new LOD(h2, l2.ToArray()));
+                if (lodList.Count == 1) lodList[0] = new LOD(Mathf.Min(h2, 0.02f), l0.ToArray());
+                lg.SetLODs(lodList.ToArray());
+                lg.RecalculateBounds();
+
+                if (e.boxColliders != null)
+                {
+                    foreach (var bcSpec in e.boxColliders)
+                    {
+                        if (bcSpec?.size == null || bcSpec.size.Length < 3) continue;
+                        var bc = root.AddComponent<BoxCollider>();
+                        bc.size = new Vector3(bcSpec.size[0], bcSpec.size[1], bcSpec.size[2]);
+                        if (bcSpec.center != null && bcSpec.center.Length >= 3)
+                            bc.center = new Vector3(bcSpec.center[0], bcSpec.center[1], bcSpec.center[2]);
+                    }
+                }
+
+                if (e.setStaticFlags)
+                {
+                    StaticEditorFlags flags = StaticEditorFlags.BatchingStatic | StaticEditorFlags.ReflectionProbeStatic | StaticEditorFlags.ContributeGI;
+                    foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
+                        GameObjectUtility.SetStaticEditorFlags(t.gameObject, flags);
+                }
+
+                PrefabUtility.SaveAsPrefabAsset(root, pfPath);
+                results.Add(new
+                {
+                    prefab = pfPath,
+                    fbx = fbxPath,
+                    lodTiers = lodList.Count,
+                    thresholds = lodList.Select(x => Math.Round(x.screenRelativeTransitionHeight, 4)).ToArray(),
+                    triangles = new[] { t0, t1, t2 },
+                });
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        AssetDatabase.SaveAssets();
+        return JsonConvert.SerializeObject(new
+        {
+            passed = errors.Count == 0,
+            wiredCount = results.Count,
+            errors,
+            prefabs = results,
+        }, Formatting.Indented);
+    }
+
+    // =========================================================================
+    // 6. KIT v6.0 REAL-UNITY STUDY CAPTURE HOOK (FOR UNITY-RENDER BLIND QA)
+    // =========================================================================
+    // Invoked automatically by orchestrator/runner.py right after Blender/Image-to-3D exports.
+    // Uses the active map scene's real Sun Directional Light + URP ACES Post-Processing + MSAA
+    // so Blind QA ALWAYS grades real Unity renders (NEVER Blender Cycles!).
+    [Serializable]
+    private class UnityStudyHookSpec
+    {
+        public string prefabPath;
+        public string fbxPath;
+        public string outDir;
+        public string mapScenePath;
+        public string defaultMaterialPath;
+        public Dictionary<string, string> submeshMaterials;
+        public float orthoSize;
+        public float humanHeightMeters = 1.70f;
+    }
+
+    public static string ImportAndCaptureUnityStudyJson(string specJsonOrFilePath)
+    {
+        if (string.IsNullOrWhiteSpace(specJsonOrFilePath))
+            return JsonConvert.SerializeObject(new { passed = false, error = "Empty specJson or file path." }, Formatting.Indented);
+
+        string projectRoot = Directory.GetParent(Application.dataPath).FullName;
+        string trimmed = specJsonOrFilePath.Trim();
+        string rawJson = trimmed;
+        if (!trimmed.StartsWith("{"))
+        {
+            string fullSpecPath = Path.IsPathRooted(trimmed) ? trimmed : Path.Combine(projectRoot, trimmed);
+            if (!File.Exists(fullSpecPath))
+                return JsonConvert.SerializeObject(new { passed = false, error = $"Spec file not found: {fullSpecPath}" }, Formatting.Indented);
+            rawJson = File.ReadAllText(fullSpecPath);
+        }
+
+        var spec = JsonConvert.DeserializeObject<UnityStudyHookSpec>(rawJson);
+        if (spec == null || string.IsNullOrEmpty(spec.prefabPath))
+            return JsonConvert.SerializeObject(new { passed = false, error = "spec requires prefabPath and outDir." }, Formatting.Indented);
+        if (!string.IsNullOrEmpty(spec.mapScenePath))
+        {
+            string normScene = spec.mapScenePath.Replace("\\", "/");
+            if (File.Exists(Path.Combine(projectRoot, normScene)) &&
+                UnityEngine.SceneManagement.SceneManager.GetActiveScene().path != normScene)
+            {
+                EditorSceneManager.OpenScene(normScene, OpenSceneMode.Single);
+            }
+        }
+
+        // Step 1: If fbxPath provided (or prefab missing), auto-import FBX (Normals=Import) & wire LOD prefab
+        if (!string.IsNullOrEmpty(spec.fbxPath))
+        {
+            string normFbx = spec.fbxPath.Replace("\\", "/");
+            var fbxImp = AssetImporter.GetAtPath(normFbx) as ModelImporter;
+            if (fbxImp != null)
+            {
+                bool dirty = false;
+                if (fbxImp.importNormals != ModelImporterNormals.Import) { fbxImp.importNormals = ModelImporterNormals.Import; dirty = true; }
+                if (fbxImp.importTangents != ModelImporterTangents.CalculateMikk) { fbxImp.importTangents = ModelImporterTangents.CalculateMikk; dirty = true; }
+                if (dirty) fbxImp.SaveAndReimport();
+            }
+            if (!File.Exists(Path.Combine(projectRoot, spec.prefabPath)) || !string.IsNullOrEmpty(spec.defaultMaterialPath) || (spec.submeshMaterials != null && spec.submeshMaterials.Count > 0))
+            {
+                string wirePayload = JsonConvert.SerializeObject(new
+                {
+                    orthoSize = spec.orthoSize,
+                    entries = new[]
+                    {
+                        new
+                        {
+                            fbxPath = normFbx,
+                            prefabPath = spec.prefabPath.Replace("\\", "/"),
+                            defaultMaterialPath = spec.defaultMaterialPath,
+                            submeshMaterials = spec.submeshMaterials,
+                            setStaticFlags = false
+                        }
+                    }
+                });
+                WireMultiLodPrefabsJson(wirePayload);
+            }
+        }
+
+        // Step 2: Run deterministic 0-token prefab geometry & importer audit
+        string auditJson = AuditPrefabGeometryJson(spec.prefabPath);
+        string outDirRel = string.IsNullOrEmpty(spec.outDir) ? "artifacts/qa-runs/unity-study" : spec.outDir.Replace("\\", "/");
+        string outDirFull = Path.IsPathRooted(outDirRel) ? outDirRel : Path.Combine(projectRoot, outDirRel);
+        Directory.CreateDirectory(outDirFull);
+        File.WriteAllText(Path.Combine(outDirFull, "asset-audit.json"), auditJson);
+
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(spec.prefabPath.Replace("\\", "/"));
+        if (prefab == null)
+            return JsonConvert.SerializeObject(new { passed = false, error = $"Prefab not found after import: {spec.prefabPath}" }, Formatting.Indented);
+
+        bool isUrp = IsUrpActive();
+        const int layer = 31;
+        Vector3 stageOrigin = new Vector3(0f, -4500f, 0f);
+
+        // Mirror active map scene's real Directional Sun (so Unity Study matches real scene lighting 1:1!)
+        Light sceneSun = RenderSettings.sun;
+        if (sceneSun == null)
+        {
+            foreach (var l in UnityEngine.Object.FindObjectsByType<Light>())
+            {
+                if (l.type == LightType.Directional && l.gameObject.activeInHierarchy) { sceneSun = l; break; }
+            }
+        }
+
+        var stage = new GameObject("__TmpV6UnityStudyStage__") { hideFlags = HideFlags.HideAndDontSave };
+        var groundMat = CreateSolidLitMat(new Color(0.56f, 0.57f, 0.54f, 1f), isUrp);
+        var humanMat = CreateSolidLitMat(new Color(0.28f, 0.34f, 0.42f, 1f), isUrp);
+
+        try
+        {
+            var inst = UnityEngine.Object.Instantiate(prefab, stageOrigin, Quaternion.identity, stage.transform);
+            inst.hideFlags = HideFlags.HideAndDontSave;
+            SetLayerRecursive(inst, layer);
+
+            var studyLodGroups = inst.GetComponentsInChildren<LODGroup>(true);
+            int maxTiers = 0;
+            foreach (var lg in studyLodGroups)
+            {
+                maxTiers = Mathf.Max(maxTiers, lg.GetLODs().Length);
+                lg.ForceLOD(0);
+            }
+
+            Bounds wb = ComputeVisibleBounds(inst, stageOrigin);
+            float aboveGroundH = Mathf.Max(0.5f, wb.max.y - stageOrigin.y);
+            float maxHoriz = Mathf.Max(wb.size.x, wb.size.z, 1.0f);
+            float camDist = Mathf.Max(maxHoriz, aboveGroundH) * 2.4f + 8f;
+
+            // Lit matte neutral ground slab (receives real Cascade-0 shadows from the asset!)
+            float slabSpan = Mathf.Min(camDist * 1.4f, Mathf.Max(maxHoriz * 2.2f, 14f));
+            var slab = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            slab.name = "UnityStudy_GroundSlab";
+            slab.hideFlags = HideFlags.HideAndDontSave;
+            slab.transform.SetParent(stage.transform, false);
+            UnityEngine.Object.DestroyImmediate(slab.GetComponent<Collider>());
+            slab.transform.position = stageOrigin + new Vector3(0f, -0.40f, 0f);
+            slab.transform.localScale = new Vector3(slabSpan, 0.80f, slabSpan);
+            slab.GetComponent<Renderer>().sharedMaterial = groundMat;
+            SetLayerRecursive(slab, layer);
+
+            // 1.70 m Human Reference Silhouette Post beside the asset
+            float hRef = spec.humanHeightMeters > 0.5f ? spec.humanHeightMeters : 1.70f;
+            float humanX = (wb.max.x - stageOrigin.x) + Mathf.Max(0.95f, maxHoriz * 0.14f);
+            var human = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            human.name = "PF_Ref_Human170";
+            human.hideFlags = HideFlags.HideAndDontSave;
+            human.transform.SetParent(stage.transform, false);
+            UnityEngine.Object.DestroyImmediate(human.GetComponent<Collider>());
+            human.transform.position = stageOrigin + new Vector3(humanX, hRef * 0.5f, 0f);
+            human.transform.localScale = new Vector3(0.44f, hRef * 0.5f, 0.44f);
+            human.GetComponent<Renderer>().sharedMaterial = humanMat;
+            SetLayerRecursive(human, layer);
+
+            // Copy real map scene Sun onto layer 31 + gentle sky-bounce fill matching map ambient
+            // (so shadowed back faces remain readable like in-game instead of silhouette-dark!)
+            var sunGo = new GameObject("UnityStudySun") { hideFlags = HideFlags.HideAndDontSave };
+            sunGo.transform.SetParent(stage.transform, false);
+            Quaternion baseSunRot = sceneSun != null ? sceneSun.transform.rotation : Quaternion.Euler(44f, -38f, 0f);
+            sunGo.transform.rotation = baseSunRot;
+            var sun = sunGo.AddComponent<Light>();
+            sun.type = LightType.Directional;
+            sun.color = sceneSun != null ? sceneSun.color : new Color(1.0f, 0.96f, 0.88f, 1f);
+            sun.intensity = sceneSun != null ? sceneSun.intensity : (isUrp ? 1.65f : 1.25f);
+            sun.shadows = LightShadows.Soft;
+            sun.shadowStrength = sceneSun != null ? sceneSun.shadowStrength : 0.68f;
+            sun.cullingMask = 1 << layer;
+
+            var fillGo = new GameObject("UnityStudySkyFill") { hideFlags = HideFlags.HideAndDontSave };
+            fillGo.transform.SetParent(stage.transform, false);
+            fillGo.transform.rotation = Quaternion.Euler(28f, baseSunRot.eulerAngles.y + 180f, 0f);
+            var fill = fillGo.AddComponent<Light>();
+            fill.type = LightType.Directional;
+            fill.color = RenderSettings.ambientSkyColor.maxColorComponent > 0.1f
+                ? RenderSettings.ambientSkyColor
+                : new Color(0.62f, 0.72f, 0.82f, 1f);
+            fill.intensity = 0.55f;
+            fill.shadows = LightShadows.None;
+            fill.cullingMask = 1 << layer;
+
+            var camGo = new GameObject("UnityStudyCamera") { hideFlags = HideFlags.HideAndDontSave };
+            camGo.transform.SetParent(stage.transform, false);
+            var cam = camGo.AddComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.55f, 0.61f, 0.66f, 1f);
+            cam.cullingMask = 1 << layer;
+            cam.allowHDR = true;
+            cam.nearClipPlane = 0.05f;
+            cam.farClipPlane = camDist * 4f + 60f;
+
+            // Enable URP Post-Processing (ACES Volume) + FXAA via reflection so BIRP compiles identically
+            if (isUrp)
+            {
+                foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+                {
+                    var uacdType = asm.GetType("UnityEngine.Rendering.Universal.UniversalAdditionalCameraData", false);
+                    if (uacdType == null) continue;
+                    var uacd = camGo.AddComponent(uacdType);
+                    var ppProp = uacdType.GetProperty("renderPostProcessing");
+                    if (ppProp != null) ppProp.SetValue(uacd, true);
+                    var aaProp = uacdType.GetProperty("antialiasing");
+                    if (aaProp != null && aaProp.PropertyType.IsEnum)
+                        aaProp.SetValue(uacd, Enum.ToObject(aaProp.PropertyType, 1)); // FXAA
+                    break;
+                }
+            }
+
+            Vector3 centerAbove = new Vector3(wb.center.x, stageOrigin.y + aboveGroundH * 0.50f, wb.center.z);
+            var prevActive = RenderTexture.active;
+
+            // Capture A: Full-Res 1280x720 Unity Hero 3/4 Perspective Shot (+Z/+X elevated front-lit beside 1.70m human ref!)
+            string heroPath = Path.Combine(outDirFull, "unity-hero-3q.png");
+            Vector3 heroDir = new Vector3(0.56f, 0.40f, 0.72f).normalized;
+            sunGo.transform.rotation = Quaternion.Euler(42f, 200f, 0f);
+            fillGo.transform.rotation = Quaternion.Euler(26f, 20f, 0f);
+            RenderStudyViewToFile(cam, camGo, centerAbove, wb, aboveGroundH, maxHoriz, stageOrigin, humanX,
+                heroDir, false, 1.14f, 1280, 720, heroPath);
+
+            // Capture B: Sharp 1920x1080 2x2 Unity Turnaround Sheet (Front +Z / Right +X / Rear -Z / Left -X, key light tracks 35 deg off each view!)
+            string turnaroundPath = Path.Combine(outDirFull, "unity-turnaround.png");
+            var turnSheet = new Texture2D(1920, 1080, TextureFormat.RGB24, false);
+            var tileDirs = new[]
+            {
+                (dir: Vector3.forward, showHuman: true, ox: 0, oy: 540, sunYaw: 212f),  // Top-Left: Front (+Z, +human ref)
+                (dir: Vector3.right,   showHuman: false, ox: 960, oy: 540, sunYaw: 302f),// Top-Right: Right (+X)
+                (dir: Vector3.back,    showHuman: false, ox: 0, oy: 0, sunYaw: 32f),     // Bottom-Left: Rear (-Z)
+                (dir: Vector3.left,    showHuman: false, ox: 960, oy: 0, sunYaw: 122f),  // Bottom-Right: Left (-X)
+            };
+            try
+            {
+                foreach (var td in tileDirs)
+                {
+                    human.SetActive(td.showHuman);
+                    sunGo.transform.rotation = Quaternion.Euler(40f, td.sunYaw, 0f);
+                    fillGo.transform.rotation = Quaternion.Euler(24f, td.sunYaw + 180f, 0f);
+                    var tile = RenderStudyViewToTex(cam, camGo, centerAbove, wb, aboveGroundH, maxHoriz, stageOrigin, humanX,
+                        td.dir, true, 1.22f, 960, 540);
+                    try
+                    {
+                        turnSheet.SetPixels(td.ox, td.oy, 960, 540, tile.GetPixels());
+                    }
+                    finally { UnityEngine.Object.DestroyImmediate(tile); }
+                }
+                turnSheet.Apply(false, false);
+                File.WriteAllBytes(turnaroundPath, turnSheet.EncodeToPNG());
+            }
+            finally { UnityEngine.Object.DestroyImmediate(turnSheet); }
+
+            // Capture C: Sharp 1440x480 LOD0 | LOD1 | LOD2 Unity Strip
+            string lodsPath = Path.Combine(outDirFull, "unity-lods.png");
+            int tiers = Mathf.Clamp(maxTiers, 1, 3);
+            int lw = 480, lh = 480;
+            var lodSheet = new Texture2D(lw * tiers, lh, TextureFormat.RGB24, false);
+            try
+            {
+                human.SetActive(false);
+                sunGo.transform.rotation = Quaternion.Euler(42f, 200f, 0f);
+                fillGo.transform.rotation = Quaternion.Euler(26f, 20f, 0f);
+                for (int ti = 0; ti < tiers; ti++)
+                {
+                    foreach (var lg in studyLodGroups) lg.ForceLOD(ti);
+                    var tile = RenderStudyViewToTex(cam, camGo, centerAbove, wb, aboveGroundH, maxHoriz, stageOrigin, humanX,
+                        heroDir, false, 1.15f, lw, lh);
+                    try { lodSheet.SetPixels(ti * lw, 0, lw, lh, tile.GetPixels()); }
+                    finally { UnityEngine.Object.DestroyImmediate(tile); }
+                }
+                foreach (var lg in studyLodGroups) lg.ForceLOD(-1);
+                lodSheet.Apply(false, false);
+                File.WriteAllBytes(lodsPath, lodSheet.EncodeToPNG());
+            }
+            finally { UnityEngine.Object.DestroyImmediate(lodSheet); }
+
+            RenderTexture.active = prevActive;
+
+            var auditObj = Newtonsoft.Json.Linq.JObject.Parse(auditJson);
+            bool auditPassed = auditObj["passed"] != null && (bool)auditObj["passed"];
+            return JsonConvert.SerializeObject(new
+            {
+                passed = auditPassed,
+                prefabPath = spec.prefabPath,
+                pipeline = isUrp ? "URP" : "BIRP",
+                matchedMapSun = sceneSun != null ? sceneSun.name : "fallback",
+                heroImage = Path.Combine(outDirRel, "unity-hero-3q.png").Replace("\\", "/"),
+                turnaroundImage = Path.Combine(outDirRel, "unity-turnaround.png").Replace("\\", "/"),
+                lodsImage = Path.Combine(outDirRel, "unity-lods.png").Replace("\\", "/"),
+                auditFile = Path.Combine(outDirRel, "asset-audit.json").Replace("\\", "/"),
+                lodTierCount = maxTiers
+            }, Formatting.Indented);
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(stage);
+            UnityEngine.Object.DestroyImmediate(groundMat);
+            UnityEngine.Object.DestroyImmediate(humanMat);
+        }
+    }
+
+    private static Texture2D RenderStudyViewToTex(
+        Camera cam, GameObject camGo, Vector3 centerAbove, Bounds wb, float aboveGroundH, float maxHoriz,
+        Vector3 stageOrigin, float humanX, Vector3 dirFromCenter, bool ortho, float pad, int w, int h)
+    {
+        float aspect = w / (float)h;
+        cam.aspect = aspect;
+        cam.orthographic = ortho;
+        Vector3 dir = dirFromCenter.normalized;
+        float camDist = Mathf.Max(maxHoriz, aboveGroundH) * 2.4f + 8f;
+
+        if (ortho)
+        {
+            camGo.transform.position = centerAbove + dir * camDist;
+            camGo.transform.LookAt(centerAbove, Vector3.up);
+            float spanW = Mathf.Max(wb.size.x, wb.size.z, 1.0f);
+            float orthoH = Mathf.Max(aboveGroundH * 0.5f, (spanW * 0.5f) / aspect) * pad;
+            cam.orthographicSize = Mathf.Max(0.75f, orthoH);
+        }
+        else
+        {
+            cam.fieldOfView = 34f;
+            float rad = wb.extents.magnitude;
+            float pDist = (rad / Mathf.Sin(cam.fieldOfView * 0.5f * Mathf.Deg2Rad)) * pad;
+            camGo.transform.position = centerAbove + dir * pDist;
+            camGo.transform.LookAt(centerAbove, Vector3.up);
+        }
+
+        var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        rt.antiAliasing = 4;
+        rt.Create();
+        var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+        var prevRt = cam.targetTexture;
+        var prevAct = RenderTexture.active;
+        try
+        {
+            cam.targetTexture = rt;
+            cam.Render();
+            RenderTexture.active = rt;
+            tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+            tex.Apply(false, false);
+            return tex;
+        }
+        finally
+        {
+            cam.targetTexture = prevRt;
+            RenderTexture.active = prevAct;
+            rt.Release();
+            UnityEngine.Object.DestroyImmediate(rt);
+        }
+    }
+
+    private static void RenderStudyViewToFile(
+        Camera cam, GameObject camGo, Vector3 centerAbove, Bounds wb, float aboveGroundH, float maxHoriz,
+        Vector3 stageOrigin, float humanX, Vector3 dirFromCenter, bool ortho, float pad, int w, int h, string absPath)
+    {
+        var tex = RenderStudyViewToTex(cam, camGo, centerAbove, wb, aboveGroundH, maxHoriz, stageOrigin, humanX, dirFromCenter, ortho, pad, w, h);
+        try { File.WriteAllBytes(absPath, tex.EncodeToPNG()); }
+        finally { UnityEngine.Object.DestroyImmediate(tex); }
+    }
+
+    private static void EnsureAssetFolder(string folderPath)
+    {
+        string cur = "Assets";
+        foreach (string seg in folderPath.Replace("\\", "/").Split('/'))
+        {
+            if (string.IsNullOrEmpty(seg) || seg == "Assets") continue;
+            if (!AssetDatabase.IsValidFolder(cur + "/" + seg))
+                AssetDatabase.CreateFolder(cur, seg);
+            cur += "/" + seg;
+        }
     }
 
     private static void SetLayerRecursive(GameObject go, int layer)

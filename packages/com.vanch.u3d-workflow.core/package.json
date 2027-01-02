@@ -1,8 +1,8 @@
 {
   "name": "com.vanch.u3d-workflow.core",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "displayName": "U3D Workflow Core (Pipeline-Agnostic)",
-  "description": "Shared pipeline-agnostic runtime helpers (WorkflowMath, CoordBridge, IRegionController) and sample out-of-Assets builder templates for Unity 6 projects (URP & BIRP).",
+  "description": "Shared pipeline-agnostic runtime helpers (WorkflowMath, CoordBridge, IRegionController), automatic Editor AssetImportGuard (FBX Normals=Import + MikkTSpace + Mobile ASTC), and sample builder templates for Unity 6 projects (URP & BIRP).",
   "unity": "6000.0",
   "keywords": [
     "unity6",

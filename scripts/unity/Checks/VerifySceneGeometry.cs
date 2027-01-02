@@ -144,9 +144,10 @@ public static class VerifySceneGeometry
             }
         }
 
-        // 3. Audit materials / shaders / missing meshes & prefab asset provenance
+        // 3. Audit materials / shaders / missing meshes, non-uniform UV stretch & prefab asset provenance
         int pinkCount = 0;
         var pinkReported = new HashSet<string>();
+        var stretchReported = new HashSet<string>();
         foreach (var r in allRenderers)
         {
             if (r is MeshRenderer)
@@ -157,15 +158,51 @@ public static class VerifySceneGeometry
                     AddIssue(issues, "ERROR", "MISSING_MESH", GetHierarchyPath(r.transform), r.transform.position, 0f, "MeshRenderer has null sharedMesh.");
                 }
             }
+            bool allWorldUV = r.sharedMaterials.Length > 0;
             foreach (var mat in r.sharedMaterials)
             {
                 if (mat == null || mat.shader == null || mat.shader.name == "Hidden/InternalErrorShader")
                 {
+                    allWorldUV = false;
                     pinkCount++;
                     string hp = GetHierarchyPath(r.transform);
                     if (pinkReported.Add(hp))
                         AddIssue(issues, "ERROR", "MISSING_OR_PINK_SHADER", hp, r.transform.position, 0f,
                             mat == null ? "Null material slot." : $"Invalid/pink shader '{(mat.shader != null ? mat.shader.name : "null")}'.");
+                }
+                else if (!(mat.HasProperty("_UseWorldSpaceUV") && mat.GetFloat("_UseWorldSpaceUV") > 0.5f))
+                {
+                    allWorldUV = false;
+                }
+            }
+            // Flag non-uniformly stretched architectural/walkway/stair meshes (>1.35x axis ratio) unless world-space box UV is active
+            if (r is MeshRenderer && !allWorldUV)
+            {
+                string lowR = r.gameObject.name.ToLowerInvariant();
+                string lowP = GetHierarchyPath(r.transform).ToLowerInvariant();
+                bool hasProceduralWorldShader = r.sharedMaterials.Length > 0 && r.sharedMaterials.All(m =>
+                    m != null && m.shader != null && (m.shader.name.Contains("Water") || m.shader.name.Contains("Mist") || m.shader.name.Contains("Terrain")));
+                bool isIgnorable = hasProceduralWorldShader
+                    || lowR.Contains("water") || lowR.Contains("pond") || lowR.Contains("stream") || lowR.Contains("lake")
+                    || lowR.Contains("mist") || lowR.Contains("fog") || lowR.Contains("vfx") || lowR.Contains("skirt")
+                    || lowR.Contains("backdrop") || lowR.Contains("horizon") || lowR.Contains("meadow")
+                    || lowR.Contains("cliff") || lowR.Contains("rock") || lowR.Contains("boulder") || lowR.Contains("tree")
+                    || lowR.Contains("foliage") || lowR.Contains("grass") || lowR.Contains("bush") || lowR.Contains("lotus")
+                    || lowP.Contains("/water/") || lowP.Contains("/flora/") || lowP.Contains("/trees/") || lowP.Contains("/cliffs/");
+                if (!isIgnorable)
+                {
+                    var ls = r.transform.lossyScale;
+                    float ax = Mathf.Abs(ls.x), ay = Mathf.Abs(ls.y), az = Mathf.Abs(ls.z);
+                    float minA = Mathf.Max(0.001f, Mathf.Min(ax, Mathf.Min(ay, az)));
+                    float maxA = Mathf.Max(ax, Mathf.Max(ay, az));
+                    float ratio = maxA / minA;
+                    if (ratio > 1.35f)
+                    {
+                        string rootKey = r.transform.parent != null ? GetHierarchyPath(r.transform.parent) : GetHierarchyPath(r.transform);
+                        if (stretchReported.Add(rootKey))
+                            AddIssue(issues, ratio >= 2.2f ? "ERROR" : "WARN", "NON_UNIFORM_UV_STRETCH", rootKey, r.bounds.center, ratio,
+                                $"Non-uniform scale stretch {ratio:F2}x ({ax:F2},{ay:F2},{az:F2}) stretches local UVs; enable _UseWorldSpaceUV or use uniform-scale modular tiling.");
+                    }
                 }
             }
         }
@@ -476,7 +513,9 @@ public static class VerifySceneGeometry
     {
         if (terrains.Length == 0) return 0f;
 
-        // Collect 3D cover boxes (rocks, walls, quays, docks, stairs, buildings) that legitimately hide steep slopes
+        // Collect 3D cover boxes (rocks, cliff proxies, walls, quays, docks, stairs, buildings) that legitimately hide steep slopes.
+        // Cliff/terrace/retaining-wall proxies (including Stage 1 GB_Cliff* risers) get extra horizontal cover margin so Stage 1
+        // agents preserve crisp 2-4m cliff drops instead of flattening cliffs into 16-20m ramps just to avoid bare-slope warnings.
         var coverBoxes = new List<Bounds>();
         foreach (var r in renderers)
         {
@@ -484,7 +523,12 @@ public static class VerifySceneGeometry
             if (n.Contains("water") || n.Contains("lake") || n.Contains("grass") || n.Contains("flower") || n.Contains("tree") || n.Contains("leaf"))
                 continue;
             if (r.bounds.size.magnitude >= 1.2f)
-                coverBoxes.Add(r.bounds);
+            {
+                Bounds b = r.bounds;
+                if (n.Contains("cliff") || n.Contains("riser") || n.Contains("embankment") || n.Contains("terracewall") || n.Contains("quay") || n.Contains("boulder"))
+                    b.Expand(new Vector3(2.4f, 1.2f, 2.4f));
+                coverBoxes.Add(b);
+            }
         }
 
         int totalSampled = 0;
@@ -732,8 +776,10 @@ public static class VerifySceneGeometry
     private static bool IsIgnoredForGrounding(string name, string path) =>
         name.Contains("water") || name.Contains("lake") || name.Contains("pond") || name.Contains("camera") ||
         name.Contains("light") || name.Contains("terrain") || name.Contains("volume") || name.Contains("sky") ||
+        name.Contains("mist") || name.Contains("fog") || name.Contains("cloud") || name.Contains("vfx") ||
         name.Contains("plaza") || name.Contains("courtyard") || name.Contains("forecourt") || name.Contains("medallion") ||
-        path.Contains("/plazas/") || path.Contains("/water/") || name.Contains("ref_human");
+        path.Contains("/plazas/") || path.Contains("/water/") || path.Contains("lighting_volumes") || path.Contains("valleymist") ||
+        name.Contains("ref_human");
 
     private static bool IsBoatName(string s) =>
         s.Contains("boat") || s.Contains("sampan") || s.Contains("ferry") || s.Contains("skiff");

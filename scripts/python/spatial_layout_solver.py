@@ -274,203 +274,6 @@ def analyze_catalog(
                     entry["impliedDeltaY"] = idy
                 suspect_split_axes.append(entry)
 
-    # 11. Level-Design Road-Graph Connectivity, Building Frontage & Carriageway Clearance (L-LAY-06)
-    road_segs = _iter_road_segments(catalog)
-    if road_segs:
-        plaza_boxes = [(pl["id"], entity_bounds(pl)) for pl in (catalog.get("plazas", []) or [])]
-        # 11A. Road-Graph Connectivity (group by road_id + plaza hubs)
-        road_ids = list(dict.fromkeys(s[0] for s in road_segs))
-        r_idx_map = {rid: i for i, rid in enumerate(road_ids)}
-        n_nodes = len(road_ids) + len(plaza_boxes)
-        adj: List[List[int]] = [[] for _ in range(n_nodes)]
-        for i in range(len(road_segs)):
-            r1, a1x, a1z, a2x, a2z, w1 = road_segs[i]
-            u = r_idx_map[r1]
-            for j in range(i + 1, len(road_segs)):
-                r2, b1x, b1z, b2x, b2z, w2 = road_segs[j]
-                if r1 == r2:
-                    continue
-                v = r_idx_map[r2]
-                if _seg_to_seg_dist(a1x, a1z, a2x, a2z, b1x, b1z, b2x, b2z) <= 0.55 * (w1 + w2) + 1.5:
-                    adj[u].append(v)
-                    adj[v].append(u)
-            for p_i, (_, pbox) in enumerate(plaza_boxes):
-                pv = len(road_ids) + p_i
-                if seg_dist_to_box(a1x, a1z, a2x, a2z, pbox) <= 0.55 * w1 + 1.5:
-                    adj[u].append(pv)
-                    adj[pv].append(u)
-        # Connect adjacent/flush plazas to each other
-        for p1 in range(len(plaza_boxes)):
-            for p2 in range(p1 + 1, len(plaza_boxes)):
-                b1, b2 = plaza_boxes[p1][1], plaza_boxes[p2][1]
-                gx = max(0.0, max(b1[0] - b2[1], b2[0] - b1[1]))
-                gz = max(0.0, max(b1[2] - b2[3], b2[2] - b1[3]))
-                if math.hypot(gx, gz) <= 2.5:
-                    adj[len(road_ids) + p1].append(len(road_ids) + p2)
-                    adj[len(road_ids) + p2].append(len(road_ids) + p1)
-
-        # BFS from largest connected component (or first road)
-        visited = [False] * n_nodes
-        comps: List[List[int]] = []
-        for start in range(len(road_ids)):
-            if visited[start]:
-                continue
-            comp: List[int] = []
-            q = [start]
-            visited[start] = True
-            while q:
-                cur = q.pop()
-                comp.append(cur)
-                for nb in adj[cur]:
-                    if not visited[nb]:
-                        visited[nb] = True
-                        q.append(nb)
-            comps.append(comp)
-        if len(comps) > 1:
-            comps.sort(key=len, reverse=True)
-            for iso in comps[1:]:
-                iso_roads = [road_ids[ni] for ni in iso if ni < len(road_ids)]
-                if not iso_roads:
-                    continue
-                first_seg = next(s for s in road_segs if s[0] == iso_roads[0])
-                errors.append({
-                    "code": "ROAD_NETWORK_DISCONNECTED",
-                    "ids": iso_roads,
-                    "posXZ": [round((first_seg[1] + first_seg[3]) * 0.5, 2), round((first_seg[2] + first_seg[4]) * 0.5, 2)],
-                    "message": f"Road group {iso_roads} is disconnected from the main village road/plaza network (L-LAY-06).",
-                })
-
-        # 11B. Building Frontage Connectivity (every building door connects to a road or plaza!)
-        max_road_access = float((constraints_doc or {}).get("maxRoadAccessMeters", 3.5))
-        for b in buildings:
-            fx, fz = entity_front_dir(b, canonical_front)
-            hx, hz = world_half_extents(b)
-            door_x = float(b["x"]) + fx * (hx * abs(fx) + hz * abs(fz) + 0.5)
-            door_z = float(b["z"]) + fz * (hx * abs(fx) + hz * abs(fz) + 0.5)
-            best_d = 1e9
-            for _, pbox in plaza_boxes:
-                best_d = min(best_d, _pt_to_box_dist(door_x, door_z, pbox))
-            for _, ax, az, bx, bz, rw in road_segs:
-                best_d = min(best_d, max(0.0, _pt_to_seg_dist(door_x, door_z, ax, az, bx, bz) - rw * 0.5))
-            if best_d > max_road_access:
-                errors.append({
-                    "code": "DOOR_DISCONNECTED_FROM_ROAD",
-                    "id": b["id"],
-                    "distanceMeters": round(best_d, 2),
-                    "limitMeters": max_road_access,
-                    "posXZ": [round(door_x, 2), round(door_z, 2)],
-                    "message": (
-                        f"Front entrance of {b['id']} is {best_d:.2f}m away from the nearest road or plaza (> {max_road_access:.1f}m). "
-                        f"FIRST check if {b['id']} is facing backwards away from the main street/gate (L-LAY-10) before adding any feeder path!"
-                    ),
-                })
-
-        # 11D. Urban Frontage, Street-Facing & Perimeter-Backing Sanity Audit (L-LAY-10)
-        # Never turn a building's back to a main street/plaza while facing a perimeter wall or inventing a fake back-alley!
-        frontage_exempt = set((constraints_doc or {}).get("frontageExemptIds", []) or [])
-        for b in buildings:
-            bid = b["id"]
-            if bid in frontage_exempt:
-                continue
-            is_gate = any(k in bid.lower() for k in ("gate", "arch", "paifang", "tower"))
-            if is_gate:
-                continue
-            fx, fz = entity_front_dir(b, canonical_front)
-            hx, hz = world_half_extents(b)
-            ext_f = hx * abs(fx) + hz * abs(fz)
-            front_x, front_z = float(b["x"]) + fx * (ext_f + 0.6), float(b["z"]) + fz * (ext_f + 0.6)
-            rear_x, rear_z = float(b["x"]) - fx * (ext_f + 0.6), float(b["z"]) - fz * (ext_f + 0.6)
-
-            # Check distance & width of best road/plaza on FRONT vs STRICTLY-REAR side (ignore corner-lot side roads equidistant to front & rear!)
-            def _best_access(px: float, pz: float, opp_x: Optional[float] = None, opp_z: Optional[float] = None) -> Tuple[float, float, str]:
-                bd, bw, bname = 1e9, 0.0, ""
-                for pid, pbox in plaza_boxes:
-                    d = _pt_to_box_dist(px, pz, pbox)
-                    if opp_x is not None and d >= _pt_to_box_dist(opp_x, opp_z, pbox) - 0.4:
-                        continue
-                    if d < bd - 0.1 or (abs(d - bd) <= 0.1 and 12.0 > bw):
-                        bd, bw, bname = d, 12.0, pid
-                for rid, ax, az, bx, bz, rw in road_segs:
-                    d = max(0.0, _pt_to_seg_dist(px, pz, ax, az, bx, bz) - rw * 0.5)
-                    if opp_x is not None:
-                        d_opp = max(0.0, _pt_to_seg_dist(opp_x, opp_z, ax, az, bx, bz) - rw * 0.5)
-                        if d >= d_opp - 0.4:
-                            continue
-                    if d < bd - 0.1 or (abs(d - bd) <= 0.1 and rw > bw):
-                        bd, bw, bname = d, rw, rid
-                return bd, bw, bname
-
-            f_dist, f_width, f_name = _best_access(front_x, front_z)
-            r_dist, r_width, r_name = _best_access(rear_x, rear_z, front_x, front_z)
-
-            # Check if a same-tier wall sits directly in front of the doorway ray (0.5m .. 8.5m)
-            front_wall_hit: Optional[Tuple[str, float]] = None
-            ray_ax, ray_az = front_x, front_z
-            ray_bx, ray_bz = float(b["x"]) + fx * (ext_f + 8.5), float(b["z"]) + fz * (ext_f + 8.5)
-            for w in walls:
-                if not same_elevation_tier(b, w, 1.8):
-                    continue
-                if _seg_to_seg_dist(ray_ax, ray_az, ray_bx, ray_bz, float(w["ax"]), float(w["az"]), float(w["bx"]), float(w["bz"])) < 0.35:
-                    # Estimate approximate wall distance along front ray
-                    wx_m = 0.5 * (float(w["ax"]) + float(w["bx"]))
-                    wz_m = 0.5 * (float(w["az"]) + float(w["bz"]))
-                    # Use closest point on wall to front_x, front_z
-                    d_w = _pt_to_seg_dist(front_x, front_z, float(w["ax"]), float(w["az"]), float(w["bx"]), float(w["bz"])) + 0.6
-                    if front_wall_hit is None or d_w < front_wall_hit[1]:
-                        front_wall_hit = (w["id"], d_w)
-
-            # Skip buildings legitimately facing an interior courtyard plaza directly in front of their door
-            faces_plaza = (f_width >= 11.5 and f_dist <= 2.5)
-            if faces_plaza:
-                continue
-
-            if front_wall_hit is not None and r_dist <= 6.5 and (r_width >= max(4.0, f_width) or f_dist > 3.5):
-                errors.append({
-                    "code": "DOOR_FACING_PERIMETER_WALL",
-                    "id": bid,
-                    "wallId": front_wall_hit[0],
-                    "wallDistMeters": round(front_wall_hit[1], 2),
-                    "rearRoad": r_name,
-                    "rearRoadDistMeters": round(r_dist, 2),
-                    "posXZ": [round(float(b["x"]), 2), round(float(b["z"]), 2)],
-                    "message": (
-                        f"Building {bid} faces perimeter wall '{front_wall_hit[0]}' ({front_wall_hit[1]:.1f}m ahead) "
-                        f"while turning its back to road/plaza '{r_name}' ({r_dist:.1f}m behind). "
-                        f"Rotate {bid} ~180 deg to face the main street/gate & delete any fake back-alley (L-LAY-10)."
-                    ),
-                })
-            elif r_dist <= 5.5 and r_width >= 4.2 and (f_dist > r_dist + 2.0 or f_width + 0.35 < r_width):
-                warnings.append({
-                    "code": "BUILDING_BACK_TO_MAIN_ROAD",
-                    "id": bid,
-                    "rearRoad": r_name,
-                    "rearRoadWidth": round(r_width, 2),
-                    "frontRoad": f_name,
-                    "frontRoadWidth": round(f_width, 2),
-                    "posXZ": [round(float(b["x"]), 2), round(float(b["z"]), 2)],
-                    "message": (
-                        f"Building {bid} turns its back to wider street/plaza '{r_name}' (w={r_width:.1f}m, {r_dist:.1f}m behind) "
-                        f"instead of facing the main street/opposite row/grand gate (L-LAY-10)."
-                    ),
-                })
-
-        # 11C. Building Encroaching on Road Carriageway (skip gates/archways spanning roads)
-        for b in buildings:
-            is_gate = any(k in b["id"].lower() for k in ("gate", "arch", "paifang"))
-            if is_gate or float(b.get("yOffset", 0.0)) > 0.35:
-                continue
-            bb = entity_bounds(b)
-            for rid, ax, az, bx, bz, rw in road_segs:
-                if seg_dist_to_box(ax, az, bx, bz, bb) < max(0.35, rw * 0.32):
-                    errors.append({
-                        "code": "BUILDING_ON_ROAD",
-                        "ids": [b["id"], rid],
-                        "roadWidth": rw,
-                        "posXZ": [round(float(b["x"]), 2), round(float(b["z"]), 2)],
-                        "message": f"Building {b['id']} intrudes into carriageway of road '{rid}' (width {rw:.1f}m). Decompress lot setback or reroute road (L-LAY-06).",
-                    })
-                    break
-
     return {
         "suggestedAxes": axis_groups,
         "suggestedMirrorPairs": mirror_candidates,
@@ -800,10 +603,26 @@ def solve_constraints(
 # 3. SPATIAL SANITY AUDITOR (DETECT MICRO-DEFECTS BEFORE UNITY)
 # ---------------------------------------------------------------------------
 
+def _sample_terrain_mask_char(mask_doc: Dict[str, Any], wx: float, wz: float) -> str:
+    rows = mask_doc.get("rowsBottomUp") or []
+    gs = int(mask_doc.get("gridSize", len(rows)))
+    if not rows or gs <= 1:
+        return "."
+    min_x = float(mask_doc.get("worldMinX", -180.0))
+    max_x = float(mask_doc.get("worldMaxX", 180.0))
+    min_z = float(mask_doc.get("worldMinZ", -180.0))
+    max_z = float(mask_doc.get("worldMaxZ", 180.0))
+    gx = max(0, min(gs - 1, int(round((wx - min_x) / max(0.01, max_x - min_x) * (gs - 1)))))
+    gy = max(0, min(len(rows) - 1, int(round((wz - min_z) / max(0.01, max_z - min_z) * (len(rows) - 1)))))
+    row = rows[gy]
+    return row[gx] if gx < len(row) else "."
+
+
 def audit_catalog(
     catalog: Dict[str, Any],
     constraints_doc: Optional[Dict[str, Any]] = None,
     calib_doc: Optional[Dict[str, Any]] = None,
+    terrain_mask_doc: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     errors: List[Dict[str, Any]] = []
     warnings: List[Dict[str, Any]] = []
@@ -1419,6 +1238,311 @@ def audit_catalog(
                     })
                     break
 
+        # 11E. Surface-Typed Roads, Anti-Fabricated Dry-Land Boardwalk & Uncovered Bridge Gate (L-LAY-12)
+        if terrain_mask_doc and any("W" in str(r) for r in (terrain_mask_doc.get("rowsBottomUp") or [])):
+            valid_surfaces = {"boardwalk", "short_bridge", "land_trail"}
+            dry_exempt = set((constraints_doc or {}).get("dryLandBoardwalkExemptIds", []) or [])
+            if len(dry_exempt) > 2:
+                errors.append({
+                    "code": "EXCESSIVE_BOARDWALK_EXEMPTIONS",
+                    "count": len(dry_exempt),
+                    "limit": 2,
+                    "message": (
+                        f"dryLandBoardwalkExemptIds lists {len(dry_exempt)} roads (max 2 allowed). "
+                        f"Never bulk-exempt boardwalks to bypass L-LAY-12; real water/road ribbons ('W' or 'D') pass automatically."
+                    ),
+                })
+            max_dry_ratio = float((constraints_doc or {}).get("maxBoardwalkDryLandRatio", 0.65))
+            for idx_r, rd in enumerate(catalog.get("roads", []) or []):
+                rid = str(rd.get("id", f"road_{idx_r}"))
+                surface = str(rd.get("surface", "")).strip().lower()
+                pts = rd.get("points")
+                if not pts and "ax" in rd and "bx" in rd:
+                    pts = [[rd["ax"], rd["az"]], [rd["bx"], rd["bz"]]]
+                if not pts or len(pts) < 2:
+                    continue
+                if surface not in valid_surfaces:
+                    errors.append({
+                        "code": "ROAD_MISSING_SURFACE_TYPE",
+                        "id": rid,
+                        "posXZ": [round(float(pts[0][0]), 2), round(float(pts[0][1]), 2)],
+                        "message": (
+                            f"Road '{rid}' on a water-bearing map is missing valid 'surface' field "
+                            f"('boardwalk' | 'short_bridge' | 'land_trail') (L-LAY-12)."
+                        ),
+                    })
+                    continue
+                if surface == "boardwalk" and rid not in dry_exempt:
+                    total_len = 0.0
+                    samples = 0
+                    dry_samples = 0
+                    for pi in range(len(pts) - 1):
+                        ax, az = float(pts[pi][0]), float(pts[pi][1])
+                        bx, bz = float(pts[pi + 1][0]), float(pts[pi + 1][1])
+                        seg_len = math.hypot(bx - ax, bz - az)
+                        total_len += seg_len
+                        steps = max(2, int(round(seg_len / 2.0)))
+                        for si in range(steps + 1):
+                            t = si / float(steps)
+                            px = ax + (bx - ax) * t
+                            pz = az + (bz - az) * t
+                            if any(_pt_to_box_dist(px, pz, pbox) <= 2.5 for _, pbox in plaza_boxes):
+                                continue
+                            ch = _sample_terrain_mask_char(terrain_mask_doc, px, pz)
+                            samples += 1
+                            # Both 'W' (water) and 'D' (ref boardwalk/dirt road) are valid; only pure vegetation/void ('M','G','L','.') is dry non-road land!
+                            if ch not in ("W", "D"):
+                                dry_samples += 1
+                    if total_len >= 18.0 and samples >= 4:
+                        dry_ratio = dry_samples / float(samples)
+                        if dry_ratio > max_dry_ratio:
+                            errors.append({
+                                "code": "FABRICATED_DRY_LAND_BOARDWALK",
+                                "id": rid,
+                                "lengthMeters": round(total_len, 1),
+                                "dryLandRatio": round(dry_ratio, 3),
+                                "limitRatio": max_dry_ratio,
+                                "posXZ": [round(float(pts[len(pts) // 2][0]), 2), round(float(pts[len(pts) // 2][1]), 2)],
+                                "message": (
+                                    f"Boardwalk '{rid}' ({total_len:.1f}m) runs {dry_ratio * 100:.0f}% over pure dry non-road terrain "
+                                    f"(neither 'W' nor 'D'; limit {max_dry_ratio * 100:.0f}%). Retype to 'land_trail' or trace the actual 'D' ribbon (L-LAY-12)."
+                                ),
+                            })
+
+            # 11E-2. Uncovered Short Bridge Cluster Warning ('D' patches adjacent to 'W' with no road/plaza nearby)
+            mask_rows = terrain_mask_doc.get("rowsBottomUp") or []
+            gs = int(terrain_mask_doc.get("gridSize", len(mask_rows)))
+            if mask_rows and gs >= 16:
+                min_x = float(terrain_mask_doc.get("worldMinX", -180.0))
+                max_x = float(terrain_mask_doc.get("worldMaxX", 180.0))
+                min_z = float(terrain_mask_doc.get("worldMinZ", -180.0))
+                max_z = float(terrain_mask_doc.get("worldMaxZ", 180.0))
+                seen_d = set()
+                for gy in range(len(mask_rows)):
+                    row = mask_rows[gy]
+                    for gx in range(min(gs, len(row))):
+                        if row[gx] != "D" or (gx, gy) in seen_d:
+                            continue
+                        comp = []
+                        q = [(gx, gy)]
+                        seen_d.add((gx, gy))
+                        touches_w = 0
+                        while q:
+                            cx_i, cy_i = q.pop()
+                            comp.append((cx_i, cy_i))
+                            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                                nx, ny = cx_i + dx, cy_i + dy
+                                if 0 <= ny < len(mask_rows) and 0 <= nx < len(mask_rows[ny]):
+                                    nc = mask_rows[ny][nx]
+                                    if nc == "W":
+                                        touches_w += 1
+                                    elif nc == "D" and (nx, ny) not in seen_d:
+                                        seen_d.add((nx, ny))
+                                        q.append((nx, ny))
+                        if 6 <= len(comp) <= 90 and touches_w >= 4:
+                            avg_gx = sum(p[0] for p in comp) / float(len(comp))
+                            avg_gy = sum(p[1] for p in comp) / float(len(comp))
+                            wx = min_x + (avg_gx / max(1, gs - 1)) * (max_x - min_x)
+                            wz = min_z + (avg_gy / max(1, len(mask_rows) - 1)) * (max_z - min_z)
+                            near_any = any(_pt_to_box_dist(wx, wz, pbox) <= 8.0 for _, pbox in plaza_boxes)
+                            if not near_any:
+                                near_any = any(_pt_to_seg_dist(wx, wz, ax, az, bx, bz) <= 8.0 + rw * 0.5 for _, ax, az, bx, bz, rw in road_segs)
+                            if not near_any:
+                                warnings.append({
+                                    "code": "UNCOVERED_BRIDGE_CLUSTER",
+                                    "posXZ": [round(wx, 1), round(wz, 1)],
+                                    "cellCount": len(comp),
+                                    "message": (
+                                        f"Water-adjacent 'D' bridge cluster at ({wx:.1f}, {wz:.1f}) ({len(comp)} cells) "
+                                        f"has no road/short_bridge within 8.0m. Verify in ref/ and add short_bridge if visible (L-LAY-12)."
+                                    ),
+                                })
+
+        # 11F. Ceremonial Primary-Axis Spine Dogleg Check (prevents unintended lateral jogs on main axis roads)
+        for ax_def in (constraints_doc or {}).get("primaryAxes", []) or []:
+            if ax_def.get("intentionalAxisShiftReason"):
+                continue
+            ax_name = str(ax_def.get("axis", "x")).lower()
+            ax_val = float(ax_def.get("value", 0.0))
+            for idx_r, rd in enumerate(catalog.get("roads", []) or []):
+                rid = str(rd.get("id", f"road_{idx_r}"))
+                if "spine" not in rid.lower() and "main" not in rid.lower():
+                    continue
+                pts = rd.get("points") or []
+                if len(pts) < 2:
+                    continue
+                coords = [float(p[0] if ax_name == "x" else p[1]) for p in pts]
+                if min(abs(c - ax_val) for c in coords) <= 1.5:
+                    max_dev = max(abs(c - ax_val) for c in coords)
+                    if 2.5 < max_dev <= 14.0:
+                        warnings.append({
+                            "code": "SPINE_ROAD_AXIS_JOG",
+                            "id": rid,
+                            "axis": ax_name,
+                            "axisValue": ax_val,
+                            "maxDeviationMeters": round(max_dev, 2),
+                            "posXZ": [round(float(pts[0][0]), 2), round(float(pts[0][1]), 2)],
+                            "message": (
+                                f"Spine road '{rid}' jogs {max_dev:.1f}m off primary axis {ax_name}={ax_val:.1f}. "
+                                f"Verify whether the main axis road and connected plazas should align straight along {ax_name}={ax_val:.1f}."
+                            ),
+                        })
+
+    # 12. Pillar 5: Orphan Walkway / Floating Bridge, Stair & Isolated Prop Connectivity Audit
+    allowed_isolated = set((constraints_doc or {}).get("allowedIsolatedIds", []) or [])
+    plaza_boxes_all = [(pl["id"], entity_bounds(pl)) for pl in (catalog.get("plazas", []) or [])]
+    bldg_boxes_all = [(b["id"], entity_bounds(b)) for b in buildings]
+    bridge_list = catalog.get("bridges", []) or []
+    stair_list = catalog.get("stairs", []) or []
+    walkway_list = (catalog.get("walkways", []) or []) + (catalog.get("boardwalks", []) or []) + (catalog.get("docks", []) or [])
+    prop_list = catalog.get("props", []) or []
+    max_anchor_gap = float((constraints_doc or {}).get("maxWalkwayAnchorGapMeters", 3.5))
+    max_prop_gap = float((constraints_doc or {}).get("maxOrphanPropDistanceMeters", 18.0))
+
+    def _dist_to_primary_anchors(px: float, pz: float, ignore_id: Optional[str] = None) -> float:
+        bd = 1e9
+        for pid, pbox in plaza_boxes_all:
+            if pid != ignore_id:
+                bd = min(bd, _pt_to_box_dist(px, pz, pbox))
+        for bid, bbox in bldg_boxes_all:
+            if bid != ignore_id:
+                bd = min(bd, _pt_to_box_dist(px, pz, bbox))
+        for rid, ax, az, bx, bz, rw in road_segs:
+            if rid != ignore_id:
+                bd = min(bd, max(0.0, _pt_to_seg_dist(px, pz, ax, az, bx, bz) - rw * 0.5))
+        for w in walls:
+            if w.get("id") != ignore_id:
+                bd = min(bd, _pt_to_seg_dist(px, pz, float(w["ax"]), float(w["az"]), float(w["bx"]), float(w["bz"])))
+        return bd
+
+    def _box_dist(b1: Tuple[float, float, float, float], b2: Tuple[float, float, float, float]) -> float:
+        gx = max(0.0, max(b1[0] - b2[1], b2[0] - b1[1]))
+        gz = max(0.0, max(b1[2] - b2[3], b2[2] - b1[3]))
+        return math.hypot(gx, gz)
+
+    def _box_dist_to_anchors(box: Tuple[float, float, float, float], ignore_id: Optional[str] = None) -> float:
+        bd = 1e9
+        for pid, pbox in plaza_boxes_all:
+            if pid != ignore_id:
+                bd = min(bd, _box_dist(box, pbox))
+        for bid, bbox in bldg_boxes_all:
+            if bid != ignore_id:
+                bd = min(bd, _box_dist(box, bbox))
+        for rid, ax, az, bx, bz, rw in road_segs:
+            if rid != ignore_id:
+                bd = min(bd, max(0.0, seg_dist_to_box(ax, az, bx, bz, box) - rw * 0.5))
+        for w in walls:
+            if w.get("id") != ignore_id:
+                bd = min(bd, seg_dist_to_box(float(w["ax"]), float(w["az"]), float(w["bx"]), float(w["bz"]), box))
+        return bd
+
+    # Build walkway/bridge/stair/dock connectivity graph so chained pieces anchored to a plaza/road/building pass,
+    # while disconnected floating boardwalk/bridge/dock clusters fail hard!
+    walk_nodes: List[Tuple[str, str, Tuple[float, float, float, float], float, float]] = []
+    for kind, lst in (("bridge", bridge_list), ("stair", stair_list), ("walkway", walkway_list)):
+        for it in lst:
+            eid = str(it.get("id", f"{kind}_anon"))
+            if eid in allowed_isolated or it.get("allowIsolated") is True:
+                continue
+            if "x" in it and "z" in it:
+                walk_nodes.append((eid, kind, entity_bounds(it), float(it["x"]), float(it["z"])))
+            elif all(k in it for k in ("ax", "az", "bx", "bz")):
+                ax, az, bx, bz = float(it["ax"]), float(it["az"]), float(it["bx"]), float(it["bz"])
+                half_w = float(it.get("width", 2.0)) * 0.5
+                box = (min(ax, bx) - half_w, max(ax, bx) + half_w, min(az, bz) - half_w, max(az, bz) + half_w)
+                walk_nodes.append((eid, kind, box, 0.5 * (ax + bx), 0.5 * (az + bz)))
+
+    if walk_nodes:
+        wn = len(walk_nodes)
+        w_adj: List[List[int]] = [[] for _ in range(wn)]
+        anchored = [False] * wn
+        has_any_anchor = bool(plaza_boxes_all or bldg_boxes_all or road_segs or walls)
+        for i in range(wn):
+            eid, _, box, _, _ = walk_nodes[i]
+            if not has_any_anchor or _box_dist_to_anchors(box, ignore_id=eid) <= max_anchor_gap:
+                anchored[i] = True
+            for j in range(i + 1, wn):
+                if _box_dist(box, walk_nodes[j][2]) <= max_anchor_gap:
+                    w_adj[i].append(j)
+                    w_adj[j].append(i)
+        # BFS from anchored walkway nodes
+        q_w = [i for i in range(wn) if anchored[i]]
+        while q_w:
+            cur = q_w.pop()
+            for nb in w_adj[cur]:
+                if not anchored[nb]:
+                    anchored[nb] = True
+                    q_w.append(nb)
+        for i in range(wn):
+            if not anchored[i]:
+                eid, kind, _, wx, wz = walk_nodes[i]
+                d_near = _box_dist_to_anchors(walk_nodes[i][2], ignore_id=eid)
+                errors.append({
+                    "code": "ORPHAN_WALKWAY_SEGMENT",
+                    "id": eid,
+                    "kind": kind,
+                    "distanceMeters": round(d_near, 2),
+                    "limitMeters": max_anchor_gap,
+                    "posXZ": [round(wx, 2), round(wz, 2)],
+                    "message": (
+                        f"Orphan {kind} '{eid}' at ({wx:.1f}, {wz:.1f}) is disconnected from all plazas, buildings, walls, and roads "
+                        f"(nearest anchor {d_near:.1f}m > {max_anchor_gap:.1f}m). Connect it to the walkway graph or delete the floating segment."
+                    ),
+                })
+
+    # Also check single-boardwalk/short_bridge road entries floating detached from every plaza/building when roads has 1 component
+    if road_segs and (plaza_boxes_all or bldg_boxes_all):
+        road_by_id: Dict[str, List[Tuple[float, float, float, float, float]]] = {}
+        for rid, ax, az, bx, bz, rw in road_segs:
+            road_by_id.setdefault(rid, []).append((ax, az, bx, bz, rw))
+        road_surface_map = {str(r.get("id", f"Road_{i}")): str(r.get("surface", "")).lower() for i, r in enumerate(catalog.get("roads", []) or [])}
+        for rid, segs in road_by_id.items():
+            if rid in allowed_isolated or road_surface_map.get(rid) not in ("boardwalk", "short_bridge"):
+                continue
+            d_anchor = 1e9
+            for ax, az, bx, bz, rw in segs:
+                for _, pbox in plaza_boxes_all:
+                    d_anchor = min(d_anchor, max(0.0, seg_dist_to_box(ax, az, bx, bz, pbox) - rw * 0.5))
+                for _, bbox in bldg_boxes_all:
+                    d_anchor = min(d_anchor, max(0.0, seg_dist_to_box(ax, az, bx, bz, bbox) - rw * 0.5))
+                for orid, oax, oaz, obx, obz, orw in road_segs:
+                    if orid != rid:
+                        d_anchor = min(d_anchor, max(0.0, _seg_to_seg_dist(ax, az, bx, bz, oax, oaz, obx, obz) - 0.5 * (rw + orw)))
+            if d_anchor > max_anchor_gap + 2.5:
+                s0 = segs[0]
+                errors.append({
+                    "code": "ORPHAN_WALKWAY_SEGMENT",
+                    "id": rid,
+                    "kind": road_surface_map.get(rid),
+                    "distanceMeters": round(d_anchor, 2),
+                    "posXZ": [round(0.5 * (s0[0] + s0[2]), 2), round(0.5 * (s0[1] + s0[3]), 2)],
+                    "message": (
+                        f"Boardwalk/bridge road '{rid}' is stranded {d_anchor:.1f}m away from all buildings, plazas, and connecting roads."
+                    ),
+                })
+
+    # Isolated floating prop audit (optional props[] collection)
+    if prop_list and (plaza_boxes_all or bldg_boxes_all or road_segs or walk_nodes):
+        for pr in prop_list:
+            pid = str(pr.get("id", "prop_anon"))
+            if pid in allowed_isolated or pr.get("allowIsolated") is True or "x" not in pr or "z" not in pr:
+                continue
+            px, pz = float(pr["x"]), float(pr["z"])
+            d_p = _dist_to_primary_anchors(px, pz, ignore_id=pid)
+            for _, _, wbox, _, _ in walk_nodes:
+                d_p = min(d_p, _pt_to_box_dist(px, pz, wbox))
+            if d_p > max_prop_gap:
+                errors.append({
+                    "code": "ORPHAN_PROP_ISOLATED",
+                    "id": pid,
+                    "distanceMeters": round(d_p, 2),
+                    "limitMeters": max_prop_gap,
+                    "posXZ": [round(px, 2), round(pz, 2)],
+                    "message": (
+                        f"Prop '{pid}' at ({px:.1f}, {pz:.1f}) is stranded {d_p:.1f}m from any zone, building, road, or walkway (> {max_prop_gap:.0f}m)."
+                    ),
+                })
+
     return {
         "passed": len(errors) == 0,
         "errorCount": len(errors),
@@ -1754,6 +1878,52 @@ def self_test() -> None:
     tower_ok = audit_catalog(tower_cat, rules)
     assert "BUILDING_WALL_INTERSECTION" not in {e["code"] for e in tower_ok["errors"]}, tower_ok["errors"]
 
+    # L-LAY-12 self-test: water-bearing terrain mask catches untagged roads & fabricated dry-land boardwalks
+    water_mask = {
+        "gridSize": 10,
+        "worldMinX": -50.0, "worldMaxX": 50.0,
+        "worldMinZ": -50.0, "worldMaxZ": 50.0,
+        "rowsBottomUp": ["WWWWWWWWWW" if r < 3 else "LLLLLLLLLL" for r in range(10)],
+    }
+    cat_dry_bw = {
+        "plazas": [], "buildings": [], "walls": [], "ponds": [],
+        "roads": [
+            {"id": "Untagged_Road", "width": 4.0, "points": [[-20, -35], [20, -35]]},
+            {"id": "Fake_Dry_Boardwalk", "surface": "boardwalk", "width": 4.5, "points": [[-30, 20], [30, 20]]},
+            {"id": "Real_Water_Boardwalk", "surface": "boardwalk", "width": 4.5, "points": [[-20, -35], [20, -35]]},
+        ],
+    }
+    dry_audit = audit_catalog(cat_dry_bw, terrain_mask_doc=water_mask)
+    dry_codes = {e["code"] for e in dry_audit["errors"]}
+    assert "ROAD_MISSING_SURFACE_TYPE" in dry_codes, dry_audit["errors"]
+    assert "FABRICATED_DRY_LAND_BOARDWALK" in dry_codes, dry_audit["errors"]
+    # Retyping dry path to land_trail passes cleanly
+    cat_dry_bw["roads"][0]["surface"] = "boardwalk"
+    cat_dry_bw["roads"][1]["surface"] = "land_trail"
+    clean_water_audit = audit_catalog(cat_dry_bw, terrain_mask_doc=water_mask)
+    clean_codes = {e["code"] for e in clean_water_audit["errors"]}
+    assert "ROAD_MISSING_SURFACE_TYPE" not in clean_codes and "FABRICATED_DRY_LAND_BOARDWALK" not in clean_codes, clean_water_audit["errors"]
+
+    # Pillar 5 self-test: Orphan floating boardwalk/bridge segments & stranded isolated props MUST fail hard!
+    orphan_cat = copy.deepcopy(solved)
+    orphan_cat["bridges"] = [
+        {"id": "Anchored_Bridge", "x": 10.0, "z": -12.5, "width": 4.0, "depth": 3.0, "yawDeg": 0.0},
+        {"id": "Floating_NW_Boardwalk", "x": -75.0, "z": 68.0, "width": 4.0, "depth": 8.0, "yawDeg": 0.0},
+    ]
+    orphan_cat["props"] = [
+        {"id": "Dock_Lantern_Ok", "x": 10.5, "z": -12.0},
+        {"id": "Stranded_Floating_Prop", "x": -95.0, "z": 90.0},
+    ]
+    orphan_audit = audit_catalog(orphan_cat, rules)
+    orph_codes = {e["code"] for e in orphan_audit["errors"]}
+    assert "ORPHAN_WALKWAY_SEGMENT" in orph_codes, orphan_audit["errors"]
+    assert "ORPHAN_PROP_ISOLATED" in orph_codes, orphan_audit["errors"]
+    # Removing floating segments restores PASS
+    orphan_cat["bridges"].pop()
+    orphan_cat["props"].pop()
+    orphan_ok = audit_catalog(orphan_cat, rules)
+    assert orphan_ok["passed"], orphan_ok
+
     with tempfile.TemporaryDirectory(prefix="u3d-spatial-test-") as tmp:
         out_png = Path(tmp) / "audit.png"
         render_audit_png(solved, audit, rules, out_png, size=512)
@@ -1767,6 +1937,7 @@ def main() -> None:
     parser.add_argument("--catalog", type=Path, help="Input placement-catalog.json")
     parser.add_argument("--constraints", type=Path, default=None, help="Input spatial-constraints.json")
     parser.add_argument("--calib", type=Path, default=None, help="Optional camera-calibration.json for isometric occlusion check")
+    parser.add_argument("--terrain-mask", type=Path, default=None, help="Optional terrain-mask.json for L-LAY-12 dry-land boardwalk audit")
     parser.add_argument("--analyze", action="store_true", help="Auto-detect candidate symmetry axes and mirror pairs")
     parser.add_argument("--out-catalog", type=Path, default=None, help="Output regularized placement-catalog.json")
     parser.add_argument("--out-report", type=Path, default=None, help="Output JSON report (analysis + solve + audit)")
@@ -1784,6 +1955,7 @@ def main() -> None:
     raw = json.loads(args.catalog.read_text(encoding="utf-8"))
     constraints = json.loads(args.constraints.read_text(encoding="utf-8")) if args.constraints and args.constraints.is_file() else None
     calib = json.loads(args.calib.read_text(encoding="utf-8")) if args.calib and args.calib.is_file() else None
+    terrain_mask = json.loads(args.terrain_mask.read_text(encoding="utf-8")) if args.terrain_mask and args.terrain_mask.is_file() else None
 
     report: Dict[str, Any] = {"sourceCatalog": args.catalog.as_posix()}
     if args.analyze or constraints is None:
@@ -1797,7 +1969,7 @@ def main() -> None:
             args.out_catalog.parent.mkdir(parents=True, exist_ok=True)
             args.out_catalog.write_text(json.dumps(active, indent=2), encoding="utf-8")
 
-    audit = audit_catalog(active, constraints, calib)
+    audit = audit_catalog(active, constraints, calib, terrain_mask_doc=terrain_mask)
     if constraints is not None and report["solve"]["driftViolations"]:
         audit["errors"].extend(report["solve"]["driftViolations"])
         audit["errorCount"] = len(audit["errors"])

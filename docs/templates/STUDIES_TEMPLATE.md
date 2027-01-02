@@ -7,7 +7,7 @@
 - **Tên tài sản:** `<AssetName>`
 - **Loại Study:** `<Architecture | Character Collection | Hero Prop | Render Pass>`
 - **Ảnh / bản vẽ gốc & góc nhìn cô lập:** `artifacts/references/<file>.png` + Turnaround (`artifacts/references/isolated/<slug>-turnaround*.png` — **bắt buộc đủ 5 góc Template 2A + 2B** gồm `Front + 1.70 m | Rear | Side` & `90° Top-Down Roof Plan | Front/Rear 3/4` nếu là công trình đa mái / mặt sau khác mặt trước!)
-- **Hạng Asset & Trần Triangle Budget (Mobile Android):** `<Hero Landmark | Medium Building | Small Structure | Prop>` — LOD0: `<= <N> tris` (mục tiêu dùng `50–85%` vào chi tiết 3D thật) · LOD1: `<= <45%> tris` · LOD2: `<= <20%> tris` (xem [MOBILE_ASSET_STANDARDS.md](../MOBILE_ASSET_STANDARDS.md))
+- **Hạng Asset & Trần Triangle Budget (Mobile Android):** `<Hero Landmark | Medium Building | Small Structure | Prop>` — LOD0: `<= <N> tris` (mục tiêu dùng `50–85%` vào chi tiết 3D thật) · LOD1: `<= <45%> tris` · LOD2: `<= <20%> tris` (xem [MOBILE_ASSET_STANDARDS.md](../ARCHITECTURE.md))
 - **Material / Trim Sheet dùng chung:** `Assets/_AI_Generated/<Map>/Materials/` (bắt buộc trích xuất qua `<kit>/scripts/python/image_to_pbr.py --weathering`, Texel Density `256–512 px/m`)
 - **Catalog / Contour dữ liệu:** `Assets/Data/Contours/<Map>/*.json`
 - **Builder ngoài `Assets/`:** `AgentBuilders/Build<AssetName>.cs`

@@ -91,7 +91,7 @@ Required architectural / form details to show clearly:
   3. <Lower eave valance / dougong bracket tier & curved corner eaves>
   4. <Exact upper roof count, ridge orientations, porch roof type, rear roof ranges & ridge ornaments>
 
-Negative constraints: No cast shadows on background or floor, no background scenery, no sky, no grass/terrain patch, no dramatic sunlight, no perspective distortion on orthographic panels, no floating disconnected pieces, no unreadable fake calligraphy text, no watermarks.
+Negative constraints: No cast shadows on background or floor, no background scenery, no sky, no grass/terrain patch, no dramatic sunlight, no perspective distortion on orthographic panels, no floating disconnected pieces, no unreadable fake calligraphy text, no watermarks. **Archetype Isolation & Dry-Static Contract (`L-MESH-19`):** for `ARCH_SHELL` / `HYBRID_SHELL` sheets, omit separate hero organic statues (`ORGANIC_SCULPT`) and loose foreground prop clusters (`REPEATABLE_PART`: basins, braziers, skulls, lanterns) — show clean, empty flat docking sockets where they will mount. For ALL static assets (shells, statues, props), **omit dynamic fluids & VFX** (no waterfalls, no water jets/streams shooting from spouts, no splashes, no flowing liquid streams, no flames, no smoke/mist) — depict dry empty spout mouths, dry stone troughs/basins, and empty brazier bowls ready for Unity Stage 3 VFX/water shaders.
 ```
 
 ### 2B. Top-Down 90° Roof Plan & 360° Iso Sheet (Bắt buộc cho Công trình Đa mái / Phức hợp!)
@@ -108,10 +108,10 @@ Layout (3 clean isolated panels on #808080, zero overlap):
 - Right panel: Clean Rear-Left 3/4 Isometric View clearly revealing the entire back facade, rear roof ranges, rear eaves, and rear gable junctions (ZERO blind spots!).
 
 Strict Lock Rules:
-- 100% consistent with Template 2A elevations (exact same plinth footprint <W> m × <D> m, bay count, roof count, ridge heights, and ornament count).
+- 100% consistent with Template 2A elevations (exact same plinth footprint <W> m × <D> m, bay count, roof count, ridge heights, and ornament count), preserving clean empty docking sockets for any decoupled statues/foreground prop clusters and dry empty spout mouths/troughs/basins with zero dynamic water or flames (`L-MESH-19`).
 - Show clean, structurally valid architectural roof valleys where roofs meet — never invent floating fragments or contradictory roof slopes.
 
-Negative constraints: No ground plaza tiles, no trees/foliage, no cast shadows on #808080 background, no text labels/arrows/dimensions, no perspective tilt on the 90-degree Top-Down Roof Plan, no watermarks.
+Negative constraints: No ground plaza tiles, no trees/foliage, no cast shadows on #808080 background, no text labels/arrows/dimensions, no perspective tilt on the 90-degree Top-Down Roof Plan, no decoupled foreground props/statues on Hero Shell sheets, no dynamic water/waterfalls/spout jets/flames/mist, no watermarks.
 ```
 
 ---
@@ -205,7 +205,7 @@ Strict rules: 100% straight-on flat orthographic front view, solid uniform #8080
 ```
 
 ### 4D. 2×2 Botanical Foliage & Grass Cutout Atlas (Nền trắng `#FFFFFF` · `image_to_pbr.py --alpha-cutout --chroma-mode white --dilate-px 18`)
-**Dùng khi:** Tạo cành lá, chùm hoa đào/mai/tùng/trúc hoặc bụi cây hữu cơ cho [u3d-foliage-craft](../skills/u3d-foliage-craft/SKILL.md) mà **tuyệt đối không để viền lem mipmap** (`L-FOL-01`):
+**Dùng khi:** Tạo cành lá, chùm hoa đào/mai/tùng/trúc hoặc bụi cây hữu cơ cho [u3d-foliage-craft](../skills/u3d-assets/SKILL.md) mà **tuyệt đối không để viền lem mipmap** (`L-FOL-01`):
 
 ```text
 [STYLE_ANCHOR]

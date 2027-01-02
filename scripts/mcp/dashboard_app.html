@@ -203,6 +203,8 @@
     /* Custom Readable Dropdown (replaces ugly OS native <select>) */
     .u3d-dd { position: relative; display: inline-flex; min-width: 0; }
     .u3d-dd.full { flex: 1 1 200px; }
+    .u3d-dd.block { display: flex; width: 100%; flex: 0 0 auto; }
+    .u3d-dd.block .u3d-dd-menu { width: 100%; max-width: 100%; }
     .u3d-dd-btn {
       width: 100%;
       display: inline-flex; align-items: center; justify-content: space-between; gap: 8px;
@@ -488,17 +490,47 @@
     .lg-warn { color: #fbbf24; }
     .lg-banner { color: #93c5fd; font-weight: 700; }
 
-    /* Dot-Grid DAG Canvas */
+    /* Dot-Grid Interactive Pan/Zoom DAG Canvas */
     .dag-box {
-      overflow-x: auto;
+      position: relative;
+      height: 400px;
+      min-height: 220px;
+      max-height: 76vh;
+      resize: vertical;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+      cursor: default;
       background-color: var(--bg-1);
       background-image: radial-gradient(var(--grid-dot) 1.2px, transparent 1.2px);
       background-size: 18px 18px;
       border: 1px solid var(--bd-2);
       border-radius: 10px;
-      padding: 12px;
+    }
+    .dag-box.is-panning { cursor: grabbing; }
+    .dag-box svg { display: block; width: 100%; height: 100%; }
+    .dag-hud {
+      position: absolute; right: 10px; bottom: 10px; z-index: 4;
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 4px 6px; border-radius: 8px;
+      background: color-mix(in srgb, var(--bg-2) 90%, transparent);
+      border: 1px solid var(--bd-1);
+      backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+      box-shadow: var(--shadow-sm);
+    }
+    .dag-hud button { padding: 3px 7px; font-size: 11px; font-weight: 700; min-width: 26px; }
+    .dag-hud .dag-zoom-lbl { font-family: var(--mono); font-size: 11px; color: var(--fg-2); min-width: 40px; text-align: center; }
+    .dag-hint {
+      position: absolute; left: 10px; bottom: 10px; z-index: 4;
+      padding: 3px 8px; border-radius: 6px;
+      background: color-mix(in srgb, var(--bg-2) 82%, transparent);
+      border: 1px solid var(--bd-2);
+      font-size: 10.5px; color: var(--fg-3);
+      pointer-events: none;
     }
     .dag-node { cursor: pointer; transition: opacity 0.14s ease; }
+    .dag-box.is-panning .dag-node { cursor: grabbing; }
     .dag-node:hover rect.node-bg { stroke: var(--info); }
     @keyframes dashFlow { to { stroke-dashoffset: -24; } }
     .edge-live { stroke-dasharray: 6 6; animation: dashFlow 0.9s linear infinite; }
@@ -525,6 +557,137 @@
     }
     .chip:hover { border-color: var(--info); background: var(--bg-hover); transform: translateY(-1px); }
     .chip.img { color: var(--info); border-color: color-mix(in srgb, var(--info) 38%, var(--bd-1)); }
+    .chip.editable {
+      border-color: color-mix(in srgb, var(--ok) 45%, var(--bd-1));
+      background: color-mix(in srgb, var(--ok) 8%, var(--bg-3));
+    }
+    .chip.editable:hover { border-color: var(--ok); }
+    textarea.code-editor {
+      width: 100%; min-height: 250px; max-height: 460px; resize: vertical;
+      padding: 10px 12px;
+      background: var(--bg-0); color: var(--fg-1);
+      border: 1px solid var(--info); border-radius: 8px;
+      font-family: var(--mono); font-size: 12px; line-height: 1.5;
+      outline: none;
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--info) 20%, transparent);
+    }
+    .edit-err {
+      padding: 6px 10px; border-radius: 6px; font-size: 11.5px; font-family: var(--mono);
+      background: color-mix(in srgb, var(--err) 14%, var(--bg-1));
+      border: 1px solid color-mix(in srgb, var(--err) 50%, var(--bd-1));
+      color: var(--err);
+    }
+
+    /* Quick Per-Step Model & Effort Bar + Auto-Generated Structured Form Editor */
+    .step-runtime-bar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+      padding: 8px 10px; margin-bottom: 10px;
+      background: color-mix(in srgb, var(--info) 5%, var(--bg-2));
+      border: 1px solid var(--bd-1); border-radius: 9px;
+    }
+    .step-runtime-bar .rt-lbl {
+      font-size: 11px; font-weight: 700; color: var(--fg-2);
+      text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    .step-runtime-bar .u3d-dd { min-width: 150px; }
+    .step-runtime-bar .u3d-dd.dd-compact { min-width: 126px; }
+    .mode-seg {
+      display: inline-flex; align-items: center;
+      background: var(--bg-1); border: 1px solid var(--bd-1); border-radius: 7px; padding: 2px; gap: 2px;
+    }
+    .mode-seg button {
+      border: none; background: transparent; color: var(--fg-2);
+      padding: 3px 8px; font-size: 11px; font-weight: 600; border-radius: 5px;
+    }
+    .mode-seg button.active {
+      background: color-mix(in srgb, var(--info) 18%, var(--bg-3));
+      color: var(--info);
+    }
+    .json-form {
+      display: flex; flex-direction: column; gap: 10px;
+      padding: 12px;
+      background: var(--bg-1);
+      border: 1px solid var(--bd-1);
+      border-radius: 9px;
+      max-height: 520px;
+      overflow-y: auto;
+    }
+    .jf-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 10px 12px;
+    }
+    .jf-field {
+      display: flex; flex-direction: column; gap: 4px; min-width: 0;
+    }
+    .jf-field.full { grid-column: 1 / -1; }
+    .jf-label {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      font-size: 11.5px; font-weight: 700; color: var(--fg-2);
+    }
+    .jf-key { font-family: var(--mono); font-size: 10.5px; font-weight: 500; color: var(--fg-3); }
+    input.jf-input, textarea.jf-textarea {
+      width: 100%; padding: 6px 9px;
+      background: var(--bg-0); color: var(--fg-1);
+      border: 1px solid var(--bd-1); border-radius: 7px;
+      font-family: var(--mono); font-size: 12px; line-height: 1.45;
+      outline: none;
+      transition: border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+    input.jf-input:focus, textarea.jf-textarea:focus {
+      border-color: var(--info);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--info) 20%, transparent);
+    }
+    textarea.jf-textarea { min-height: 64px; resize: vertical; font-family: var(--sans); }
+    .jf-toggle {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 10px; border-radius: 7px; cursor: pointer; user-select: none;
+      background: var(--bg-0); border: 1px solid var(--bd-1); font-size: 12px; color: var(--fg-1);
+      width: fit-content;
+    }
+    .jf-toggle input { accent-color: var(--info); width: 14px; height: 14px; margin: 0; cursor: pointer; }
+    .jf-group {
+      grid-column: 1 / -1;
+      display: flex; flex-direction: column; gap: 8px;
+      padding: 10px 12px;
+      background: var(--bg-2);
+      border: 1px solid var(--bd-2);
+      border-radius: 8px;
+    }
+    .jf-group-hdr {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 11.5px; font-weight: 700; color: var(--info);
+      text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    .jf-list { display: flex; flex-direction: column; gap: 6px; }
+    .jf-list-row { display: flex; align-items: center; gap: 6px; }
+    .jf-list-row input { flex: 1; }
+    .jf-rm-btn {
+      padding: 4px 8px; font-size: 11px; color: var(--err);
+      border-color: color-mix(in srgb, var(--err) 35%, var(--bd-1));
+      flex-shrink: 0;
+    }
+    .jf-rm-btn:hover { background: color-mix(in srgb, var(--err) 14%, var(--bg-3)); border-color: var(--err); }
+    .jf-add-btn { width: fit-content; padding: 4px 10px; font-size: 11.5px; color: var(--info); }
+    .jf-obj-card {
+      background: var(--bg-0); border: 1px solid var(--bd-1); border-radius: 8px;
+      padding: 9px 10px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .jf-deps-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+    .jf-dep-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 9px; border-radius: 999px; cursor: pointer;
+      font-family: var(--mono); font-size: 11px;
+      background: var(--bg-0); border: 1px solid var(--bd-1); color: var(--fg-2);
+      transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
+    }
+    .jf-dep-pill.active {
+      background: color-mix(in srgb, var(--info) 16%, var(--bg-2));
+      border-color: var(--info); color: var(--info); font-weight: 700;
+    }
+    .jf-field .u3d-dd { width: 100%; }
+    .jf-field .u3d-dd-btn { width: 100%; justify-content: space-between; background: var(--bg-0); }
+    .jf-field .u3d-dd-menu { min-width: 100%; max-height: 220px; }
     .link-btn {
       background: none; border: none; padding: 0; color: var(--info);
       font-family: var(--mono); font-size: 11.5px; font-weight: 600;
@@ -667,6 +830,63 @@
       display: inline-flex; align-items: center; gap: 8px;
     }
 
+    /* Two-Layer Art Direction Studio */
+    .ad-summary-box {
+      padding: 9px 11px; border-radius: 9px;
+      background: color-mix(in srgb, var(--bg-3) 68%, var(--bg-1));
+      border: 1px solid var(--bd-2);
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .ad-knob-row { display: flex; flex-wrap: wrap; gap: 5px; }
+    .ad-knob-pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 7px; border-radius: 6px; font-size: 10.5px;
+      background: var(--bg-2); border: 1px solid var(--bd-2); color: var(--fg-2);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    .ad-knob-pill strong { color: var(--info); font-weight: 600; }
+    .ad-scope-seg {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px;
+      padding: 3px; border-radius: 9px; background: var(--bg-1); border: 1px solid var(--bd-2);
+    }
+    .ad-scope-btn {
+      padding: 6px 8px; border-radius: 7px; border: 1px solid transparent;
+      background: transparent; color: var(--fg-2); font-size: 11.5px; font-weight: 600;
+      cursor: pointer; text-align: center;
+    }
+    .ad-scope-btn:hover { color: var(--fg-1); background: var(--bg-hover); }
+    .ad-scope-btn.active {
+      background: color-mix(in srgb, var(--info) 16%, var(--bg-3));
+      border-color: color-mix(in srgb, var(--info) 55%, var(--bd-1));
+      color: var(--fg-1);
+    }
+    .ad-mix-chip {
+      padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600;
+      background: var(--bg-3); border: 1px solid var(--bd-1); color: var(--fg-2);
+      cursor: pointer;
+    }
+    .ad-mix-chip:hover { border-color: var(--info); color: var(--fg-1); }
+    .ad-mix-chip.active {
+      background: color-mix(in srgb, var(--accent) 18%, var(--bg-3));
+      border-color: var(--accent); color: var(--fg-1);
+    }
+    .bp-toggle-btn {
+      padding: 4px 9px; border-radius: 7px; font-size: 11.5px; font-weight: 600;
+      border: 1px solid var(--bd-1); background: var(--bg-3); color: var(--fg-2);
+      cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .bp-toggle-btn:hover { border-color: var(--warn); color: var(--fg-1); }
+    .bp-toggle-btn.active {
+      background: color-mix(in srgb, var(--warn) 18%, var(--bg-3));
+      border-color: var(--warn); color: var(--warn);
+    }
+    .bp-banner {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 8px 12px; border-radius: 9px;
+      background: color-mix(in srgb, var(--warn) 12%, var(--bg-2));
+      border: 1px solid color-mix(in srgb, var(--warn) 48%, var(--bd-1));
+    }
+
     @media (max-width: 640px) {
       body { padding: 8px; }
       .hero-card, .card { padding: 11px 12px; }
@@ -737,8 +957,9 @@
           <button class="runner-btn btn-sm" data-mode="status" title="Validate pipeline.json + DAG (0 token)">✓ Validate</button>
           <button class="runner-btn btn-sm" data-mode="intake" title="Quét thư mục inbox/* (0 token)">⊕ Intake</button>
           <span class="divider-v"></span>
-          <button class="runner-btn primary btn-sm" data-mode="cli" title="Chạy 1 lượt watch_dispatch.ps1 -Once">▶ Run CLI</button>
-          <button class="runner-btn btn-sm" data-mode="watch" title="Chạy vòng lặp watch_dispatch.ps1 liên tục">▶ Watch</button>
+          <button id="resumePipeBtn" class="primary btn-sm hidden" title="Tiếp tục chạy các step còn lại từ điểm tạm dừng (0 token skip step đã done)">▶ Tiếp tục (Resume)</button>
+          <button class="runner-btn primary btn-sm" data-mode="cli" title="Chạy Pipeline DAG bằng Python runner.py (song song + Unity Study Hook)">▶ Run CLI</button>
+          <button class="runner-btn btn-sm" data-mode="watch" title="Chạy/Resume Pipeline DAG bằng runner.py">▶ Resume</button>
           <button class="runner-btn btn-sm" data-mode="batch" title="Chạy multi-map batch_runner.py">▶ Batch</button>
           <span class="divider-v"></span>
           <div id="ddImageGenMode" class="u3d-dd compact align-right" title="Chế độ tạo ảnh turnaround: Orchestrator hoặc Agent + QA"></div>
@@ -779,6 +1000,7 @@
     <nav class="tabs-bar">
       <button class="tab active" data-tab="dag">Live DAG &amp; Steps <span id="tabCntDag" class="tab-pill">0</span></button>
       <button class="tab" data-tab="qa">QA, Ảnh &amp; Logs <span id="tabCntQa" class="tab-pill">0</span></button>
+      <button class="tab" data-tab="art">Art Direction <span id="tabCntArt" class="tab-pill">2L</span></button>
       <button class="tab" data-tab="batch">Batch Queue &amp; Quota <span id="tabCntBatch" class="tab-pill">0</span></button>
       <button class="tab" data-tab="ctx">Context &amp; Chat Bridge</button>
     </nav>
@@ -789,15 +1011,16 @@
         <div class="row between">
           <div>
             <div class="h2">Hybrid Parallel DAG <code id="dagId" style="color:var(--info);font-weight:600;">-</code></div>
-            <div class="muted" style="margin-top:2px;">Bấm từng node để kiểm tra QA, Requeue &amp; Run hoặc gắn ngữ cảnh vào Chat.</div>
+            <div class="muted" style="margin-top:2px;">Chuột trái chọn node · Giữ chuột phải (hoặc chuột giữa) để Pan · Lăn chuột để Zoom.</div>
           </div>
           <div class="row" style="gap:5px;">
             <span class="badge b-ok"><span class="dot"></span>done</span>
             <span class="badge b-info"><span class="dot"></span>running / queued</span>
-            <span class="badge b-warn"><span class="dot"></span>blocked</span>
+            <span class="badge b-warn"><span class="dot"></span>blocked / paused</span>
             <span class="badge b-err"><span class="dot"></span>qa_failed</span>
           </div>
         </div>
+        <div id="dagPauseBanner" class="bp-banner hidden"></div>
         <div id="dagSvgWrap" class="dag-box"></div>
       </div>
       <div id="stepDetailCard" class="card"></div>
@@ -817,6 +1040,125 @@
           </div>
         </div>
         <div id="qaBody" style="display:flex;flex-direction:column;gap:10px;"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2B: TWO-LAYER ART DIRECTION & STYLE PRESETS -->
+    <section id="tab-art" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="grid-2">
+        <!-- Layer 1: Kit Style Presets -->
+        <div class="card" style="display:flex;flex-direction:column;gap:11px;">
+          <div class="row between">
+            <div>
+              <div class="h2">Lớp 1 · Kit Style Presets <span class="badge b-info">Dynamic Scan</span></div>
+              <div class="muted" style="margin-top:2px;">Quét trực tiếp từ <code>presets/art-styles/*.md</code> &amp; <code>presets/arch-styles/*.md</code>.</div>
+            </div>
+            <span id="artDirtyBadge" class="badge b-warn hidden">Chưa lưu</span>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <div class="row between">
+              <strong style="font-size:12px;">Visual Art Style</strong>
+              <button id="previewArtPresetBtn" type="button" class="btn-sm">👁 Xem Preset</button>
+            </div>
+            <div id="ddArtStyle" class="u3d-dd block"></div>
+            <div id="artStyleSummaryBox" class="ad-summary-box"></div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <div class="row between">
+              <strong style="font-size:12px;">Architectural / Cultural Style</strong>
+              <button id="previewArchPresetBtn" type="button" class="btn-sm">👁 Xem Playbook</button>
+            </div>
+            <div id="ddArchStyle" class="u3d-dd block"></div>
+            <div id="archStyleSummaryBox" class="ad-summary-box"></div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <div class="row between">
+              <strong style="font-size:11.5px;color:var(--fg-2);">Quick Style-Mix Presets (<code>skill-router.json</code>)</strong>
+              <button id="clearMixPresetBtn" type="button" class="btn-sm ghost">Reset Mix</button>
+            </div>
+            <div id="artMixChips" class="row" style="gap:5px;flex-wrap:wrap;"></div>
+          </div>
+        </div>
+
+        <!-- Layer 2: Project-Wide vs Per-Map art-direction.md -->
+        <div class="card" style="display:flex;flex-direction:column;gap:11px;">
+          <div class="row between">
+            <div>
+              <div class="h2">Lớp 2 · Project vs. Per-Map <code>art-direction.md</code></div>
+              <div class="muted" style="margin-top:2px;">Chọn phạm vi áp dụng, xem nhanh hoặc khởi tạo file cho map mới từ template chuẩn.</div>
+            </div>
+            <span id="artScopeTargetBadge" class="badge">-</span>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <strong style="font-size:12px;">Phạm vi Art Direction cho Map đang chọn</strong>
+            <div id="artScopeSeg" class="ad-scope-seg">
+              <button type="button" class="ad-scope-btn" data-scope="project">🏢 Project Default</button>
+              <button type="button" class="ad-scope-btn active" data-scope="map">🗺️ Per-Map Override</button>
+              <button type="button" class="ad-scope-btn" data-scope="custom">📎 Ref Map Khác</button>
+            </div>
+          </div>
+
+          <div class="row" style="gap:8px;align-items:stretch;">
+            <div id="ddArtMap" class="u3d-dd full" style="min-width:160px;"></div>
+            <input id="artNewMapInput" type="text" placeholder="Hoặc nhập mapId mới…" style="width:165px;" title="Nhập slug mapId mới (vd: hoa-son) để scaffold docs/scenes/<mapId>/art-direction.md" />
+          </div>
+
+          <div id="artRefDocRow" class="hidden" style="display:flex;flex-direction:column;gap:5px;">
+            <strong style="font-size:11.5px;color:var(--fg-2);">Chọn file <code>art-direction.md</code> tham chiếu trong dự án</strong>
+            <div id="ddArtRefDoc" class="u3d-dd block"></div>
+          </div>
+
+          <div id="artTargetStatusBox" class="ad-summary-box"></div>
+
+          <div class="row" style="gap:8px;flex-wrap:wrap;">
+            <label class="chk-pill" title="Nếu file art-direction.md đích đã tồn tại, tự cập nhật dòng Primary Visual Style & Architectural Style trong header">
+              <input type="checkbox" id="artUpdateDocHdrChk" />Đồng bộ dòng Style vào file .md hiện có
+            </label>
+            <label class="chk-pill" title="Cho phép ghi đè nếu file đích đã tồn tại khi bấm Scaffold">
+              <input type="checkbox" id="artOverwriteChk" />Cho phép ghi đè khi Scaffold
+            </label>
+          </div>
+
+          <div class="row" style="gap:6px;flex-wrap:wrap;">
+            <button id="artApplyBtn" type="button" class="primary">💾 Lưu vào Pipeline &amp; Intake</button>
+            <button id="artScaffoldBtn" type="button" title="Tạo file art-direction.md từ docs/templates/art-direction.template.md đã điền sẵn Style">✨ Scaffold art-direction.md</button>
+            <button id="artPreviewTargetBtn" type="button">👁 Xem / Sửa Doc đích</button>
+          </div>
+          <div id="artPersistHint" class="muted"></div>
+        </div>
+      </div>
+
+      <!-- Inventory & Quick Preview / Editor Drawer -->
+      <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+        <div class="row between" style="flex-wrap:wrap;gap:8px;">
+          <div>
+            <div class="h2">Tất cả <code>art-direction.md</code> trong dự án &amp; Trình xem / chỉnh sửa nhanh</div>
+            <div class="muted" style="margin-top:2px;">Bấm bất kỳ chip nào để đối chiếu nội dung Project Default, Per-Map Override hoặc Kit Style Preset.</div>
+          </div>
+          <div class="row" style="gap:5px;">
+            <span id="artDocBadge" class="badge hidden"></span>
+            <button id="artDocEditBtn" type="button" class="btn-sm hidden">✎ Sửa</button>
+            <button id="artDocSaveBtn" type="button" class="primary btn-sm hidden">💾 Lưu .md</button>
+            <button id="artDocCancelBtn" type="button" class="btn-sm hidden">Hủy</button>
+            <button id="artDocPaneBtn" type="button" class="btn-sm hidden">Mở ở Side Pane</button>
+          </div>
+        </div>
+
+        <div id="artInventoryChips" class="row" style="gap:6px;flex-wrap:wrap;"></div>
+
+        <div id="artPreviewWrap" class="hidden" style="display:flex;flex-direction:column;gap:6px;">
+          <div class="row between">
+            <code id="artPreviewTitle" style="color:var(--info);"></code>
+            <button id="artPreviewCloseBtn" type="button" class="btn-sm ghost">× Đóng xem trước</button>
+          </div>
+          <div id="artPreviewErr" class="edit-err hidden"></div>
+          <pre id="artPreviewPre" class="viewer" style="max-height:360px;"></pre>
+          <textarea id="artPreviewEditor" class="code-editor hidden" spellcheck="false" style="min-height:280px;"></textarea>
+        </div>
       </div>
     </section>
 
@@ -871,10 +1213,26 @@
           <div id="ctxFilesBox" class="row"></div>
           <div id="textViewerWrap" class="hidden" style="display:flex;flex-direction:column;gap:6px;">
             <div class="row between">
-              <code id="textViewerTitle" style="color:var(--info);"></code>
-              <button id="openInPaneBtn" class="btn-sm">Mở ở Side Pane</button>
+              <div class="row" style="gap:6px;">
+                <code id="textViewerTitle" style="color:var(--info);"></code>
+                <span id="textViewerModeBadge" class="badge"></span>
+              </div>
+              <div class="row" style="gap:5px;">
+                <div id="textModeSeg" class="mode-seg hidden">
+                  <button type="button" id="textModeFormBtn" class="active">📋 Biểu mẫu</button>
+                  <button type="button" id="textModeRawBtn">{ } JSON thô</button>
+                </div>
+                <button id="textEditBtn" class="btn-sm hidden">✎ Sửa</button>
+                <button id="textFmtBtn" class="btn-sm hidden">{ } Format JSON</button>
+                <button id="textSaveBtn" class="primary btn-sm hidden">💾 Lưu</button>
+                <button id="textCancelBtn" class="btn-sm hidden">Hủy</button>
+                <button id="openInPaneBtn" class="btn-sm">Mở ở Side Pane</button>
+              </div>
             </div>
+            <div id="textEditErr" class="edit-err hidden"></div>
             <pre id="textViewerPre" class="viewer"></pre>
+            <div id="textViewerForm" class="json-form hidden"></div>
+            <textarea id="textViewerEditor" class="code-editor hidden" spellcheck="false"></textarea>
           </div>
         </div>
 
@@ -884,6 +1242,7 @@
           <div class="row" style="gap:6px;">
             <label class="chk-pill"><input type="checkbox" class="ctx-opt" value="step" checked />Step &amp; QA</label>
             <label class="chk-pill"><input type="checkbox" class="ctx-opt" value="pipeline" checked />Pipeline JSON</label>
+            <label class="chk-pill"><input type="checkbox" class="ctx-opt" value="art" checked />Art Direction</label>
             <label class="chk-pill"><input type="checkbox" class="ctx-opt" value="scene" checked />Active Scene</label>
             <label class="chk-pill"><input type="checkbox" class="ctx-opt" value="quota" />Quota</label>
           </div>
@@ -1049,7 +1408,14 @@
     // =========================================================================
     const _allDropdowns = [];
     function closeAllDropdowns(except) {
-      _allDropdowns.forEach(d => { if (d !== except) d.close(); });
+      for (let i = _allDropdowns.length - 1; i >= 0; i--) {
+        const d = _allDropdowns[i];
+        if (d._host && !document.body.contains(d._host)) {
+          _allDropdowns.splice(i, 1);
+          continue;
+        }
+        if (d !== except) d.close();
+      }
     }
     document.addEventListener("click", (e) => {
       if (!e.target.closest(".u3d-dd")) closeAllDropdowns(null);
@@ -1058,8 +1424,10 @@
       if (e.key === "Escape") closeAllDropdowns(null);
     });
 
-    function createDropdown(hostId, cfg) {
-      const host = document.getElementById(hostId);
+    function createDropdown(hostOrId, cfg) {
+      const host = typeof hostOrId === "string" ? document.getElementById(hostOrId) : hostOrId;
+      if (!host) return null;
+      host.classList.add("u3d-dd");
       let options = [];
       let value = cfg.initialValue != null ? String(cfg.initialValue) : "";
       const listeners = [];
@@ -1129,6 +1497,7 @@
       }
 
       const api = {
+        _host: host,
         getValue: () => value,
         setValue: (v) => { value = String(v == null ? "" : v); renderTrigger(); renderMenu(); },
         setOptions: (list, nextVal) => {
@@ -1154,6 +1523,458 @@
       return api;
     }
 
+    // =========================================================================
+    // Auto-Generated Structured Form Editor (Zero Raw JSON Editing Required)
+    // =========================================================================
+    const FIELD_LABELS = {
+      role: "Role (Chuyên môn)",
+      model: "Model AI",
+      effort: "Reasoning Effort",
+      resourceLock: "Resource Lock",
+      pool: "Worker Pool",
+      mode: "CLI Mode",
+      status: "Trạng thái Step",
+      assetId: "Asset ID",
+      reusable: "Tái sử dụng (Reusable)",
+      pauseAfter: "Tạm dừng sau step này (0-token Breakpoint)",
+      taskFile: "File Task Prompt (.md)",
+      taskPrompt: "Inline Task Prompt",
+      dependsOn: "Phụ thuộc (Depends On)",
+      qaFailCount: "Số lần QA Fail",
+      qa: "Cấu hình Blind QA Gate",
+      qaRole: "QA Critic Role",
+      staticOnlyNote: "Static-Only (0-token Pre-QA)",
+      refFiles: "Ảnh tham chiếu (refFiles)",
+      evidenceFiles: "Bằng chứng QA (evidenceFiles)",
+      verdict: "Kết quả QA (Verdict)",
+      summary: "Tóm tắt (Summary)",
+      defects: "Danh sách lỗi (Defects)",
+      severity: "Mức độ (Severity)",
+      evidenceImage: "Ảnh bằng chứng",
+      region: "Vùng lỗi (Region)",
+      observed: "Quan sát thực tế (Observed)",
+      expected: "Kỳ vọng (Expected)",
+      fixHint: "Gợi ý sửa (Fix Hint)",
+    };
+
+    function getEditorMeta() {
+      return (state && state.editorMeta) || {
+        models: [
+          { id: "gemini-4-neon", label: "Gemini 4 Neon", desc: "Mặc định chuẩn kit" },
+          { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen", desc: "Nhanh & nhẹ quota" },
+          { id: "gemini-helium", label: "Gemini Helium", desc: "Nhẹ, tác vụ phụ trợ" },
+          { id: "gemini-4-carbon", label: "Gemini 4 Carbon", desc: "Dự phòng nâng cao" },
+          { id: "claude-opus-5-5", label: "Claude Opus 5.5", desc: "Reasoning sâu" },
+          { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", desc: "Cân bằng" },
+        ],
+        efforts: ["xhigh", "high", "medium", "low", "max", "none"],
+        modes: ["accept-edits", "auto", "plan"],
+        locks: ["none", "unity"],
+        roles: {},
+        qaCritics: {},
+      };
+    }
+
+    function effortDotColor(eff) {
+      const e = String(eff || "").toLowerCase();
+      if (e === "xhigh" || e === "max") return "var(--accent)";
+      if (e === "high") return "var(--ok)";
+      if (e === "medium") return "var(--info)";
+      if (e === "low") return "var(--warn)";
+      return "var(--fg-3)";
+    }
+
+    function buildModelOptions(defaultModelLabel, curVal) {
+      const meta = getEditorMeta();
+      const opts = [
+        { value: "", shortLabel: `Auto (${defaultModelLabel || "role"})`, label: `Mặc định role (${defaultModelLabel || "gemini-4-neon"})`, sub: "Kế thừa từ roles.json / pipeline", dotColor: "var(--fg-3)" },
+      ];
+      const seen = new Set([""]);
+      (meta.models || []).forEach(m => {
+        if (seen.has(m.id)) return;
+        seen.add(m.id);
+        opts.push({
+          value: m.id,
+          shortLabel: m.id,
+          label: m.label || m.id,
+          sub: m.desc || m.id,
+          dotColor: m.id.includes("neon") ? "var(--ok)" : (m.id.includes("claude") ? "var(--accent)" : "var(--info)"),
+        });
+      });
+      if (curVal && !seen.has(curVal)) {
+        opts.push({ value: curVal, shortLabel: curVal, label: curVal, sub: "Giá trị tùy chỉnh hiện tại", dotColor: "var(--warn)" });
+      }
+      return opts;
+    }
+
+    function buildEffortOptions(defaultEffLabel, curVal) {
+      const meta = getEditorMeta();
+      const descMap = {
+        xhigh: "Sâu nhất cho 3D Hero / kiến trúc phức tạp",
+        high: "Cao — mặc định cho Builder / QA 3D",
+        medium: "Trung bình — nhanh & tiết kiệm token",
+        low: "Nhẹ — kiểm tra đơn giản",
+        max: "Tối đa (rất tốn token)",
+        none: "Tắt suy luận mở rộng",
+      };
+      const opts = [
+        { value: "", shortLabel: `Auto (${defaultEffLabel || "role"})`, label: `Mặc định role (${defaultEffLabel || "auto"})`, sub: "Kế thừa từ roles.json", dotColor: "var(--fg-3)" },
+      ];
+      const seen = new Set([""]);
+      (meta.efforts || ["xhigh", "high", "medium", "low"]).forEach(e => {
+        seen.add(e);
+        opts.push({ value: e, shortLabel: e, label: e.toUpperCase(), sub: descMap[e] || "", dotColor: effortDotColor(e) });
+      });
+      if (curVal && !seen.has(curVal)) {
+        opts.push({ value: curVal, shortLabel: curVal, label: curVal, dotColor: "var(--warn)" });
+      }
+      return opts;
+    }
+
+    function resolveEnumOptionsForKey(key, curVal, ctx, inQaGroup) {
+      const meta = getEditorMeta();
+      if (key === "model") {
+        const defM = inQaGroup
+          ? ((ctx.stepObj && ctx.stepObj.qaDefaultModel) || "gemini-4-neon")
+          : ((ctx.stepObj && ctx.stepObj.roleDefaultModel) || "gemini-4-neon");
+        return buildModelOptions(defM, curVal);
+      }
+      if (key === "effort") {
+        const defE = inQaGroup
+          ? ((ctx.stepObj && ctx.stepObj.qaDefaultEffort) || "medium")
+          : ((ctx.stepObj && ctx.stepObj.roleDefaultEffort) || "high");
+        return buildEffortOptions(defE, curVal);
+      }
+      if (key === "role") {
+        const rkeys = Object.keys(meta.roles || {});
+        const list = rkeys.length ? rkeys : ["scene-setup", "level-layout", "asset-library", "blender-asset", "shader-lookdev", "shader-lookdev-birp", "flora-terrain", "level-assembly", "mobile-optimization"];
+        if (curVal && !list.includes(curVal)) list.push(curVal);
+        return list.map(r => {
+          const ri = (meta.roles && meta.roles[r]) || {};
+          return { value: r, shortLabel: r, label: r, sub: ri.defaultEffort ? `default: ${ri.defaultModel || "neon"} · ${ri.defaultEffort}` : "", dotColor: r === "blender-asset" ? "var(--accent)" : "var(--info)" };
+        });
+      }
+      if (key === "qaRole") {
+        const qkeys = Object.keys(meta.qaCritics || {});
+        const list = qkeys.length ? qkeys : ["qa-setup", "qa-layout", "qa-asset-library", "qa-blender-asset", "qa-shader", "qa-flora", "qa-level"];
+        const opts = [{ value: "", shortLabel: "Auto (theo role)", label: "Mặc định theo role", dotColor: "var(--fg-3)" }];
+        list.forEach(q => {
+          const qi = (meta.qaCritics && meta.qaCritics[q]) || {};
+          opts.push({ value: q, shortLabel: q, label: q, sub: qi.defaultEffort ? `default effort: ${qi.defaultEffort}` : "", dotColor: "var(--info)" });
+        });
+        if (curVal && !opts.some(o => o.value === curVal)) opts.push({ value: curVal, shortLabel: curVal, label: curVal, dotColor: "var(--warn)" });
+        return opts;
+      }
+      if (key === "resourceLock") {
+        return [
+          { value: "none", shortLabel: "none (Parallel)", label: "none — Chạy song song (Parallel)", sub: "Dành cho Blender / planner không khóa Unity", dotColor: "var(--info)" },
+          { value: "unity", shortLabel: "unity (Lock)", label: "unity — Khóa độc quyền Unity Editor", sub: "Tránh 2 bước cùng đụng 1 Unity Editor", dotColor: "var(--warn)" },
+        ];
+      }
+      if (key === "pool") {
+        return [
+          { value: "", shortLabel: "Auto (theo role)", label: "Auto (theo role)", dotColor: "var(--fg-3)" },
+          { value: "blender", shortLabel: "blender", label: "blender (maxBlenderParallel)", dotColor: "var(--accent)" },
+          { value: "unity", shortLabel: "unity", label: "unity (1 slot)", dotColor: "var(--warn)" },
+          { value: "planner", shortLabel: "planner", label: "planner", dotColor: "var(--info)" },
+          { value: "image", shortLabel: "image", label: "image", dotColor: "var(--info)" },
+        ];
+      }
+      if (key === "mode") {
+        return [
+          { value: "", shortLabel: "Auto (theo role)", label: "Mặc định role (accept-edits)", dotColor: "var(--fg-3)" },
+          { value: "accept-edits", shortLabel: "accept-edits", label: "accept-edits", sub: "Cho phép sửa file dự án", dotColor: "var(--ok)" },
+          { value: "auto", shortLabel: "auto", label: "auto", sub: "Tự động chấp nhận công cụ", dotColor: "var(--warn)" },
+          { value: "plan", shortLabel: "plan", label: "plan (Read-Only)", sub: "Chỉ đọc & lập kế hoạch", dotColor: "var(--info)" },
+        ];
+      }
+      if (key === "status") {
+        return ["queued", "done", "paused_quota", "qa_failed", "failed", "blocked", "blocked_by_dep", "needs_human", "running"].map(st => ({
+          value: st, shortLabel: st, label: st, dotColor: statusInfo(st).color,
+        }));
+      }
+      if (key === "verdict") {
+        return [
+          { value: "PASS", shortLabel: "PASS", label: "PASS", dotColor: "var(--ok)" },
+          { value: "FAIL", shortLabel: "FAIL", label: "FAIL", dotColor: "var(--err)" },
+        ];
+      }
+      if (key === "severity") {
+        return [
+          { value: "blocker", shortLabel: "blocker", label: "BLOCKER", dotColor: "var(--err)" },
+          { value: "major", shortLabel: "major", label: "MAJOR", dotColor: "var(--warn)" },
+          { value: "minor", shortLabel: "minor", label: "MINOR", dotColor: "var(--info)" },
+        ];
+      }
+      return null;
+    }
+
+    function normalizeStepConfigForForm(rawObj, stepObj) {
+      const base = Object.assign({}, rawObj || {});
+      const ordered = {};
+      const preferredOrder = [
+        "role", "model", "effort", "resourceLock", "pool", "mode", "status",
+        "assetId", "reusable", "pauseAfter", "qaFailCount", "taskFile", "taskPrompt", "dependsOn", "qa",
+      ];
+      if (!("model" in base)) base.model = (stepObj && stepObj.model) || "";
+      if (!("effort" in base)) base.effort = (stepObj && stepObj.effortOverride) || "";
+      if (!("pool" in base)) base.pool = "";
+      if (!("mode" in base)) base.mode = "";
+      if (!("assetId" in base)) base.assetId = (stepObj && stepObj.assetId) || "";
+      if (!("taskPrompt" in base)) base.taskPrompt = "";
+      if (!("reusable" in base)) base.reusable = !!(stepObj && stepObj.reusable);
+      if (!("pauseAfter" in base)) base.pauseAfter = !!(stepObj && stepObj.pauseAfter);
+      if (base.qa && typeof base.qa === "object") {
+        base.qa = Object.assign({ qaRole: "", model: "", effort: "", staticOnlyNote: false, refFiles: [], evidenceFiles: [] }, base.qa);
+      }
+      preferredOrder.forEach(k => { if (k in base) ordered[k] = base[k]; });
+      Object.keys(base).forEach(k => { if (k !== "stepId" && !(k in ordered)) ordered[k] = base[k]; });
+      return ordered;
+    }
+
+    function buildJsonForm(containerEl, initialData, ctx = {}) {
+      let draft = JSON.parse(JSON.stringify(initialData || {}));
+      if (ctx.isStepConfig && draft && typeof draft === "object" && !Array.isArray(draft)) {
+        draft = normalizeStepConfigForForm(draft, ctx.stepObj);
+      }
+
+      function renderObjectFields(parentEl, obj, inQaGroup = false) {
+        const grid = document.createElement("div");
+        grid.className = "jf-grid";
+        parentEl.appendChild(grid);
+
+        Object.keys(obj).forEach(key => {
+          if (ctx.isStepConfig && key === "stepId") return;
+          const val = obj[key];
+          const labelTxt = FIELD_LABELS[key] || key;
+
+          // Special interactive checklist for dependsOn
+          if (key === "dependsOn" && Array.isArray(val) && Array.isArray(ctx.allStepIds) && ctx.allStepIds.length) {
+            const f = document.createElement("div");
+            f.className = "jf-field full";
+            f.innerHTML = `<div class="jf-label"><span>${esc(labelTxt)}</span><span class="jf-key">${esc(key)} (${val.length})</span></div>`;
+            const wrap = document.createElement("div");
+            wrap.className = "jf-deps-wrap";
+            const selfId = ctx.stepObj ? ctx.stepObj.stepId : "";
+            ctx.allStepIds.filter(id => id !== selfId).forEach(depId => {
+              const pill = document.createElement("button");
+              pill.type = "button";
+              pill.className = "jf-dep-pill" + (val.includes(depId) ? " active" : "");
+              pill.textContent = (val.includes(depId) ? "✓ " : "+ ") + depId;
+              pill.addEventListener("click", () => {
+                const idx = obj[key].indexOf(depId);
+                if (idx >= 0) obj[key].splice(idx, 1);
+                else obj[key].push(depId);
+                const on = obj[key].includes(depId);
+                pill.classList.toggle("active", on);
+                pill.textContent = (on ? "✓ " : "+ ") + depId;
+                const kEl = f.querySelector(".jf-key");
+                if (kEl) kEl.textContent = `${key} (${obj[key].length})`;
+              });
+              wrap.appendChild(pill);
+            });
+            f.appendChild(wrap);
+            grid.appendChild(f);
+            return;
+          }
+
+          // Nested plain object -> grouped section
+          if (val && typeof val === "object" && !Array.isArray(val)) {
+            const grp = document.createElement("div");
+            grp.className = "jf-group";
+            grp.innerHTML = `<div class="jf-group-hdr"><span>${esc(labelTxt)}</span><span class="jf-key">${esc(key)}</span></div>`;
+            renderObjectFields(grp, val, inQaGroup || key === "qa");
+            grid.appendChild(grp);
+            return;
+          }
+
+          // Array -> string list OR object cards
+          if (Array.isArray(val)) {
+            const f = document.createElement("div");
+            f.className = "jf-field full";
+            const isObjArr = val.some(x => x && typeof x === "object") || key === "defects";
+            f.innerHTML = `<div class="jf-label"><span>${esc(labelTxt)}</span><span class="jf-key">${esc(key)} [${val.length}]</span></div>`;
+            const listWrap = document.createElement("div");
+            listWrap.className = "jf-list";
+            f.appendChild(listWrap);
+
+            function redrawList() {
+              listWrap.innerHTML = "";
+              const kEl = f.querySelector(".jf-key");
+              if (kEl) kEl.textContent = `${key} [${obj[key].length}]`;
+              obj[key].forEach((item, idx) => {
+                if (isObjArr) {
+                  const card = document.createElement("div");
+                  card.className = "jf-obj-card";
+                  const hdr = document.createElement("div");
+                  hdr.className = "row between";
+                  hdr.innerHTML = `<span class="badge b-info">#${idx + 1}${item && item.id ? " · " + esc(item.id) : ""}</span>`;
+                  const rm = document.createElement("button");
+                  rm.type = "button";
+                  rm.className = "btn-sm jf-rm-btn";
+                  rm.textContent = "× Xóa";
+                  rm.addEventListener("click", () => { obj[key].splice(idx, 1); redrawList(); });
+                  hdr.appendChild(rm);
+                  card.appendChild(hdr);
+                  if (item && typeof item === "object" && !Array.isArray(item)) {
+                    renderObjectFields(card, item, false);
+                  } else {
+                    const inp = document.createElement("input");
+                    inp.className = "jf-input";
+                    inp.value = item == null ? "" : String(item);
+                    inp.addEventListener("input", () => { obj[key][idx] = inp.value; });
+                    card.appendChild(inp);
+                  }
+                  listWrap.appendChild(card);
+                } else {
+                  const row = document.createElement("div");
+                  row.className = "jf-list-row";
+                  const inp = document.createElement("input");
+                  inp.type = "text";
+                  inp.className = "jf-input";
+                  inp.value = item == null ? "" : String(item);
+                  inp.addEventListener("input", () => { obj[key][idx] = inp.value; });
+                  const rm = document.createElement("button");
+                  rm.type = "button";
+                  rm.className = "btn-sm jf-rm-btn";
+                  rm.textContent = "×";
+                  rm.title = "Xóa dòng này";
+                  rm.addEventListener("click", () => { obj[key].splice(idx, 1); redrawList(); });
+                  row.appendChild(inp);
+                  row.appendChild(rm);
+                  listWrap.appendChild(row);
+                }
+              });
+              const addBtn = document.createElement("button");
+              addBtn.type = "button";
+              addBtn.className = "btn-sm jf-add-btn";
+              addBtn.textContent = isObjArr ? "+ Thêm mục" : "+ Thêm dòng";
+              addBtn.addEventListener("click", () => {
+                if (isObjArr) {
+                  if (key === "defects") {
+                    obj[key].push({ id: `DEF-${String(obj[key].length + 1).padStart(2, "0")}`, severity: "major", evidenceImage: "", region: "", observed: "", expected: "", fixHint: "" });
+                  } else if (obj[key].length && obj[key][0] && typeof obj[key][0] === "object") {
+                    const tpl = {};
+                    Object.keys(obj[key][0]).forEach(tk => { tpl[tk] = typeof obj[key][0][tk] === "number" ? 0 : (typeof obj[key][0][tk] === "boolean" ? false : ""); });
+                    obj[key].push(tpl);
+                  } else {
+                    obj[key].push({});
+                  }
+                } else {
+                  obj[key].push("");
+                }
+                redrawList();
+              });
+              listWrap.appendChild(addBtn);
+            }
+            redrawList();
+            grid.appendChild(f);
+            return;
+          }
+
+          // Boolean -> toggle
+          if (typeof val === "boolean") {
+            const f = document.createElement("div");
+            f.className = "jf-field";
+            f.innerHTML = `<div class="jf-label"><span>${esc(labelTxt)}</span><span class="jf-key">${esc(key)}</span></div>`;
+            const lbl = document.createElement("label");
+            lbl.className = "jf-toggle";
+            const cb = document.createElement("input");
+            cb.type = "checkbox";
+            cb.checked = val;
+            const span = document.createElement("span");
+            span.textContent = val ? "Bật (true)" : "Tắt (false)";
+            cb.addEventListener("change", () => {
+              obj[key] = !!cb.checked;
+              span.textContent = obj[key] ? "Bật (true)" : "Tắt (false)";
+            });
+            lbl.appendChild(cb);
+            lbl.appendChild(span);
+            f.appendChild(lbl);
+            grid.appendChild(f);
+            return;
+          }
+
+          // Number -> numeric input
+          if (typeof val === "number") {
+            const f = document.createElement("div");
+            f.className = "jf-field";
+            f.innerHTML = `<div class="jf-label"><span>${esc(labelTxt)}</span><span class="jf-key">${esc(key)}</span></div>`;
+            const inp = document.createElement("input");
+            inp.type = "number";
+            inp.step = "any";
+            inp.className = "jf-input";
+            inp.value = String(val);
+            inp.addEventListener("input", () => {
+              const n = Number(inp.value);
+              if (!Number.isNaN(n)) obj[key] = n;
+            });
+            f.appendChild(inp);
+            grid.appendChild(f);
+            return;
+          }
+
+          // Enum dropdown for recognized workflow keys
+          const enumOpts = resolveEnumOptionsForKey(key, val == null ? "" : String(val), ctx, inQaGroup);
+          if (enumOpts) {
+            const f = document.createElement("div");
+            f.className = "jf-field";
+            f.innerHTML = `<div class="jf-label"><span>${esc(labelTxt)}</span><span class="jf-key">${esc(key)}</span></div>`;
+            const ddHost = document.createElement("div");
+            f.appendChild(ddHost);
+            const dd = createDropdown(ddHost, { placeholder: "Chọn…", initialValue: val == null ? "" : String(val) });
+            dd.setOptions(enumOpts, val == null ? "" : String(val));
+            dd.onChange(nv => { obj[key] = nv; });
+            grid.appendChild(f);
+            return;
+          }
+
+          // String -> textarea if long/multiline/prose key, else single-line input
+          const strVal = val == null ? "" : String(val);
+          const isLong = strVal.length > 68 || strVal.includes("\n") || ["summary", "observed", "expected", "fixHint", "taskPrompt", "description", "notes"].includes(key);
+          const f = document.createElement("div");
+          f.className = "jf-field" + (isLong || key === "taskFile" ? " full" : "");
+          f.innerHTML = `<div class="jf-label"><span>${esc(labelTxt)}</span><span class="jf-key">${esc(key)}</span></div>`;
+          if (isLong) {
+            const ta = document.createElement("textarea");
+            ta.className = "jf-textarea";
+            ta.value = strVal;
+            ta.addEventListener("input", () => { obj[key] = ta.value; });
+            f.appendChild(ta);
+          } else {
+            const inp = document.createElement("input");
+            inp.type = "text";
+            inp.className = "jf-input";
+            inp.value = strVal;
+            inp.addEventListener("input", () => { obj[key] = inp.value; });
+            f.appendChild(inp);
+          }
+          grid.appendChild(f);
+        });
+      }
+
+      function render() {
+        containerEl.innerHTML = "";
+        if (draft && typeof draft === "object" && !Array.isArray(draft)) {
+          renderObjectFields(containerEl, draft, false);
+        } else {
+          const wrap = { items: draft };
+          renderObjectFields(containerEl, wrap, false);
+        }
+      }
+      render();
+      return {
+        getValue: () => draft,
+        setValue: (nextObj) => {
+          draft = JSON.parse(JSON.stringify(nextObj || {}));
+          if (ctx.isStepConfig && draft && typeof draft === "object" && !Array.isArray(draft)) {
+            draft = normalizeStepConfigForForm(draft, ctx.stepObj);
+          }
+          render();
+        },
+      };
+    }
+
     const ddProject = createDropdown("ddProject", { prefix: "Project", placeholder: "Chọn dự án…", emptyText: "Chưa tìm thấy dự án Unity" });
     const ddPipeline = createDropdown("ddPipeline", { prefix: "Pipeline", placeholder: "Chọn pipeline…", emptyText: "Chưa có pipeline.json" });
     const ddPoll = createDropdown("ddPoll", { prefix: "Poll", initialValue: "3000" });
@@ -1173,6 +1994,10 @@
 
     const ddQaStep = createDropdown("ddQaStep", { prefix: "Step", placeholder: "Chọn step…", emptyText: "Chưa có attempt" });
     const ddQaAtt = createDropdown("ddQaAtt", { prefix: "Attempt", placeholder: "(0 attempts)", emptyText: "0 attempts" });
+    const ddArtStyle = createDropdown("ddArtStyle", { prefix: "Art", placeholder: "Chọn Visual Art Style…", emptyText: "Chưa có art-styles/*.md" });
+    const ddArchStyle = createDropdown("ddArchStyle", { prefix: "Arch", placeholder: "Chọn Architectural Style…", emptyText: "Chưa có arch-styles/*.md" });
+    const ddArtMap = createDropdown("ddArtMap", { prefix: "Map", placeholder: "Chọn mapId…", emptyText: "Chưa phát hiện map nào" });
+    const ddArtRefDoc = createDropdown("ddArtRefDoc", { prefix: "Ref Doc", placeholder: "Chọn art-direction.md…", emptyText: "Chưa có file art-direction.md" });
     const ddImageGenMode = createDropdown("ddImageGenMode", { prefix: "Img", initialValue: "orchestrator" });
     ddImageGenMode.setOptions([
       { value: "orchestrator", shortLabel: "Orchestrator", label: "Orchestrator", sub: "Dừng xuất promptSpec để Orchestrator tạo ảnh", dotColor: "var(--warn)", badge: "MANUAL", badgeCls: "b-warn" },
@@ -1192,11 +2017,19 @@
     let userToggledConsole = false;
     let lastRawLogText = "";
     let currentViewerUri = null;
+    let currentViewerMeta = null;
     let currentImgUri = null;
     let currentDetailViewerUri = null;
+    let currentDetailDoc = null;
+    let isEditingDetail = false;
     let lastDetailSig = "";
     const selectedDetailAttempt = {};
     const imgCache = new Map();
+    let artDraft = { artStyle: "", archStyle: "", mixPreset: "", scope: "map", mapId: "", refDocPath: "" };
+    let artUiDirty = false;
+    let artLastProjectKey = "";
+    let artPreviewMeta = null;
+    let artPreviewEditing = false;
 
     function showToast(msg) {
       const el = document.getElementById("toast");
@@ -1214,7 +2047,7 @@
     function statusInfo(st) {
       if (st === "done") return { cls: "b-ok", color: "var(--ok)", label: "DONE" };
       if (["qa_failed", "failed", "needs_human"].includes(st)) return { cls: "b-err", color: "var(--err)", label: st.toUpperCase().replace("_", " ") };
-      if (["pending", "blocked_by_dep", "paused_quota", "blocked"].includes(st)) return { cls: "b-warn", color: "var(--warn)", label: st.toUpperCase().replace(/_/g, " ") };
+      if (["pending", "blocked_by_dep", "paused_quota", "paused_checkpoint", "blocked"].includes(st)) return { cls: "b-warn", color: "var(--warn)", label: st === "paused_checkpoint" ? "PAUSED" : st.toUpperCase().replace(/_/g, " ") };
       if (["running", "queued", "planning", "awaiting_hc0"].includes(st)) return { cls: "b-info", color: "var(--info)", label: st.toUpperCase().replace(/_/g, " ") };
       return { cls: "", color: "var(--fg-2)", label: String(st || "-").toUpperCase() };
     }
@@ -1394,6 +2227,7 @@
       renderLiveRunner();
       renderDag(pipe, steps);
       renderQaSelectors(steps);
+      renderArtDirection();
       renderBatch();
       renderContextBridge();
     }
@@ -1403,6 +2237,31 @@
       const pipe = (state && state.pipeline) || { steps: [] };
       const runningStep = (pipe.steps || []).find(s => s.status === "running");
       const isLive = !!lr.alive || !!runningStep;
+
+      const resBtn = document.getElementById("resumePipeBtn");
+      if (resBtn) {
+        const showResume = !isLive && (pipe.status === "paused_checkpoint" || pipe.status === "paused_quota");
+        resBtn.classList.toggle("hidden", !showResume);
+        resBtn.textContent = pipe.status === "paused_quota" ? "▶ Tiếp tục (Sau Quota)" : "▶ Tiếp tục (Resume)";
+      }
+      const bpBanner = document.getElementById("dagPauseBanner");
+      if (bpBanner) {
+        if (pipe.status === "paused_checkpoint") {
+          const leftQ = (pipe.steps || []).filter(x => x.status === "queued" || x.status === "pending").length;
+          bpBanner.innerHTML = `
+            <div class="row" style="gap:8px;">
+              <span class="badge b-warn">⏸ PAUSED CHECKPOINT</span>
+              <span style="font-size:12px;">Đã tự dừng sau step <code>${esc(pipe.pausedAtStep || "-")}</code> (0 token) · còn <strong>${leftQ}</strong> step đang chờ.</span>
+            </div>
+            <button type="button" class="primary btn-sm" id="bannerResumeBtn">▶ Tiếp tục chạy phần còn lại</button>
+          `;
+          bpBanner.classList.remove("hidden");
+          const bBtn = bpBanner.querySelector("#bannerResumeBtn");
+          if (bBtn) bBtn.addEventListener("click", () => resumeAndRunPipeline());
+        } else {
+          bpBanner.classList.add("hidden");
+        }
+      }
 
       const dock = document.getElementById("liveDock");
       const badge = document.getElementById("liveStatusBadge");
@@ -1460,9 +2319,121 @@
       document.getElementById("consoleOpenPaneBtn").disabled = !(useStep ? (lr.activeStepLog && lr.activeStepLog.absUri) : lr.logAbsUri);
     }
 
+    // Persistent Pan & Zoom state for the Parallel DAG canvas (survives 3s auto-polls)
+    const dagView = {
+      x: 16, y: 16, scale: 1,
+      graphW: 620, graphH: 200,
+      pipeKey: "",
+      dragging: false, didDrag: false,
+      startX: 0, startY: 0, origX: 0, origY: 0,
+      bound: false,
+    };
+
+    function applyDagTransform() {
+      const box = document.getElementById("dagSvgWrap");
+      if (!box) return;
+      const vp = box.querySelector("#dagViewport");
+      if (vp) vp.setAttribute("transform", `translate(${dagView.x.toFixed(1)},${dagView.y.toFixed(1)}) scale(${dagView.scale.toFixed(4)})`);
+      const stepPx = Math.max(8, 18 * dagView.scale);
+      box.style.backgroundSize = `${stepPx.toFixed(1)}px ${stepPx.toFixed(1)}px`;
+      box.style.backgroundPosition = `${dagView.x.toFixed(1)}px ${dagView.y.toFixed(1)}px`;
+      const lbl = box.querySelector(".dag-zoom-lbl");
+      if (lbl) lbl.textContent = Math.round(dagView.scale * 100) + "%";
+    }
+
+    function fitDagView() {
+      const box = document.getElementById("dagSvgWrap");
+      if (!box) return;
+      const bw = Math.max(300, box.clientWidth || 680);
+      const bh = Math.max(180, box.clientHeight || 380);
+      const pad = 20;
+      const sx = (bw - pad * 2) / Math.max(1, dagView.graphW);
+      const sy = (bh - pad * 2) / Math.max(1, dagView.graphH);
+      const sc = Math.max(0.32, Math.min(1.0, Math.min(sx, sy)));
+      dagView.scale = sc;
+      dagView.x = (bw - dagView.graphW * sc) * 0.5;
+      dagView.y = Math.max(pad, (bh - dagView.graphH * sc) * 0.5);
+      applyDagTransform();
+    }
+
+    function zoomDagAt(factor, clientX, clientY) {
+      const box = document.getElementById("dagSvgWrap");
+      if (!box) return;
+      const rect = box.getBoundingClientRect();
+      const px = (clientX != null ? clientX - rect.left : rect.width * 0.5);
+      const py = (clientY != null ? clientY - rect.top : rect.height * 0.5);
+      const prev = dagView.scale;
+      const next = Math.max(0.28, Math.min(2.2, prev * factor));
+      if (Math.abs(next - prev) < 1e-4) return;
+      const ratio = next / prev;
+      dagView.x = px - (px - dagView.x) * ratio;
+      dagView.y = py - (py - dagView.y) * ratio;
+      dagView.scale = next;
+      applyDagTransform();
+    }
+
+    function ensureDagPanZoomBound() {
+      if (dagView.bound) return;
+      const box = document.getElementById("dagSvgWrap");
+      if (!box) return;
+      dagView.bound = true;
+
+      box.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+      });
+
+      box.addEventListener("pointerdown", (e) => {
+        // Right-click (2) or Middle-click (1) pans; Left-click (0) stays 100% clean for selecting DAG nodes
+        if (e.button !== 2 && e.button !== 1) return;
+        if (e.target.closest(".dag-hud")) return;
+        e.preventDefault();
+        dagView.dragging = true;
+        dagView.didDrag = false;
+        dagView.startX = e.clientX;
+        dagView.startY = e.clientY;
+        dagView.origX = dagView.x;
+        dagView.origY = dagView.y;
+        box.classList.add("is-panning");
+        try { box.setPointerCapture(e.pointerId); } catch (_) {}
+      });
+
+      box.addEventListener("pointermove", (e) => {
+        if (!dagView.dragging) return;
+        const dx = e.clientX - dagView.startX;
+        const dy = e.clientY - dagView.startY;
+        if (!dagView.didDrag && Math.hypot(dx, dy) > 3) dagView.didDrag = true;
+        dagView.x = dagView.origX + dx;
+        dagView.y = dagView.origY + dy;
+        applyDagTransform();
+      });
+
+      const endPan = (e) => {
+        if (!dagView.dragging) return;
+        dagView.dragging = false;
+        box.classList.remove("is-panning");
+        try { box.releasePointerCapture(e.pointerId); } catch (_) {}
+        dagView.didDrag = false;
+      };
+      box.addEventListener("pointerup", endPan);
+      box.addEventListener("pointercancel", endPan);
+
+      box.addEventListener("wheel", (e) => {
+        if (e.target.closest(".dag-hud")) return;
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+        zoomDagAt(factor, e.clientX, e.clientY);
+      }, { passive: false });
+
+      box.addEventListener("dblclick", (e) => {
+        if (e.target.closest(".dag-node") || e.target.closest(".dag-hud")) return;
+        fitDagView();
+      });
+    }
+
     function renderDag(pipe, steps) {
       document.getElementById("dagId").textContent = pipe.pipelineId || "(none)";
       const box = document.getElementById("dagSvgWrap");
+      ensureDagPanZoomBound();
       if (!steps.length) {
         box.innerHTML = `<div class="muted" style="padding:14px;text-align:center;">Không có step nào trong pipeline hiện tại. Chọn pipeline khác ở dropdown trên cùng hoặc bấm <strong>⊕ Intake</strong>.</div>`;
         document.getElementById("stepDetailCard").innerHTML = `<div class="muted">Chưa có step được chọn.</div>`;
@@ -1470,7 +2441,7 @@
       }
       if (!selectedStepId || !steps.some(s => s.stepId === selectedStepId)) {
         const prio = steps.find(s => s.status === "running")
-          || steps.find(s => ["qa_failed", "failed", "needs_human", "blocked"].includes(s.status));
+          || steps.find(s => ["paused_quota", "qa_failed", "failed", "needs_human", "blocked"].includes(s.status));
         selectedStepId = (prio || steps[0]).stepId;
       }
 
@@ -1501,58 +2472,104 @@
 
       const nodes = steps.map(s => {
         const p = pos[s.stepId], si = statusInfo(s.status), sel = s.stepId === selectedStepId;
-        const label = s.stepId.length > 24 ? s.stepId.slice(0, 23) + "…" : s.stepId;
+        const maxLbl = s.pauseAfter ? 17 : 24;
+        const label = s.stepId.length > maxLbl ? s.stepId.slice(0, maxLbl - 1) + "…" : s.stepId;
         const lk = s.resourceLock === "none" ? "⚡ PARALLEL" : "🔒 UNITY LOCK";
         const lkCol = s.resourceLock === "none" ? "var(--info)" : "var(--warn)";
         const isRun = s.status === "running";
         const pulseRing = isRun
           ? `<circle cx="20" cy="24" r="6" fill="none" stroke="var(--info)" stroke-width="2" opacity="0.85"><animate attributeName="r" values="5;12;5" dur="1.35s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.9;0.05;0.9" dur="1.35s" repeatCount="indefinite"/></circle>`
           : "";
+        const pausePill = s.pauseAfter
+          ? `<g transform="translate(${nw - 64},10)"><rect width="54" height="18" rx="9" fill="rgba(245,158,11,0.18)" stroke="var(--warn)" stroke-width="1"/><text x="27" y="12.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--warn)">⏸ PAUSE</text></g>`
+          : "";
+        const shortMod = s.model ? (" · " + s.model.replace(/^gemini-4-/, "")) : "";
         return `
           <g class="dag-node" data-sid="${esc(s.stepId)}" transform="translate(${p.x},${p.y})" ${sel ? 'filter="url(#nodeGlow)"' : ''}>
-            <rect class="node-bg" width="${nw}" height="${nh}" rx="11" fill="var(--bg-2)" stroke="${sel ? 'var(--info)' : (isRun ? 'var(--info)' : 'var(--bd-1)')}" stroke-width="${sel || isRun ? 2.2 : 1.2}"/>
+            <rect class="node-bg" width="${nw}" height="${nh}" rx="11" fill="var(--bg-2)" stroke="${sel ? 'var(--info)' : (isRun ? 'var(--info)' : (s.pauseAfter ? 'var(--warn)' : 'var(--bd-1)'))}" stroke-width="${sel || isRun ? 2.2 : (s.pauseAfter ? 1.5 : 1.2)}"/>
             <rect x="0" y="10" width="4" height="${nh - 20}" rx="2" fill="${si.color}"/>
             ${pulseRing}
             <circle cx="20" cy="24" r="4.5" fill="${si.color}"/>
             <text x="32" y="28" font-size="12.5" font-weight="700" fill="var(--fg-1)">${esc(label)}</text>
-            <text x="16" y="48" font-size="11.5" fill="var(--fg-2)">${esc(s.role)} · ${esc(s.effort)}</text>
+            ${pausePill}
+            <text x="16" y="48" font-size="11.5" fill="var(--fg-2)">${esc(s.role)} · ${esc(s.effort)}${esc(shortMod)}</text>
             <text x="16" y="68" font-size="11" font-weight="600" fill="${lkCol}">${lk}</text>
             <text x="${nw - 14}" y="68" text-anchor="end" font-size="11" font-weight="700" fill="${si.color}">${esc(si.label)} · QA ${esc(s.qaVerdict)}</text>
           </g>`;
       });
 
-      box.innerHTML = `<svg width="${sw}" height="${sh}" viewBox="0 0 ${sw} ${sh}">
-        <defs>
-          <filter id="nodeGlow" x="-12%" y="-18%" width="124%" height="145%">
-            <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#38bdf8" flood-opacity="0.24"/>
-          </filter>
-          <marker id="aLo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="var(--bd-1)"/></marker>
-          <marker id="aHi" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="var(--info)"/></marker>
-        </defs>
-        ${edges.join("")}${nodes.join("")}
-      </svg>`;
+      dagView.graphW = sw;
+      dagView.graphH = sh;
+      const nextPipeKey = `${state ? state.projectPath : ""}::${state ? state.pipelinePath : ""}::${steps.length}`;
+      const isNewGraph = nextPipeKey !== dagView.pipeKey;
+      dagView.pipeKey = nextPipeKey;
+
+      box.innerHTML = `
+        <svg>
+          <defs>
+            <filter id="nodeGlow" x="-12%" y="-18%" width="124%" height="145%">
+              <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#38bdf8" flood-opacity="0.24"/>
+            </filter>
+            <marker id="aLo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="var(--bd-1)"/></marker>
+            <marker id="aHi" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="var(--info)"/></marker>
+          </defs>
+          <g id="dagViewport">${edges.join("")}${nodes.join("")}</g>
+        </svg>
+        <div class="dag-hint">Chuột trái chọn node · Giữ chuột phải / giữa để Pan · Lăn chuột để Zoom</div>
+        <div class="dag-hud">
+          <button type="button" class="dag-z-out" title="Thu nhỏ">−</button>
+          <span class="dag-zoom-lbl">100%</span>
+          <button type="button" class="dag-z-in" title="Phóng to">+</button>
+          <button type="button" class="dag-z-100" title="Về 100%">1:1</button>
+          <button type="button" class="dag-z-fit" title="Vừa khung nhìn">⊡ Fit</button>
+        </div>`;
+
+      if (isNewGraph) fitDagView();
+      else applyDagTransform();
+
+      const zOut = box.querySelector(".dag-z-out");
+      const zIn = box.querySelector(".dag-z-in");
+      const z100 = box.querySelector(".dag-z-100");
+      const zFit = box.querySelector(".dag-z-fit");
+      if (zOut) zOut.addEventListener("click", (ev) => { ev.stopPropagation(); zoomDagAt(1 / 1.18); });
+      if (zIn) zIn.addEventListener("click", (ev) => { ev.stopPropagation(); zoomDagAt(1.18); });
+      if (z100) z100.addEventListener("click", (ev) => { ev.stopPropagation(); dagView.scale = 1; dagView.x = 18; dagView.y = 18; applyDagTransform(); });
+      if (zFit) zFit.addEventListener("click", (ev) => { ev.stopPropagation(); fitDagView(); });
 
       box.querySelectorAll(".dag-node").forEach(g => {
         g.addEventListener("click", () => {
+          if (dagView.didDrag) return;
           selectedStepId = g.getAttribute("data-sid");
+          isEditingDetail = false;
+          currentDetailDoc = null;
           lastDetailSig = "";
           renderDag(pipe, steps);
           renderContextBridge();
         });
       });
 
-      renderStepDetail(steps.find(s => s.stepId === selectedStepId));
+      if (!isEditingDetail) {
+        renderStepDetail(steps.find(s => s.stepId === selectedStepId));
+      }
     }
 
-    async function fetchImageCached(projectPath, relPath) {
-      const key = `${projectPath}::${relPath}`;
+    function imgVersionTag(img) {
+      if (!img) return "";
+      return `${img.mtimeMs || 0}_${img.sizeBytes || 0}`;
+    }
+
+    async function fetchImageCached(projectPath, relPath, maxDim = 1920, ver = "") {
+      const prefix = `${projectPath}::${relPath}::${maxDim || 0}::`;
+      const key = `${prefix}${ver || ""}`;
       if (imgCache.has(key)) return imgCache.get(key);
-      const res = await McpAppBridge.callServerTool("app_read_evidence_image", {
-        project_path: projectPath,
-        rel_path: relPath,
-      });
+      const args = { project_path: projectPath, rel_path: relPath };
+      if (maxDim) args.max_dim = maxDim;
+      const res = await McpAppBridge.callServerTool("app_read_evidence_image", args);
       const sc = res && res.structuredContent;
       if (!sc || !sc.dataUri) throw new Error("Empty image data");
+      for (const k of Array.from(imgCache.keys())) {
+        if (k.startsWith(prefix) && k !== key) imgCache.delete(k);
+      }
       imgCache.set(key, sc);
       return sc;
     }
@@ -1565,7 +2582,7 @@
       const pipeSteps = (state && state.pipeline && state.pipeline.steps) || [];
       const runningUnityCnt = pipeSteps.filter(x => x.status === "running" && x.resourceLock !== "none").length;
       const isStaleRunning = s.status === "running" && (!lr.alive || (s.resourceLock !== "none" && runningUnityCnt > 1));
-      const canRequeue = ["qa_failed", "failed", "needs_human", "blocked_by_dep", "blocked"].includes(s.status) || isStaleRunning;
+      const canRequeue = ["paused_quota", "qa_failed", "failed", "needs_human", "blocked_by_dep", "blocked"].includes(s.status) || isStaleRunning;
       const atts = (state.runs && state.runs[s.stepId]) || [];
       const pickedAttName = selectedDetailAttempt[s.stepId];
       const att = atts.find(x => x.attempt === pickedAttName) || atts[0] || null;
@@ -1574,12 +2591,18 @@
       const attRefs = (att && Array.isArray(att.refImages)) ? att.refImages : [];
 
       // Skip DOM rebuild during 3s auto-poll when nothing about this node/attempt changed (zero flicker!)
+      const imgVerSig = [
+        ...stepTurnarounds,
+        ...attRefs,
+        ...((att && att.evidence) || []),
+      ].map(x => `${x.relPath || ""}:${imgVersionTag(x)}`).join("|");
       const sig = JSON.stringify([
-        state.projectPath, state.pipelinePath, s.stepId, s.status, s.qaVerdict, s.qaSummary,
-        s.builderError, s.qaFailCount, s.builderDurationSeconds, canRequeue, atts.length,
-        att ? att.attempt : "", att ? att.qaVerdict : "", att ? (att.evidence || []).length : 0,
-        att ? (att.defects || []).length : 0, att ? att.builderStatus : "",
-        stepTurnarounds.length, attRefs.length,
+        state.projectPath, state.pipelinePath, s.stepId, s.status, s.role, s.model, s.effectiveModel,
+        s.effort, s.effortOverride, s.qaEffortOverride, s.qaModelOverride, s.resourceLock, !!s.pauseAfter,
+        s.qaVerdict, s.qaSummary, s.builderError, s.qaFailCount, s.builderDurationSeconds,
+        canRequeue, atts.length, att ? att.attempt : "", att ? att.qaVerdict : "",
+        att ? (att.evidence || []).length : 0, att ? (att.defects || []).length : 0,
+        att ? att.builderStatus : "", stepTurnarounds.length, attRefs.length, imgVerSig,
       ]);
       if (sig === lastDetailSig) return;
       lastDetailSig = sig;
@@ -1622,14 +2645,24 @@
       const taImgCnt = imgFiles.filter(i => i.tag === "TURNAROUND").length;
       const refImgCnt = imgFiles.filter(i => i.tag === "REF").length;
 
-      // Add builder-result.json & qa-report.json & stderr logs as direct 1-click data chips
-      const quickDataChips = [...dataFiles.map(e => ({ label: e.name, rel: e.relPath, kind: "data", kb: Math.max(1, Math.round((e.sizeBytes || 0) / 1024)) }))];
-      if (att && att.relDir) {
-        quickDataChips.push({ label: "qa-report.json", rel: `${att.relDir}/qa-report.json`, kind: "meta" });
-        quickDataChips.push({ label: "builder-result.json", rel: `${att.relDir}/builder-result.json`, kind: "meta" });
+      // Build Editable Input chips first (Task Prompt, Step Config, qa-report.json), then Read-Only Audit chips
+      const quickDataChips = [];
+      if (s.taskFile) {
+        const tfName = s.taskFile.split("/").pop();
+        quickDataChips.push({ label: `Task: ${tfName}`, rel: s.taskFile, kind: "edit-file", editable: true });
       }
-      if (att && att.builderStderrPath) quickDataChips.push({ label: "builder.stderr.log", rel: att.builderStderrPath, kind: "err" });
-      if (att && att.qaStderrPath) quickDataChips.push({ label: "qa.stderr.log", rel: att.qaStderrPath, kind: "err" });
+      quickDataChips.push({ label: "Step Config (Biểu mẫu)", rel: "__STEP_CONFIG__", kind: "step-cfg", editable: true });
+      if (att && att.relDir) {
+        quickDataChips.push({ label: "qa-report.json", rel: `${att.relDir}/qa-report.json`, kind: "edit-file", editable: true });
+      }
+      dataFiles.forEach(e => {
+        quickDataChips.push({ label: e.name, rel: e.relPath, kind: "ro-data", editable: false, kb: Math.max(1, Math.round((e.sizeBytes || 0) / 1024)) });
+      });
+      if (att && att.relDir) {
+        quickDataChips.push({ label: "builder-result.json", rel: `${att.relDir}/builder-result.json`, kind: "ro-meta", editable: false });
+      }
+      if (att && att.builderStderrPath) quickDataChips.push({ label: "builder.stderr.log", rel: att.builderStderrPath, kind: "err", editable: false });
+      if (att && att.qaStderrPath) quickDataChips.push({ label: "qa.stderr.log", rel: att.qaStderrPath, kind: "err", editable: false });
 
       const thumbsHtml = imgFiles.length
         ? `<div class="detail-sec">
@@ -1639,13 +2672,14 @@
             </div>
             <div class="thumb-grid">
               ${imgFiles.map((img, idx) => {
-                const cached = imgCache.get(`${state.projectPath}::${img.relPath}`);
+                const imgVer = imgVersionTag(img);
+                const cached = imgCache.get(`${state.projectPath}::${img.relPath}::560::${imgVer}`) || imgCache.get(`${state.projectPath}::${img.relPath}::1920::${imgVer}`);
                 const tagCls = img.tag === "EVIDENCE" ? "t-ev" : (img.tag === "TURNAROUND" ? "t-ta" : "t-ref");
                 const frameInner = cached
                   ? `<img src="${cached.dataUri}" alt="${esc(img.name)}" />`
                   : `<div class="thumb-skeleton" data-skel="${idx}">Đang tải ảnh…</div>`;
                 return `
-                  <div class="thumb-card" data-img-rel="${esc(img.relPath)}" title="${esc(img.tag)}: ${esc(img.relPath)} (bấm xem phóng to)">
+                  <div class="thumb-card" data-img-rel="${esc(img.relPath)}" data-img-ver="${esc(imgVer)}" title="${esc(img.tag)}: ${esc(img.relPath)} (bấm xem phóng to)">
                     <div class="thumb-frame"><span class="thumb-tag ${tagCls}">${esc(img.tag)}</span>${frameInner}</div>
                     <div class="thumb-cap">
                       <span class="thumb-name">${esc(img.name)}</span>
@@ -1685,28 +2719,48 @@
 
       const dataSectionHtml = (quickDataChips.length || metricsEntries.length)
         ? `<div class="detail-sec">
-            <div class="h2">Dữ liệu &amp; Audit Reports (${quickDataChips.length})</div>
+            <div class="row between">
+              <div class="h2">Dữ liệu &amp; Audit Reports (${quickDataChips.length})</div>
+              <span class="muted" style="font-size:11px;">Viền xanh <strong>✎</strong> = sửa trực tiếp trước khi chạy · <strong>🔒</strong> = báo cáo QA Read-Only</span>
+            </div>
             ${metricsEntries.length ? `<div class="row" style="gap:6px;">${metricsEntries.map(([k, v]) => `<span class="badge">${esc(k)}: <strong>${esc(v)}</strong></span>`).join("")}</div>` : ""}
             <div class="row" style="gap:6px;">
               ${quickDataChips.map(c => {
-                const cls = c.kind === "err" ? "chip" : "chip";
+                const cls = c.editable ? "chip editable" : "chip";
                 const extraStyle = c.kind === "err" ? "border-color:color-mix(in srgb, var(--err) 45%, var(--bd-1));color:var(--err);" : "";
-                return `<span class="${cls} detail-data-chip" data-drel="${esc(c.rel)}" style="${extraStyle}">${c.kind === "err" ? "⚠" : "📄"} ${esc(c.label)}${c.kb ? ` <span class="muted">(${c.kb}KB)</span>` : ""}</span>`;
+                const icon = c.kind === "step-cfg" ? "⚙" : (c.kind === "edit-file" ? "✎" : (c.kind === "err" ? "⚠" : "📄"));
+                return `<span class="${cls} detail-data-chip" data-drel="${esc(c.rel)}" data-dkind="${esc(c.kind)}" style="${extraStyle}">${icon} ${esc(c.label)}${c.kb ? ` <span class="muted">(${c.kb}KB)</span>` : ""}</span>`;
               }).join("")}
             </div>
-            <div id="detailDataDrawer" class="hidden" style="display:flex;flex-direction:column;gap:6px;margin-top:4px;">
+            <div id="detailDataDrawer" class="hidden" style="display:flex;flex-direction:column;gap:7px;margin-top:4px;">
               <div class="row between">
-                <code id="detailDataTitle" style="color:var(--info);"></code>
+                <div class="row" style="gap:6px;">
+                  <code id="detailDataTitle" style="color:var(--info);"></code>
+                  <span id="detailModeBadge" class="badge"></span>
+                </div>
                 <div class="row" style="gap:5px;">
+                  <div id="detailModeSeg" class="mode-seg hidden">
+                    <button type="button" id="detailModeFormBtn" class="active">📋 Biểu mẫu</button>
+                    <button type="button" id="detailModeRawBtn">{ } JSON thô</button>
+                  </div>
+                  <button id="detailEditBtn" class="btn-sm hidden">✎ Sửa</button>
+                  <button id="detailFmtBtn" class="btn-sm hidden">{ } Format JSON</button>
+                  <button id="detailSaveBtn" class="primary btn-sm hidden">💾 Lưu</button>
+                  <button id="detailSaveRunBtn" class="primary btn-sm hidden" title="Lưu thay đổi, chuyển step về queued và chạy CLI ngay">💾 Lưu &amp; Chạy lại</button>
+                  <button id="detailCancelBtn" class="btn-sm hidden">Hủy</button>
                   <button id="detailOpenPaneBtn" class="btn-sm">Mở ở Side Pane</button>
                   <button id="detailCloseDrawerBtn" class="btn-sm">Đóng</button>
                 </div>
               </div>
+              <div id="detailEditErr" class="edit-err hidden"></div>
               <pre id="detailDataPre" class="viewer"></pre>
+              <div id="detailDataForm" class="json-form hidden"></div>
+              <textarea id="detailDataEditor" class="code-editor hidden" spellcheck="false"></textarea>
             </div>
           </div>`
         : "";
 
+      const hasOverride = !!(s.model || s.effortOverride || s.qaEffortOverride);
       card.innerHTML = `
         <div class="row between" style="margin-bottom:10px;">
           <div class="row" style="gap:7px;">
@@ -1720,6 +2774,16 @@
             <button id="goQaBtn" class="btn-sm">Mở Tab QA (${atts.length})</button>
             <button id="goCtxBtn" class="btn-sm">↗ Đẩy Context → Chat</button>
           </div>
+        </div>
+        <div class="step-runtime-bar">
+          <span class="rt-lbl">⚙ Cấu hình chạy step:</span>
+          <div id="ddStepModel" class="u3d-dd"></div>
+          <div id="ddStepEffort" class="u3d-dd dd-compact"></div>
+          <div id="ddStepQaEffort" class="u3d-dd dd-compact"></div>
+          <button type="button" id="stepPauseToggleBtn" class="bp-toggle-btn ${s.pauseAfter ? 'active' : ''}" title="Bật điểm dừng 0-token: khi step này chạy xong (done), pipeline sẽ tự tạm dừng và không chạy tiếp các step sau.">
+            ${s.pauseAfter ? "⏸ Đang bật tạm dừng sau step này" : "⏸ Tạm dừng sau step này"}
+          </button>
+          ${hasOverride ? `<span class="badge b-info" title="Step đang dùng cấu hình ghi đè riêng">Override đang bật</span>` : `<span class="muted" style="font-size:11px;">Đang theo mặc định role</span>`}
         </div>
         ${attPillsHtml ? `<div style="margin-bottom:10px;">${attPillsHtml}</div>` : ""}
         <div class="subcard" style="margin-bottom:10px;border-left:3px solid ${si.color};">
@@ -1745,41 +2809,285 @@
         });
       });
 
-      // Auto-load image thumbnails asynchronously (cached, 0 AI tokens)
+      // Auto-load fast 560px thumbnails asynchronously (cached, 0 AI tokens)
       const projForLoad = state.projectPath;
       const stepForLoad = s.stepId;
       card.querySelectorAll(".thumb-card").forEach(tc => {
         const rel = tc.getAttribute("data-img-rel");
-        tc.addEventListener("click", () => openEvidenceImage(rel));
-        if (!imgCache.has(`${projForLoad}::${rel}`) && McpAppBridge.isConnected()) {
-          fetchImageCached(projForLoad, rel).then(sc => {
+        const ver = tc.getAttribute("data-img-ver") || "";
+        tc.addEventListener("click", () => openEvidenceImage(rel, ver));
+        if (!imgCache.has(`${projForLoad}::${rel}::560::${ver}`) && !imgCache.has(`${projForLoad}::${rel}::1920::${ver}`) && McpAppBridge.isConnected()) {
+          fetchImageCached(projForLoad, rel, 560, ver).then(sc => {
             if (selectedStepId !== stepForLoad || !card.contains(tc)) return;
             const frame = tc.querySelector(".thumb-frame");
             if (frame) {
               const skel = frame.querySelector(".thumb-skeleton");
               if (skel) skel.outerHTML = `<img src="${sc.dataUri}" alt="${esc(rel.split('/').pop())}" />`;
             }
-          }).catch(() => {
+          }).catch((err) => {
             const frame = tc.querySelector(".thumb-frame");
             if (frame) {
               const skel = frame.querySelector(".thumb-skeleton");
-              if (skel) skel.outerHTML = `<div class="muted" style="padding:8px;text-align:center;">Không tải được ảnh</div>`;
+              if (skel) skel.outerHTML = `<div class="muted" style="padding:8px;text-align:center;" title="${esc(err && err.message || '')}">Không tải được ảnh</div>`;
             }
           });
         }
       });
 
-      // Bind inline JSON/log data chips directly inside node card
+      // Wire instant per-step Model, Effort & QA Effort dropdowns
+      async function patchStepRuntime(patchObj, labelMsg) {
+        try {
+          await McpAppBridge.callServerTool("app_update_step_config", {
+            project_path: state.projectPath,
+            pipeline_path: state.pipelinePath || undefined,
+            step_id: s.stepId,
+            patch: patchObj,
+          });
+          showToast(`Đã cập nhật ${labelMsg} cho '${s.stepId}'!`);
+          lastDetailSig = "";
+          await pollNow(false);
+        } catch (err) {
+          showToast("Không cập nhật được cấu hình step: " + err.message);
+        }
+      }
+
+      const ddStModel = createDropdown(card.querySelector("#ddStepModel"), { prefix: "Model", placeholder: "Model…" });
+      if (ddStModel) {
+        ddStModel.setOptions(buildModelOptions(s.roleDefaultModel || "gemini-4-neon", s.model || ""), s.model || "");
+        ddStModel.onChange((val) => patchStepRuntime({ model: val }, val ? `Model = ${val}` : "Model = Mặc định role"));
+      }
+      const ddStEffort = createDropdown(card.querySelector("#ddStepEffort"), { prefix: "Effort", placeholder: "Effort…" });
+      if (ddStEffort) {
+        ddStEffort.setOptions(buildEffortOptions(s.roleDefaultEffort || "high", s.effortOverride || ""), s.effortOverride || "");
+        ddStEffort.onChange((val) => patchStepRuntime({ effort: val }, val ? `Effort = ${val}` : "Effort = Mặc định role"));
+      }
+      const ddStQaEff = createDropdown(card.querySelector("#ddStepQaEffort"), { prefix: "QA", placeholder: "QA Effort…" });
+      if (ddStQaEff) {
+        ddStQaEff.setOptions(buildEffortOptions(s.qaDefaultEffort || "medium", s.qaEffortOverride || ""), s.qaEffortOverride || "");
+        ddStQaEff.onChange((val) => {
+          const nextQa = Object.assign({}, (s.stepConfig && s.stepConfig.qa) || {});
+          nextQa.effort = val;
+          patchStepRuntime({ qa: nextQa }, val ? `QA Effort = ${val}` : "QA Effort = Mặc định role");
+        });
+      }
+      const pauseToggleBtn = card.querySelector("#stepPauseToggleBtn");
+      if (pauseToggleBtn) {
+        pauseToggleBtn.addEventListener("click", () => {
+          const nextVal = !s.pauseAfter;
+          patchStepRuntime({ pauseAfter: nextVal }, nextVal ? "⏸ Bật điểm tạm dừng (0 token)" : "Tắt điểm tạm dừng");
+        });
+      }
+
+      // Bind inline Form + Raw JSON/MD viewer & editor directly inside node card
+      let detailFormCtrl = null;
+      let detailEditSubMode = "form"; // "form" | "raw"
+
+      function applyDetailSubMode(nextMode) {
+        const formEl = document.getElementById("detailDataForm");
+        const edEl = document.getElementById("detailDataEditor");
+        const errEl = document.getElementById("detailEditErr");
+        const fmtBtn = document.getElementById("detailFmtBtn");
+        const mFormBtn = document.getElementById("detailModeFormBtn");
+        const mRawBtn = document.getElementById("detailModeRawBtn");
+        if (!formEl || !edEl || !currentDetailDoc) return;
+        errEl.classList.add("hidden");
+
+        if (nextMode === "form" && currentDetailDoc.isJson) {
+          let parsedObj = null;
+          try {
+            parsedObj = detailEditSubMode === "raw" && !edEl.classList.contains("hidden")
+              ? JSON.parse(edEl.value)
+              : JSON.parse(currentDetailDoc.content || "{}");
+          } catch (jerr) {
+            errEl.textContent = "Lỗi cú pháp JSON (chưa thể chuyển sang Biểu mẫu): " + jerr.message;
+            errEl.classList.remove("hidden");
+            return;
+          }
+          detailEditSubMode = "form";
+          const allIds = ((state && state.pipeline && state.pipeline.steps) || []).map(x => x.stepId);
+          detailFormCtrl = buildJsonForm(formEl, parsedObj, {
+            isStepConfig: currentDetailDoc.kind === "step-cfg",
+            stepObj: s,
+            allStepIds: allIds,
+          });
+          edEl.classList.add("hidden");
+          formEl.classList.remove("hidden");
+          if (fmtBtn) fmtBtn.classList.add("hidden");
+          if (mFormBtn) mFormBtn.classList.add("active");
+          if (mRawBtn) mRawBtn.classList.remove("active");
+        } else {
+          if (detailEditSubMode === "form" && detailFormCtrl && currentDetailDoc.isJson) {
+            edEl.value = JSON.stringify(detailFormCtrl.getValue(), null, 2);
+          } else if (edEl.classList.contains("hidden")) {
+            edEl.value = currentDetailDoc.content || "";
+          }
+          detailEditSubMode = "raw";
+          formEl.classList.add("hidden");
+          edEl.classList.remove("hidden");
+          if (fmtBtn) fmtBtn.classList.toggle("hidden", !currentDetailDoc.isJson);
+          if (mFormBtn) mFormBtn.classList.remove("active");
+          if (mRawBtn) mRawBtn.classList.add("active");
+          edEl.focus();
+        }
+      }
+
+      function setDetailEditMode(editing) {
+        isEditingDetail = !!editing;
+        const preEl = document.getElementById("detailDataPre");
+        const formEl = document.getElementById("detailDataForm");
+        const edEl = document.getElementById("detailDataEditor");
+        const modeSeg = document.getElementById("detailModeSeg");
+        const errEl = document.getElementById("detailEditErr");
+        const editBtn = document.getElementById("detailEditBtn");
+        const fmtBtn = document.getElementById("detailFmtBtn");
+        const saveBtn = document.getElementById("detailSaveBtn");
+        const saveRunBtn = document.getElementById("detailSaveRunBtn");
+        const cancelBtn = document.getElementById("detailCancelBtn");
+        if (!preEl || !edEl || !formEl) return;
+        errEl.classList.add("hidden");
+        errEl.textContent = "";
+        if (editing && currentDetailDoc && currentDetailDoc.editable) {
+          preEl.classList.add("hidden");
+          editBtn.classList.add("hidden");
+          saveBtn.classList.remove("hidden");
+          saveRunBtn.classList.remove("hidden");
+          cancelBtn.classList.remove("hidden");
+          if (modeSeg) modeSeg.classList.toggle("hidden", !currentDetailDoc.isJson);
+          if (currentDetailDoc.isJson) {
+            detailEditSubMode = "form";
+            applyDetailSubMode("form");
+          } else {
+            detailEditSubMode = "raw";
+            edEl.value = currentDetailDoc.content || "";
+            formEl.classList.add("hidden");
+            edEl.classList.remove("hidden");
+            fmtBtn.classList.add("hidden");
+            edEl.focus();
+          }
+        } else {
+          detailFormCtrl = null;
+          formEl.classList.add("hidden");
+          edEl.classList.add("hidden");
+          if (modeSeg) modeSeg.classList.add("hidden");
+          preEl.classList.remove("hidden");
+          editBtn.classList.toggle("hidden", !(currentDetailDoc && currentDetailDoc.editable));
+          fmtBtn.classList.add("hidden");
+          saveBtn.classList.add("hidden");
+          saveRunBtn.classList.add("hidden");
+          cancelBtn.classList.add("hidden");
+        }
+      }
+
+      async function saveDetailDoc(andRun = false) {
+        if (!currentDetailDoc || !currentDetailDoc.editable) return;
+        const edEl = document.getElementById("detailDataEditor");
+        const preEl = document.getElementById("detailDataPre");
+        const errEl = document.getElementById("detailEditErr");
+        errEl.classList.add("hidden");
+        errEl.textContent = "";
+
+        try {
+          if (currentDetailDoc.kind === "step-cfg") {
+            let parsed;
+            if (detailEditSubMode === "form" && detailFormCtrl) {
+              parsed = detailFormCtrl.getValue();
+            } else {
+              try { parsed = JSON.parse(edEl ? edEl.value : "{}"); }
+              catch (jerr) { errEl.textContent = "Lỗi cú pháp JSON: " + jerr.message; errEl.classList.remove("hidden"); return; }
+            }
+            await McpAppBridge.callServerTool("app_update_step_config", {
+              project_path: state.projectPath,
+              pipeline_path: state.pipelinePath || undefined,
+              step_id: s.stepId,
+              patch: parsed,
+            });
+            currentDetailDoc.content = JSON.stringify(parsed, null, 2);
+            preEl.textContent = currentDetailDoc.content;
+            showToast(`Đã lưu Step Config cho '${s.stepId}'!`);
+          } else {
+            let raw = "";
+            if (currentDetailDoc.isJson && detailEditSubMode === "form" && detailFormCtrl) {
+              raw = JSON.stringify(detailFormCtrl.getValue(), null, 2) + "\n";
+            } else {
+              raw = edEl ? edEl.value : "";
+              if (currentDetailDoc.isJson) {
+                try { JSON.parse(raw); }
+                catch (jerr) { errEl.textContent = "Lỗi cú pháp JSON: " + jerr.message; errEl.classList.remove("hidden"); return; }
+              }
+            }
+            await McpAppBridge.callServerTool("app_write_text_file", {
+              project_path: state.projectPath,
+              rel_path: currentDetailDoc.relPath,
+              content: raw,
+            });
+            currentDetailDoc.content = raw;
+            preEl.textContent = raw;
+            showToast(`Đã lưu '${currentDetailDoc.relPath}'!`);
+          }
+          setDetailEditMode(false);
+
+          if (andRun) {
+            await McpAppBridge.callServerTool("app_requeue_step", {
+              project_path: state.projectPath,
+              step_id: s.stepId,
+              pipeline_path: state.pipelinePath,
+            });
+            userToggledConsole = false;
+            consoleVisible = true;
+            document.getElementById("liveConsolePanel").classList.remove("hidden");
+            const allowAll = !!document.getElementById("allowAllToolsChk").checked;
+            const runRes = await McpAppBridge.callServerTool("app_start_runner", {
+              project_path: state.projectPath,
+              mode: "cli",
+              pipeline_path: state.pipelinePath || undefined,
+              allow_all_tools: allowAll,
+            });
+            const rsc = runRes && runRes.structuredContent;
+            showToast(`Đã lưu, requeue '${s.stepId}' & chạy CLI (PID ${rsc ? rsc.pid : "?"})`);
+            lastDetailSig = "";
+            setTimeout(() => pollNow(false), 450);
+            setTimeout(() => pollNow(false), 1500);
+          } else {
+            lastDetailSig = "";
+            await pollNow(false);
+          }
+        } catch (err) {
+          errEl.textContent = "Không lưu được: " + err.message;
+          errEl.classList.remove("hidden");
+        }
+      }
+
       card.querySelectorAll(".detail-data-chip").forEach(chip => {
         chip.addEventListener("click", async () => {
           const rel = chip.getAttribute("data-drel");
+          const kind = chip.getAttribute("data-dkind");
           const drawer = document.getElementById("detailDataDrawer");
           const titleEl = document.getElementById("detailDataTitle");
+          const badgeEl = document.getElementById("detailModeBadge");
           const preEl = document.getElementById("detailDataPre");
+          const openBtn = document.getElementById("detailOpenPaneBtn");
           if (!drawer || !titleEl || !preEl) return;
+
+          if (kind === "step-cfg") {
+            const cfgText = JSON.stringify(s.stepConfig || { stepId: s.stepId, role: s.role, resourceLock: s.resourceLock, dependsOn: s.dependsOn }, null, 2);
+            currentDetailViewerUri = null;
+            currentDetailDoc = { kind: "step-cfg", relPath: state.pipelinePath || "pipeline.json", content: cfgText, editable: true, isJson: true };
+            titleEl.textContent = `${s.stepId} — Step Config (${state.pipelinePath || "pipeline.json"})`;
+            badgeEl.className = "badge b-ok";
+            badgeEl.textContent = "✎ Editable JSON";
+            preEl.textContent = cfgText;
+            if (openBtn) openBtn.disabled = true;
+            drawer.classList.remove("hidden");
+            setDetailEditMode(true);
+            return;
+          }
+
           titleEl.textContent = `Đang đọc ${rel}…`;
+          badgeEl.className = "badge";
+          badgeEl.textContent = "Loading…";
           preEl.textContent = "Loading…";
           drawer.classList.remove("hidden");
+          setDetailEditMode(false);
           try {
             const res = await McpAppBridge.callServerTool("app_read_text_file", {
               project_path: state.projectPath,
@@ -1788,14 +3096,58 @@
             const sc = res && res.structuredContent;
             if (!sc) throw new Error("Empty file result");
             currentDetailViewerUri = sc.absUri;
+            currentDetailDoc = { kind: "file", relPath: sc.relPath, content: sc.content, editable: !!sc.editable, isJson: !!sc.isJson };
             titleEl.textContent = sc.relPath + (sc.truncated ? " (truncated)" : "");
+            badgeEl.className = sc.editable ? "badge b-ok" : "badge";
+            badgeEl.textContent = sc.editable ? "✎ Editable" : "🔒 Read-Only";
+            badgeEl.title = sc.editReason || "";
             preEl.textContent = sc.content;
+            if (openBtn) openBtn.disabled = !sc.absUri;
+            setDetailEditMode(false);
           } catch (err) {
+            currentDetailDoc = null;
             titleEl.textContent = rel;
+            badgeEl.className = "badge b-err";
+            badgeEl.textContent = "Error";
             preEl.textContent = "Không đọc được file: " + err.message;
+            setDetailEditMode(false);
           }
         });
       });
+
+      const dEd = document.getElementById("detailDataEditor");
+      if (dEd) dEd.addEventListener("keydown", (e) => {
+        if (e.key === "Tab") {
+          e.preventDefault();
+          const st = dEd.selectionStart, en = dEd.selectionEnd;
+          dEd.value = dEd.value.slice(0, st) + "  " + dEd.value.slice(en);
+          dEd.selectionStart = dEd.selectionEnd = st + 2;
+        }
+      });
+      const dEditBtn = document.getElementById("detailEditBtn");
+      if (dEditBtn) dEditBtn.addEventListener("click", () => setDetailEditMode(true));
+      const dModeFormBtn = document.getElementById("detailModeFormBtn");
+      if (dModeFormBtn) dModeFormBtn.addEventListener("click", () => applyDetailSubMode("form"));
+      const dModeRawBtn = document.getElementById("detailModeRawBtn");
+      if (dModeRawBtn) dModeRawBtn.addEventListener("click", () => applyDetailSubMode("raw"));
+      const dFmtBtn = document.getElementById("detailFmtBtn");
+      if (dFmtBtn) dFmtBtn.addEventListener("click", () => {
+        const edEl = document.getElementById("detailDataEditor");
+        const errEl = document.getElementById("detailEditErr");
+        try {
+          edEl.value = JSON.stringify(JSON.parse(edEl.value), null, 2);
+          errEl.classList.add("hidden");
+        } catch (jerr) {
+          errEl.textContent = "Lỗi cú pháp JSON: " + jerr.message;
+          errEl.classList.remove("hidden");
+        }
+      });
+      const dSaveBtn = document.getElementById("detailSaveBtn");
+      if (dSaveBtn) dSaveBtn.addEventListener("click", () => saveDetailDoc(false));
+      const dSaveRunBtn = document.getElementById("detailSaveRunBtn");
+      if (dSaveRunBtn) dSaveRunBtn.addEventListener("click", () => saveDetailDoc(true));
+      const dCancelBtn = document.getElementById("detailCancelBtn");
+      if (dCancelBtn) dCancelBtn.addEventListener("click", () => setDetailEditMode(false));
 
       const dOpen = document.getElementById("detailOpenPaneBtn");
       if (dOpen) dOpen.addEventListener("click", async () => {
@@ -1805,6 +3157,8 @@
       });
       const dClose = document.getElementById("detailCloseDrawerBtn");
       if (dClose) dClose.addEventListener("click", () => {
+        isEditingDetail = false;
+        currentDetailDoc = null;
         const drawer = document.getElementById("detailDataDrawer");
         if (drawer) drawer.classList.add("hidden");
       });
@@ -1933,7 +3287,7 @@
           }).join("");
 
       const evHtml = (a.evidence || []).map(e =>
-        `<span class="chip ${e.isImage ? 'img' : ''}" data-rel="${esc(e.relPath)}" data-img="${e.isImage ? '1' : '0'}">${e.isImage ? '🖼' : '📄'} ${esc(e.name)} <span class="muted">(${Math.max(1, Math.round((e.sizeBytes || 0) / 1024))}KB)</span></span>`
+        `<span class="chip ${e.isImage ? 'img' : ''}" data-rel="${esc(e.relPath)}" data-ver="${esc(imgVersionTag(e))}" data-img="${e.isImage ? '1' : '0'}">${e.isImage ? '🖼' : '📄'} ${esc(e.name)} <span class="muted">(${Math.max(1, Math.round((e.sizeBytes || 0) / 1024))}KB)</span></span>`
       ).join("") || `<span class="muted">Không có file evidence trong qa-sandbox/evidence/.</span>`;
 
       const stepObj = ((state.pipeline && state.pipeline.steps) || []).find(x => x.stepId === sid);
@@ -1947,7 +3301,7 @@
         refMerged.push(r);
       });
       const refHtml = refMerged.map(r =>
-        `<span class="chip img" data-rel="${esc(r.relPath)}" data-img="1" style="border-color:color-mix(in srgb, ${r.tag === 'TURNAROUND' ? 'var(--warn)' : 'var(--bd-1)'} 55%, var(--bd-1));color:${r.tag === 'TURNAROUND' ? 'var(--warn)' : 'var(--fg-1)'};">[${esc(r.tag || 'REF')}] ${esc(r.name)} <span class="muted">(${Math.max(1, Math.round((r.sizeBytes || 0) / 1024))}KB)</span></span>`
+        `<span class="chip img" data-rel="${esc(r.relPath)}" data-ver="${esc(imgVersionTag(r))}" data-img="1" style="border-color:color-mix(in srgb, ${r.tag === 'TURNAROUND' ? 'var(--warn)' : 'var(--bd-1)'} 55%, var(--bd-1));color:${r.tag === 'TURNAROUND' ? 'var(--warn)' : 'var(--fg-1)'};">[${esc(r.tag || 'REF')}] ${esc(r.name)} <span class="muted">(${Math.max(1, Math.round((r.sizeBytes || 0) / 1024))}KB)</span></span>`
       ).join("");
 
       const logBtns = [];
@@ -1977,8 +3331,9 @@
       body.querySelectorAll(".chip").forEach(ch => {
         ch.addEventListener("click", async () => {
           const rel = ch.getAttribute("data-rel");
+          const ver = ch.getAttribute("data-ver") || "";
           const isImg = ch.getAttribute("data-img") === "1";
-          if (isImg) await openEvidenceImage(rel);
+          if (isImg) await openEvidenceImage(rel, ver);
           else { switchTab("ctx"); await openTextViewer(rel); }
         });
       });
@@ -1992,7 +3347,8 @@
 
     function renderBatch() {
       const q = state.quota || { buckets: [], source: "unavailable" };
-      document.getElementById("quotaMeta").textContent = `Nguồn: ${q.source} · Cập nhật: ${q.updatedAt || "-"}`;
+      const qErrTxt = q.error ? ` · ⚠ ${q.error}` : "";
+      document.getElementById("quotaMeta").textContent = `Nguồn: ${q.source} · Cập nhật: ${q.updatedAt || "-"}${qErrTxt}`;
       document.getElementById("quotaList").innerHTML = (q.buckets || []).length
         ? q.buckets.map(b => {
             const col = b.remainingPct < 15 ? "var(--err)" : (b.remainingPct < 40 ? "var(--warn)" : "var(--ok)");
@@ -2149,6 +3505,10 @@
       if (checked.includes("scene") && si && si.activeSceneId) {
         lines.push(`[Active Scene] ${si.activeSceneId} (${si.activePipeline || ""}) -> docs/scenes/${si.activeSceneId}/SCENE_CONTEXT.md`);
       }
+      if (checked.includes("art") && state.artDirection && state.artDirection.currentSelection) {
+        const adSel = state.artDirection.currentSelection;
+        lines.push(`[Art Direction] artStyle=${adSel.artStyle || "-"} | archStyle=${adSel.archStyle || "-"} | scope=${adSel.scope || "-"} | doc=${adSel.artDirectionPath || "-"}`);
+      }
       if (checked.includes("quota") && state.quota && state.quota.buckets) {
         const qStr = state.quota.buckets.map(b => `${b.id || b.window}=${b.remainingPct}%`).join(", ");
         if (qStr) lines.push(`[Quota] ${qStr}`);
@@ -2169,14 +3529,111 @@
     // =========================================================================
     // Server Tool Actions
     // =========================================================================
-    async function openEvidenceImage(relPath) {
+    async function openEvidenceImage(relPath, ver = "") {
       try {
-        const sc = await fetchImageCached(state.projectPath, relPath);
+        // Show cached 560px thumb instantly while HD 1920px preview loads seamlessly
+        const thumbHit = imgCache.get(`${state.projectPath}::${relPath}::560::${ver}`);
+        if (thumbHit) {
+          currentImgUri = thumbHit.absUri;
+          document.getElementById("imgModalTitle").textContent = `${thumbHit.relPath} (${Math.round(thumbHit.sizeBytes / 1024)} KB · đang tải HD…)`;
+          document.getElementById("imgModalEl").src = thumbHit.dataUri;
+          document.getElementById("imgModal").classList.remove("hidden");
+        }
+        const sc = await fetchImageCached(state.projectPath, relPath, 1920, ver);
         currentImgUri = sc.absUri;
         document.getElementById("imgModalTitle").textContent = `${sc.relPath} (${Math.round(sc.sizeBytes / 1024)} KB)`;
         document.getElementById("imgModalEl").src = sc.dataUri;
         document.getElementById("imgModal").classList.remove("hidden");
       } catch (err) { showToast("Không mở được ảnh: " + err.message); }
+    }
+
+    let tab4FormCtrl = null;
+    let tab4EditSubMode = "form";
+
+    function applyTab4SubMode(nextMode) {
+      const formEl = document.getElementById("textViewerForm");
+      const edEl = document.getElementById("textViewerEditor");
+      const errEl = document.getElementById("textEditErr");
+      const fmtBtn = document.getElementById("textFmtBtn");
+      const mFormBtn = document.getElementById("textModeFormBtn");
+      const mRawBtn = document.getElementById("textModeRawBtn");
+      if (!formEl || !edEl || !currentViewerMeta) return;
+      errEl.classList.add("hidden");
+
+      if (nextMode === "form" && currentViewerMeta.isJson) {
+        let parsedObj = null;
+        try {
+          parsedObj = tab4EditSubMode === "raw" && !edEl.classList.contains("hidden")
+            ? JSON.parse(edEl.value)
+            : JSON.parse(currentViewerMeta.content || "{}");
+        } catch (jerr) {
+          errEl.textContent = "Lỗi cú pháp JSON (chưa thể chuyển sang Biểu mẫu): " + jerr.message;
+          errEl.classList.remove("hidden");
+          return;
+        }
+        tab4EditSubMode = "form";
+        tab4FormCtrl = buildJsonForm(formEl, parsedObj, { isStepConfig: false });
+        edEl.classList.add("hidden");
+        formEl.classList.remove("hidden");
+        fmtBtn.classList.add("hidden");
+        mFormBtn.classList.add("active");
+        mRawBtn.classList.remove("active");
+      } else {
+        if (tab4EditSubMode === "form" && tab4FormCtrl && currentViewerMeta.isJson) {
+          edEl.value = JSON.stringify(tab4FormCtrl.getValue(), null, 2);
+        } else if (edEl.classList.contains("hidden")) {
+          edEl.value = currentViewerMeta.content || "";
+        }
+        tab4EditSubMode = "raw";
+        formEl.classList.add("hidden");
+        edEl.classList.remove("hidden");
+        fmtBtn.classList.toggle("hidden", !currentViewerMeta.isJson);
+        mFormBtn.classList.remove("active");
+        mRawBtn.classList.add("active");
+        edEl.focus();
+      }
+    }
+
+    function setTab4EditMode(editing) {
+      const preEl = document.getElementById("textViewerPre");
+      const formEl = document.getElementById("textViewerForm");
+      const edEl = document.getElementById("textViewerEditor");
+      const modeSeg = document.getElementById("textModeSeg");
+      const errEl = document.getElementById("textEditErr");
+      const editBtn = document.getElementById("textEditBtn");
+      const fmtBtn = document.getElementById("textFmtBtn");
+      const saveBtn = document.getElementById("textSaveBtn");
+      const cancelBtn = document.getElementById("textCancelBtn");
+      errEl.classList.add("hidden");
+      errEl.textContent = "";
+      if (editing && currentViewerMeta && currentViewerMeta.editable) {
+        preEl.classList.add("hidden");
+        editBtn.classList.add("hidden");
+        saveBtn.classList.remove("hidden");
+        cancelBtn.classList.remove("hidden");
+        modeSeg.classList.toggle("hidden", !currentViewerMeta.isJson);
+        if (currentViewerMeta.isJson) {
+          tab4EditSubMode = "form";
+          applyTab4SubMode("form");
+        } else {
+          tab4EditSubMode = "raw";
+          edEl.value = currentViewerMeta.content || "";
+          formEl.classList.add("hidden");
+          edEl.classList.remove("hidden");
+          fmtBtn.classList.add("hidden");
+          edEl.focus();
+        }
+      } else {
+        tab4FormCtrl = null;
+        formEl.classList.add("hidden");
+        edEl.classList.add("hidden");
+        modeSeg.classList.add("hidden");
+        preEl.classList.remove("hidden");
+        editBtn.classList.toggle("hidden", !(currentViewerMeta && currentViewerMeta.editable));
+        fmtBtn.classList.add("hidden");
+        saveBtn.classList.add("hidden");
+        cancelBtn.classList.add("hidden");
+      }
     }
 
     async function openTextViewer(relPath) {
@@ -2188,18 +3645,28 @@
         const sc = res && res.structuredContent;
         if (!sc) throw new Error("Empty file result");
         currentViewerUri = sc.absUri;
+        currentViewerMeta = sc;
         document.getElementById("textViewerTitle").textContent = sc.relPath + (sc.truncated ? " (truncated)" : "");
+        const b = document.getElementById("textViewerModeBadge");
+        b.className = sc.editable ? "badge b-ok" : "badge";
+        b.textContent = sc.editable ? "✎ Editable" : "🔒 Read-Only";
+        b.title = sc.editReason || "";
         document.getElementById("textViewerPre").textContent = sc.content;
         document.getElementById("textViewerWrap").classList.remove("hidden");
+        setTab4EditMode(false);
       } catch (err) { showToast("Không đọc được file: " + err.message); }
     }
 
+    let pollInFlight = false;
     async function pollNow(refreshQuota = false, overrideProject = null, overridePipeline = null, opts = {}) {
       if (!McpAppBridge.isConnected()) return;
-      const btn = opts && opts.triggerBtn ? opts.triggerBtn : (opts && opts.manual ? document.getElementById("refreshBtn") : null);
       const manual = !!(opts && opts.manual);
+      // Skip overlapping background 3s ticks while a live quota or manual refresh is in flight
+      if (pollInFlight && !manual && !refreshQuota) return;
+      const btn = opts && opts.triggerBtn ? opts.triggerBtn : (manual ? document.getElementById("refreshBtn") : null);
       const lblEl = btn ? btn.querySelector(".btn-lbl") : null;
       const started = performance.now();
+      pollInFlight = true;
 
       if (btn) {
         btn._spinCount = (btn._spinCount || 0) + 1;
@@ -2226,12 +3693,14 @@
           void sub.offsetWidth;
           sub.classList.add("sync-flash");
           if (manual) {
-            showToast(refreshQuota ? "Đã cập nhật Live Quota!" : "Đã làm mới dữ liệu.");
+            const qErr = refreshQuota && state.quota && state.quota.error;
+            showToast(refreshQuota ? (qErr ? `Quota lỗi: ${qErr}` : "Đã cập nhật Live Quota!") : "Đã làm mới dữ liệu.");
           }
         }
       } catch (err) {
         showToast("Poll error: " + err.message);
       } finally {
+        pollInFlight = false;
         if (btn) {
           btn._spinCount = Math.max(0, (btn._spinCount || 1) - 1);
           if (btn._spinCount === 0) {
@@ -2248,9 +3717,321 @@
       if (ms > 0) pollTimer = setInterval(() => pollNow(false), ms);
     }
 
+    // =========================================================================
+    // Two-Layer Art Direction Studio Renderer & Actions
+    // =========================================================================
+    function getEffectiveArtMapId() {
+      const typed = (document.getElementById("artNewMapInput").value || "").trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
+      return typed || artDraft.mapId || ((state && state.artDirection && state.artDirection.activeMapId) || "");
+    }
+
+    function updateArtSummaryCards() {
+      const ad = state && state.artDirection;
+      if (!ad) return;
+      const artList = ad.artStyles || [];
+      const archList = ad.archStyles || [];
+      const mixList = ad.styleMixPresets || [];
+
+      const curArt = artList.find(x => x.id === artDraft.artStyle) || artList[0];
+      const curArch = archList.find(x => x.id === artDraft.archStyle) || archList[0];
+
+      const artBox = document.getElementById("artStyleSummaryBox");
+      if (curArt) {
+        const knobs = curArt.knobs || {};
+        const knobHtml = Object.keys(knobs).length
+          ? `<div class="ad-knob-row">${Object.entries(knobs).map(([k, v]) => `<span class="ad-knob-pill">${esc(k)}:<strong>${esc(v)}</strong></span>`).join("")}</div>`
+          : "";
+        artBox.innerHTML = `
+          <div class="row between">
+            <strong style="font-size:12px;">${esc(curArt.title)}</strong>
+            <code>${esc(curArt.id)}</code>
+          </div>
+          <div class="muted" style="line-height:1.45;">${esc(curArt.summary || curArt.relPath)}</div>
+          ${knobHtml}
+        `;
+      } else {
+        artBox.innerHTML = `<div class="muted">Không tìm thấy preset trong <code>presets/art-styles/</code>.</div>`;
+      }
+
+      const archBox = document.getElementById("archStyleSummaryBox");
+      if (curArch) {
+        archBox.innerHTML = `
+          <div class="row between">
+            <strong style="font-size:12px;">${esc(curArch.title)}</strong>
+            <code>${esc(curArch.id)}</code>
+          </div>
+          <div class="muted" style="line-height:1.45;">${esc(curArch.summary || curArch.relPath)}</div>
+        `;
+      } else {
+        archBox.innerHTML = `<div class="muted">Không tìm thấy playbook trong <code>presets/arch-styles/</code>.</div>`;
+      }
+
+      // Mix preset chips
+      const mixWrap = document.getElementById("artMixChips");
+      mixWrap.innerHTML = mixList.map(m => `
+        <button type="button" class="ad-mix-chip ${artDraft.mixPreset === m.id ? 'active' : ''}" data-mix="${esc(m.id)}" title="${esc(m.summary)}">
+          ${esc(m.label)}
+        </button>
+      `).join("") || `<span class="muted">Không có mix preset trong skill-router.json.</span>`;
+      mixWrap.querySelectorAll(".ad-mix-chip").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const mid = btn.getAttribute("data-mix");
+          const m = mixList.find(x => x.id === mid);
+          if (!m) return;
+          artDraft.mixPreset = m.id;
+          if (m.primaryArtStyle && artList.some(a => a.id === m.primaryArtStyle)) {
+            artDraft.artStyle = m.primaryArtStyle;
+            ddArtStyle.setValue(m.primaryArtStyle);
+          }
+          artUiDirty = true;
+          updateArtSummaryCards();
+          updateArtScopeUi();
+        });
+      });
+    }
+
+    function updateArtScopeUi() {
+      const ad = state && state.artDirection;
+      if (!ad) return;
+      const scope = artDraft.scope || "map";
+      const effMap = getEffectiveArtMapId();
+
+      document.querySelectorAll("#artScopeSeg .ad-scope-btn").forEach(b => {
+        b.classList.toggle("active", b.getAttribute("data-scope") === scope);
+      });
+      document.getElementById("artRefDocRow").classList.toggle("hidden", scope !== "custom");
+      document.getElementById("artDirtyBadge").classList.toggle("hidden", !artUiDirty);
+
+      let targetRel = "docs/art-direction.md";
+      if (scope === "map") {
+        targetRel = effMap ? `docs/scenes/${effMap}/art-direction.md` : "(chưa có mapId)";
+      } else if (scope === "custom") {
+        targetRel = artDraft.refDocPath || ddArtRefDoc.getValue() || "docs/art-direction.md";
+      }
+
+      const allDocs = [];
+      if (ad.projectDoc && ad.projectDoc.exists) allDocs.push(ad.projectDoc);
+      (ad.mapDocs || []).forEach(d => allDocs.push(d));
+      const matchedDoc = allDocs.find(d => d.relPath === targetRel);
+      const exists = !!matchedDoc;
+
+      const tBadge = document.getElementById("artScopeTargetBadge");
+      tBadge.className = exists ? "badge b-ok" : "badge b-warn";
+      tBadge.textContent = exists ? "✓ Đã có file" : "⚠ Chưa có file";
+
+      const stBox = document.getElementById("artTargetStatusBox");
+      if (exists) {
+        stBox.innerHTML = `
+          <div class="row between">
+            <strong style="font-size:12px;">${esc(matchedDoc.title || targetRel)}</strong>
+            <code>${esc(targetRel)}</code>
+          </div>
+          <div class="ad-knob-row">
+            <span class="ad-knob-pill">artStyle:<strong>${esc(matchedDoc.artStyle || "-")}</strong></span>
+            <span class="ad-knob-pill">archStyle:<strong>${esc(matchedDoc.archStyle || "-")}</strong></span>
+            ${matchedDoc.biome ? `<span class="ad-knob-pill">biome:<strong>${esc(matchedDoc.biome)}</strong></span>` : ""}
+            ${matchedDoc.pbrMode ? `<span class="ad-knob-pill">pbr:<strong>${esc(matchedDoc.pbrMode)}</strong></span>` : ""}
+          </div>
+        `;
+      } else {
+        stBox.innerHTML = `
+          <div class="row between">
+            <strong style="font-size:12px;color:var(--warn);">File đích chưa tồn tại trên ổ đĩa</strong>
+            <code>${esc(targetRel)}</code>
+          </div>
+          <div class="muted">Bấm <strong>✨ Scaffold art-direction.md</strong> để tạo tự động từ <code>art-direction.template.md</code> với Style Lớp 1 đã chọn.</div>
+        `;
+      }
+
+      const scafBtn = document.getElementById("artScaffoldBtn");
+      scafBtn.textContent = scope === "project" ? "✨ Scaffold Project art-direction.md" : "✨ Scaffold Map art-direction.md";
+      scafBtn.disabled = (scope === "custom") || (scope === "map" && !effMap);
+      document.getElementById("artPreviewTargetBtn").disabled = !exists;
+
+      const persistTargets = [];
+      if (ad.pipelinePath) persistTargets.push(ad.pipelinePath);
+      if (effMap && ad.hasIntakeBundle && effMap === ad.activeMapId) persistTargets.push(ad.intakeBundlePath);
+      const sel = ad.currentSelection || {};
+      const persistedList = (sel.persistedIn || []).length ? `Đang lưu tại: ${sel.persistedIn.join(", ")}` : "Chưa ghi khóa vào pipeline.json / intake-bundle.json.";
+      document.getElementById("artPersistHint").textContent =
+        `${persistedList}${persistTargets.length ? " · Sẽ ghi vào: " + persistTargets.join(" + ") : ""}`;
+    }
+
+    function renderArtDirection() {
+      const ad = state && state.artDirection;
+      if (!ad) {
+        const warnHtml = `<div class="muted" style="color:var(--warn);">⚠ MCP server chưa nạp bản mới (<code>serverVersion=${esc((state && state.serverVersion) || "?")}</code>) — cần Refresh MCP Server <code>unity-agent-workflow_u3d-dashboard</code> rồi bấm Refresh.</div>`;
+        document.getElementById("artStyleSummaryBox").innerHTML = warnHtml;
+        document.getElementById("archStyleSummaryBox").innerHTML = warnHtml;
+        document.getElementById("artTargetStatusBox").innerHTML = warnHtml;
+        document.getElementById("artInventoryChips").innerHTML = "";
+        return;
+      }
+      const projKey = `${state.projectPath || ""}::${state.pipelinePath || ""}`;
+      if (projKey !== artLastProjectKey) {
+        artLastProjectKey = projKey;
+        artUiDirty = false;
+        document.getElementById("artNewMapInput").value = "";
+      }
+
+      const sel = ad.currentSelection || {};
+      if (!artUiDirty) {
+        artDraft = {
+          artStyle: sel.artStyle || (ad.artStyles && ad.artStyles[0] ? ad.artStyles[0].id : ""),
+          archStyle: sel.archStyle || (ad.archStyles && ad.archStyles[0] ? ad.archStyles[0].id : ""),
+          mixPreset: sel.mixPreset || "",
+          scope: sel.scope || (ad.activeMapId ? "map" : "project"),
+          mapId: ad.activeMapId || "",
+          refDocPath: sel.artDirectionPath || "docs/art-direction.md",
+        };
+      }
+
+      // Update Tab Pill badge
+      const artPill = document.getElementById("tabCntArt");
+      if (artPill) {
+        const sc = sel.scope || artDraft.scope || "map";
+        artPill.textContent = sc === "project" ? "PROJ" : (sc === "custom" ? "REF" : "MAP");
+        artPill.className = "tab-pill" + (sel.targetExists ? " ok" : "");
+      }
+
+      // Populate dropdowns (skip overwriting while user has a dropdown open)
+      const artOpts = (ad.artStyles || []).map(a => ({
+        value: a.id,
+        shortLabel: a.title,
+        label: a.title,
+        sub: a.summary || a.relPath,
+        dotColor: "var(--info)",
+        badge: (a.knobs && a.knobs.pbrMode) ? a.knobs.pbrMode : a.slug,
+        badgeCls: "b-info",
+      }));
+      if (!document.getElementById("ddArtStyle").classList.contains("open")) {
+        ddArtStyle.setOptions(artOpts, artDraft.artStyle);
+      }
+
+      const archOpts = (ad.archStyles || []).map(a => ({
+        value: a.id,
+        shortLabel: a.title,
+        label: a.title,
+        sub: a.summary || a.relPath,
+        dotColor: "var(--accent)",
+        badge: a.id,
+      }));
+      if (!document.getElementById("ddArchStyle").classList.contains("open")) {
+        ddArchStyle.setOptions(archOpts, artDraft.archStyle);
+      }
+
+      const mapDocIds = new Set((ad.mapDocs || []).map(d => d.mapId));
+      const mapOpts = (ad.knownMaps || []).map(mid => ({
+        value: mid,
+        shortLabel: mid,
+        label: mid,
+        sub: mapDocIds.has(mid) ? `docs/scenes/${mid}/art-direction.md` : "Chưa có per-map art-direction.md",
+        dotColor: mapDocIds.has(mid) ? "var(--ok)" : "var(--warn)",
+        badge: mapDocIds.has(mid) ? "HAS DOC" : "NEW",
+        badgeCls: mapDocIds.has(mid) ? "b-ok" : "b-warn",
+      }));
+      if (!document.getElementById("ddArtMap").classList.contains("open")) {
+        ddArtMap.setOptions(mapOpts, artDraft.mapId);
+      }
+
+      const refDocOpts = [];
+      if (ad.projectDoc && ad.projectDoc.exists) {
+        refDocOpts.push({
+          value: ad.projectDoc.relPath,
+          shortLabel: "Project Default",
+          label: "Project Default (docs/art-direction.md)",
+          sub: `${ad.projectDoc.artStyle || "-"} · ${ad.projectDoc.archStyle || "-"}`,
+          dotColor: "var(--info)",
+          badge: "PROJECT",
+          badgeCls: "b-info",
+        });
+      }
+      (ad.mapDocs || []).forEach(d => {
+        refDocOpts.push({
+          value: d.relPath,
+          shortLabel: d.mapId,
+          label: `Map: ${d.mapId}`,
+          sub: `${d.relPath} (${d.artStyle || "-"} · ${d.archStyle || "-"})`,
+          dotColor: "var(--ok)",
+          badge: "MAP",
+          badgeCls: "b-ok",
+        });
+      });
+      if (!document.getElementById("ddArtRefDoc").classList.contains("open")) {
+        ddArtRefDoc.setOptions(refDocOpts, artDraft.refDocPath);
+      }
+
+      // Inventory chips of all art-direction.md docs in project
+      const chips = [];
+      if (ad.projectDoc && ad.projectDoc.exists) {
+        chips.push(`<span class="chip" data-adsrc="project" data-adrel="${esc(ad.projectDoc.relPath)}">🏢 Project Default (${esc(ad.projectDoc.archStyle || "docs/art-direction.md")})</span>`);
+      } else {
+        chips.push(`<span class="badge">🏢 Project Default: chưa tạo</span>`);
+      }
+      (ad.mapDocs || []).forEach(d => {
+        const activeMark = d.relPath === sel.artDirectionPath ? " ★" : "";
+        chips.push(`<span class="chip" data-adsrc="project" data-adrel="${esc(d.relPath)}">🗺️ ${esc(d.mapId)}${activeMark} (${esc(d.archStyle || d.artStyle || "map")})</span>`);
+      });
+      document.getElementById("artInventoryChips").innerHTML = chips.join("");
+      document.querySelectorAll("#artInventoryChips .chip").forEach(el => {
+        el.addEventListener("click", () => openArtDocPreview(el.getAttribute("data-adsrc"), el.getAttribute("data-adrel")));
+      });
+
+      updateArtSummaryCards();
+      updateArtScopeUi();
+    }
+
+    function setArtPreviewEditMode(editing) {
+      artPreviewEditing = !!(editing && artPreviewMeta && artPreviewMeta.editable);
+      const preEl = document.getElementById("artPreviewPre");
+      const edEl = document.getElementById("artPreviewEditor");
+      const errEl = document.getElementById("artPreviewErr");
+      errEl.classList.add("hidden");
+      if (artPreviewEditing) {
+        edEl.value = artPreviewMeta.content || "";
+        preEl.classList.add("hidden");
+        edEl.classList.remove("hidden");
+        document.getElementById("artDocEditBtn").classList.add("hidden");
+        document.getElementById("artDocSaveBtn").classList.remove("hidden");
+        document.getElementById("artDocCancelBtn").classList.remove("hidden");
+        edEl.focus();
+      } else {
+        edEl.classList.add("hidden");
+        preEl.classList.remove("hidden");
+        document.getElementById("artDocEditBtn").classList.toggle("hidden", !(artPreviewMeta && artPreviewMeta.editable));
+        document.getElementById("artDocSaveBtn").classList.add("hidden");
+        document.getElementById("artDocCancelBtn").classList.add("hidden");
+      }
+    }
+
+    async function openArtDocPreview(source, relPath) {
+      if (!state || !relPath) return;
+      try {
+        const res = await McpAppBridge.callServerTool("app_read_art_direction_doc", {
+          project_path: state.projectPath,
+          source,
+          rel_path: relPath,
+        });
+        const sc = res && res.structuredContent;
+        if (!sc) throw new Error("Empty document response");
+        artPreviewMeta = sc;
+        document.getElementById("artPreviewTitle").textContent = `${sc.source === "kit" ? "[Kit Preset] " : ""}${sc.relPath}`;
+        document.getElementById("artPreviewPre").textContent = sc.content || "";
+        const badge = document.getElementById("artDocBadge");
+        badge.className = sc.editable ? "badge b-ok" : "badge b-info";
+        badge.textContent = sc.editable ? "✎ Editable" : "🔒 Kit Preset";
+        badge.classList.remove("hidden");
+        document.getElementById("artDocPaneBtn").classList.toggle("hidden", !sc.absUri);
+        document.getElementById("artPreviewWrap").classList.remove("hidden");
+        setArtPreviewEditMode(false);
+      } catch (err) {
+        showToast("Không đọc được tài liệu Art Direction: " + err.message);
+      }
+    }
+
     function switchTab(name) {
       document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
-      ["dag", "qa", "batch", "ctx"].forEach(id => {
+      ["dag", "qa", "art", "batch", "ctx"].forEach(id => {
         document.getElementById("tab-" + id).classList.toggle("hidden", id !== name);
       });
     }
@@ -2287,14 +4068,205 @@
     ddQaAtt.onChange(() => renderQaBody());
     document.querySelectorAll(".ctx-opt").forEach(c => c.addEventListener("change", renderContextBridge));
 
+    // Two-Layer Art Direction Studio Events
+    ddArtStyle.onChange((val) => {
+      artDraft.artStyle = val;
+      artDraft.mixPreset = "";
+      artUiDirty = true;
+      updateArtSummaryCards();
+      updateArtScopeUi();
+    });
+    ddArchStyle.onChange((val) => {
+      artDraft.archStyle = val;
+      artUiDirty = true;
+      updateArtSummaryCards();
+      updateArtScopeUi();
+    });
+    ddArtMap.onChange(async (val) => {
+      artDraft.mapId = val;
+      document.getElementById("artNewMapInput").value = "";
+      // Load that map's existing style lock if present without losing user edits unexpectedly
+      if (state && McpAppBridge.isConnected()) {
+        try {
+          const res = await McpAppBridge.callServerTool("app_list_art_direction_options", {
+            project_path: state.projectPath,
+            pipeline_path: state.pipelinePath || undefined,
+            map_id: val,
+          });
+          if (res && res.structuredContent) {
+            state.artDirection = res.structuredContent;
+            artUiDirty = false;
+            renderArtDirection();
+            return;
+          }
+        } catch (_) {}
+      }
+      artUiDirty = true;
+      updateArtScopeUi();
+    });
+    ddArtRefDoc.onChange((val) => {
+      artDraft.refDocPath = val;
+      artUiDirty = true;
+      updateArtScopeUi();
+    });
+    document.getElementById("artNewMapInput").addEventListener("input", () => {
+      artUiDirty = true;
+      updateArtScopeUi();
+    });
+    document.querySelectorAll("#artScopeSeg .ad-scope-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        artDraft.scope = btn.getAttribute("data-scope");
+        artUiDirty = true;
+        updateArtScopeUi();
+      });
+    });
+    document.getElementById("clearMixPresetBtn").addEventListener("click", () => {
+      artDraft.mixPreset = "";
+      artUiDirty = true;
+      updateArtSummaryCards();
+    });
+    document.getElementById("previewArtPresetBtn").addEventListener("click", () => {
+      const item = (state && state.artDirection && state.artDirection.artStyles || []).find(x => x.id === artDraft.artStyle);
+      if (item) openArtDocPreview("kit", item.relPath);
+    });
+    document.getElementById("previewArchPresetBtn").addEventListener("click", () => {
+      const item = (state && state.artDirection && state.artDirection.archStyles || []).find(x => x.id === artDraft.archStyle);
+      if (item) openArtDocPreview("kit", item.relPath);
+    });
+    document.getElementById("artPreviewTargetBtn").addEventListener("click", () => {
+      const effMap = getEffectiveArtMapId();
+      const targetRel = artDraft.scope === "project"
+        ? "docs/art-direction.md"
+        : (artDraft.scope === "custom" ? (artDraft.refDocPath || ddArtRefDoc.getValue()) : `docs/scenes/${effMap}/art-direction.md`);
+      if (targetRel) openArtDocPreview("project", targetRel);
+    });
+    document.getElementById("artApplyBtn").addEventListener("click", async () => {
+      if (!state || !McpAppBridge.isConnected()) return;
+      const effMap = getEffectiveArtMapId();
+      if (artDraft.scope === "map" && !effMap) {
+        showToast("Hãy chọn hoặc nhập mapId trước khi lưu Per-Map Art Direction.");
+        return;
+      }
+      try {
+        const res = await McpAppBridge.callServerTool("app_apply_art_direction_selection", {
+          project_path: state.projectPath,
+          pipeline_path: state.pipelinePath || undefined,
+          map_id: effMap || undefined,
+          art_style: artDraft.artStyle,
+          arch_style: artDraft.archStyle,
+          mix_preset: artDraft.mixPreset || undefined,
+          scope: artDraft.scope,
+          art_direction_path: artDraft.scope === "custom" ? (artDraft.refDocPath || ddArtRefDoc.getValue()) : undefined,
+          update_doc_header: !!document.getElementById("artUpdateDocHdrChk").checked,
+        });
+        const sc = res && res.structuredContent;
+        artUiDirty = false;
+        showToast(`Đã lưu Art Direction (${(sc && sc.updatedFiles ? sc.updatedFiles.length : 0)} file cập nhật)!`);
+        await pollNow(false);
+      } catch (err) {
+        showToast("Lỗi lưu Art Direction: " + err.message);
+      }
+    });
+    document.getElementById("artScaffoldBtn").addEventListener("click", async () => {
+      if (!state || !McpAppBridge.isConnected()) return;
+      const effMap = getEffectiveArtMapId();
+      const scScope = artDraft.scope === "project" ? "project" : "map";
+      if (scScope === "map" && !effMap) {
+        showToast("Hãy chọn hoặc nhập mapId để Scaffold file per-map.");
+        return;
+      }
+      try {
+        const res = await McpAppBridge.callServerTool("app_scaffold_map_art_direction", {
+          project_path: state.projectPath,
+          pipeline_path: state.pipelinePath || undefined,
+          map_id: effMap || undefined,
+          art_style: artDraft.artStyle,
+          arch_style: artDraft.archStyle,
+          mix_preset: artDraft.mixPreset || undefined,
+          scope: scScope,
+          overwrite: !!document.getElementById("artOverwriteChk").checked,
+        });
+        const sc = res && res.structuredContent;
+        artUiDirty = false;
+        showToast(`Đã tạo ${sc ? sc.createdRelPath : "art-direction.md"} và gắn vào Pipeline!`);
+        await pollNow(false);
+        if (sc && sc.createdRelPath) await openArtDocPreview("project", sc.createdRelPath);
+      } catch (err) {
+        showToast("Không scaffold được: " + err.message);
+      }
+    });
+    document.getElementById("artDocEditBtn").addEventListener("click", () => setArtPreviewEditMode(true));
+    document.getElementById("artDocCancelBtn").addEventListener("click", () => setArtPreviewEditMode(false));
+    document.getElementById("artPreviewCloseBtn").addEventListener("click", () => {
+      setArtPreviewEditMode(false);
+      document.getElementById("artPreviewWrap").classList.add("hidden");
+      document.getElementById("artDocBadge").classList.add("hidden");
+      document.getElementById("artDocEditBtn").classList.add("hidden");
+      document.getElementById("artDocPaneBtn").classList.add("hidden");
+    });
+    document.getElementById("artDocSaveBtn").addEventListener("click", async () => {
+      if (!artPreviewMeta || !artPreviewMeta.editable || !state) return;
+      const errEl = document.getElementById("artPreviewErr");
+      errEl.classList.add("hidden");
+      const content = document.getElementById("artPreviewEditor").value;
+      try {
+        await McpAppBridge.callServerTool("app_write_text_file", {
+          project_path: state.projectPath,
+          rel_path: artPreviewMeta.relPath,
+          content,
+        });
+        artPreviewMeta.content = content;
+        document.getElementById("artPreviewPre").textContent = content;
+        setArtPreviewEditMode(false);
+        showToast(`Đã lưu '${artPreviewMeta.relPath}'!`);
+        await pollNow(false);
+      } catch (err) {
+        errEl.textContent = "Không lưu được: " + err.message;
+        errEl.classList.remove("hidden");
+      }
+    });
+    document.getElementById("artDocPaneBtn").addEventListener("click", async () => {
+      if (!artPreviewMeta || !artPreviewMeta.absUri) return;
+      try { await McpAppBridge.openFileInSidePane(artPreviewMeta.absUri); }
+      catch (err) { showToast("Không mở được side pane: " + err.message); }
+    });
+
+    async function resumeAndRunPipeline() {
+      if (!state || !McpAppBridge.isConnected()) return;
+      try {
+        await McpAppBridge.callServerTool("app_resume_pipeline", {
+          project_path: state.projectPath,
+          pipeline_path: state.pipelinePath || undefined,
+        });
+        const allowAll = !!document.getElementById("allowAllToolsChk").checked;
+        userToggledConsole = false;
+        consoleVisible = true;
+        document.getElementById("liveConsolePanel").classList.remove("hidden");
+        const res = await McpAppBridge.callServerTool("app_start_runner", {
+          project_path: state.projectPath,
+          mode: "cli",
+          pipeline_path: state.pipelinePath || undefined,
+          allow_all_tools: allowAll,
+        });
+        const sc = res && res.structuredContent;
+        showToast(`▶ Đã tiếp tục pipeline từ checkpoint (PID ${sc ? sc.pid : "?"})`);
+        setTimeout(() => pollNow(false), 450);
+        setTimeout(() => pollNow(false), 1400);
+      } catch (err) {
+        showToast("Không tiếp tục được pipeline: " + err.message);
+      }
+    }
+
+    document.getElementById("resumePipeBtn").addEventListener("click", () => resumeAndRunPipeline());
+
     // Live Runner Controls
     document.querySelectorAll(".runner-btn").forEach(btn => {
       btn.addEventListener("click", async () => {
         if (!state || !McpAppBridge.isConnected()) return;
         const mode = btn.getAttribute("data-mode");
         const pipeStatus = state.pipeline ? state.pipeline.status : "none";
-        if (mode === "cli" && pipeStatus !== "queued" && pipeStatus !== "pending") {
-          showToast(`Pipeline đang là '${pipeStatus}' (chưa queued/pending) — hãy bấm 'Requeue Step' hoặc '↻ Requeue & Run' trước!`);
+        if (mode === "cli" && !["queued", "pending", "paused_checkpoint"].includes(pipeStatus)) {
+          showToast(`Pipeline đang là '${pipeStatus}' (chưa queued/pending/paused) — hãy bấm 'Requeue Step' hoặc '↻ Requeue & Run' trước!`);
           return;
         }
         const allowAll = !!document.getElementById("allowAllToolsChk").checked;
@@ -2412,6 +4384,51 @@
       } catch (err) { showToast("Không gửi được tin nhắn: " + err.message); }
     });
 
+    document.getElementById("textEditBtn").addEventListener("click", () => setTab4EditMode(true));
+    document.getElementById("textModeFormBtn").addEventListener("click", () => applyTab4SubMode("form"));
+    document.getElementById("textModeRawBtn").addEventListener("click", () => applyTab4SubMode("raw"));
+    document.getElementById("textCancelBtn").addEventListener("click", () => setTab4EditMode(false));
+    document.getElementById("textFmtBtn").addEventListener("click", () => {
+      const edEl = document.getElementById("textViewerEditor");
+      const errEl = document.getElementById("textEditErr");
+      try {
+        edEl.value = JSON.stringify(JSON.parse(edEl.value), null, 2);
+        errEl.classList.add("hidden");
+      } catch (jerr) {
+        errEl.textContent = "Lỗi cú pháp JSON: " + jerr.message;
+        errEl.classList.remove("hidden");
+      }
+    });
+    document.getElementById("textSaveBtn").addEventListener("click", async () => {
+      if (!currentViewerMeta || !currentViewerMeta.editable) return;
+      const edEl = document.getElementById("textViewerEditor");
+      const errEl = document.getElementById("textEditErr");
+      errEl.classList.add("hidden");
+      let raw = "";
+      if (currentViewerMeta.isJson && tab4EditSubMode === "form" && tab4FormCtrl) {
+        raw = JSON.stringify(tab4FormCtrl.getValue(), null, 2) + "\n";
+      } else {
+        raw = edEl.value;
+        if (currentViewerMeta.isJson) {
+          try { JSON.parse(raw); }
+          catch (jerr) { errEl.textContent = "Lỗi cú pháp JSON: " + jerr.message; errEl.classList.remove("hidden"); return; }
+        }
+      }
+      try {
+        await McpAppBridge.callServerTool("app_write_text_file", {
+          project_path: state.projectPath,
+          rel_path: currentViewerMeta.relPath,
+          content: raw,
+        });
+        currentViewerMeta.content = raw;
+        document.getElementById("textViewerPre").textContent = raw;
+        setTab4EditMode(false);
+        showToast(`Đã lưu '${currentViewerMeta.relPath}'!`);
+      } catch (err) {
+        errEl.textContent = "Không lưu được: " + err.message;
+        errEl.classList.remove("hidden");
+      }
+    });
     document.getElementById("openInPaneBtn").addEventListener("click", async () => {
       if (!currentViewerUri) return;
       try { await McpAppBridge.openFileInSidePane(currentViewerUri); } catch (err) { showToast("Không mở được side pane: " + err.message); }

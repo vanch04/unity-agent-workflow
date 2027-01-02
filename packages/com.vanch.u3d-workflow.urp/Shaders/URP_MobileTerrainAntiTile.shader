@@ -277,7 +277,12 @@ Shader "Custom/URP_MobileTerrainAntiTile"
                     ClipHoles(IN.uvMainAndLM.xy);
                 #endif
 
-                float2 splatUV = (IN.uvMainAndLM.xy * (_Control_TexelSize.zw - 1.0f) + 0.5f) * _Control_TexelSize.xy;
+                // Subtle world-space noise domain warp breaks up blocky splatmap pixel transitions organically
+                float2 splatWarp = float2(
+                    ValueNoise2D(IN.positionWS.xz * 0.22 + float2(7.1, 13.7)) - 0.5,
+                    ValueNoise2D(IN.positionWS.xz * 0.22 + float2(29.3, 5.9)) - 0.5
+                ) * (_Control_TexelSize.xy * 1.65);
+                float2 splatUV = saturate((IN.uvMainAndLM.xy * (_Control_TexelSize.zw - 1.0f) + 0.5f) * _Control_TexelSize.xy + splatWarp);
                 half4 splatControl = SAMPLE_TEXTURE2D(_Control, sampler_Control, splatUV);
                 half weight = dot(splatControl, 1.0h);
                 splatControl /= (weight + HALF_MIN);
@@ -291,11 +296,11 @@ Shader "Custom/URP_MobileTerrainAntiTile"
                 half4 c, m;
                 half3 n;
 
-                // Layer 0 (Base Grass/Meadow — keep gentler rotation if directional grass tufts exist!)
+                // Layer 0 (Base Grass/Meadow — balanced hex rotation prevents diagonal slope tiling!)
                 if (splatControl.r > 0.002h)
                 {
                     SampleLayerAntiTile(TEXTURE2D_ARGS(_Splat0, sampler_Splat0), TEXTURE2D_ARGS(_Normal0, sampler_Normal0), TEXTURE2D_ARGS(_Mask0, sampler_Mask0),
-                        IN.uvSplat01.xy, _NormalScale0, _LayerHasMask0, _MaskMapRemapOffset0, _MaskMapRemapScale0, _HexRotateAmount * 0.35, c, n, m);
+                        IN.uvSplat01.xy, _NormalScale0, _LayerHasMask0, _MaskMapRemapOffset0, _MaskMapRemapScale0, _HexRotateAmount * 0.70, c, n, m);
                     albedo     += c.rgb * _DiffuseRemapScale0.rgb * splatControl.r;
                     normalTS   += n * splatControl.r;
                     metallic   += lerp(_Metallic0, m.r, _LayerHasMask0) * splatControl.r;

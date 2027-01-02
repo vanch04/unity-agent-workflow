@@ -21,23 +21,27 @@ Shader "UnityAgentWorkflow/URP_MobileWeatheredArch"
         _EmissionMap("Emission Map", 2D) = "white" {}
         _Cutoff("Alpha Cutoff", Range(0.0, 1.0)) = 0.5
 
+        [Header(World Space Box UV Anti Stretch)]
+        [ToggleUI] _UseWorldSpaceUV("Use World-Space Box UV (Plazas/Curbs/Walls)", Float) = 0.0
+        _WorldSpaceUVScale("World-Space UV Scale (tiles/m)", Range(0.05, 4.0)) = 0.40
+
         [Header(Per Zone Tone and Rim Readability)]
         _ZoneTint("Zone Tonal Tint", Color) = (1, 1, 1, 1)
         _RimDawnColor("Sunlit Rim Highlight Color", Color) = (1.0, 0.90, 0.76, 1)
-        _RimDawnBoost("Sunlit Rim Readability Boost", Range(0.0, 0.35)) = 0.08
+        _RimDawnBoost("Sunlit Rim Readability Boost", Range(0.0, 0.35)) = 0.00
 
         [Header(World Space Waterline Dampness)]
         _WaterLevel("Waterline Y (m)", Float) = 0.0
-        _WetBandHeight("Uneven Wet Band Height (m)", Range(0.2, 3.0)) = 1.15
-        _WetStrength("Waterline Wetness Strength", Range(0.0, 1.0)) = 0.65
-        _WetDarken("Waterline Albedo Darkening", Range(0.0, 0.6)) = 0.30
-        _WetSmoothnessBoost("Waterline Smoothness Boost", Range(0.0, 0.6)) = 0.28
-        _WetTint("Damp Waterline Tint", Color) = (0.74, 0.78, 0.74, 1)
+        _WetBandHeight("Uneven Wet Band Height (m)", Range(0.2, 3.0)) = 1.05
+        _WetStrength("Waterline Wetness Strength", Range(0.0, 1.0)) = 0.00
+        _WetDarken("Waterline Albedo Darkening", Range(0.0, 0.6)) = 0.22
+        _WetSmoothnessBoost("Waterline Smoothness Boost", Range(0.0, 0.6)) = 0.10
+        _WetTint("Damp Waterline Tint", Color) = (0.78, 0.82, 0.78, 1)
 
         [Header(World Space Patchy Moss Grime or Frost)]
-        _MossColor("Primary Moss / Crevice Tint", Color) = (0.24, 0.32, 0.18, 1)
-        _MossSecondaryColor("Deep Moss / Grime Edge Tint", Color) = (0.15, 0.21, 0.12, 1)
-        _MossStrength("Moss / Crevice Coverage", Range(0.0, 1.0)) = 0.40
+        _MossColor("Primary Moss / Crevice Tint", Color) = (0.28, 0.36, 0.21, 1)
+        _MossSecondaryColor("Deep Moss / Grime Edge Tint", Color) = (0.19, 0.26, 0.15, 1)
+        _MossStrength("Moss / Crevice Coverage", Range(0.0, 1.0)) = 0.00
         _MossScale("Moss Noise World Scale (1/m)", Range(0.05, 1.5)) = 0.32
         _MossUpBias("Upward Normal Moss Bias", Range(0.0, 1.0)) = 0.62
         _MossHeightFade("Lower Elevation Moss Boost Height (m)", Range(0.5, 10.0)) = 3.8
@@ -45,11 +49,11 @@ Shader "UnityAgentWorkflow/URP_MobileWeatheredArch"
         _PerimeterMossBoost("Perimeter Inward Creep Boost", Range(0.0, 1.0)) = 0.0
 
         [Header(World Space Macro Aging and Rain Streaks)]
-        _AgeStrength("Macro Aging & Plank Variation", Range(0.0, 1.0)) = 0.34
+        _AgeStrength("Macro Aging & Plank Variation", Range(0.0, 1.0)) = 0.06
         _MacroScale("Macro Aging Scale (1/m)", Range(0.02, 0.5)) = 0.095
-        _AgeTintWarm("Warm Aged Weathering Tint", Color) = (1.08, 1.01, 0.91, 1)
-        _AgeTintCool("Cool Rain-Washed Weathering Tint", Color) = (0.78, 0.81, 0.79, 1)
-        _RainStreakStrength("Vertical Rain Staining Strength", Range(0.0, 1.0)) = 0.28
+        _AgeTintWarm("Warm Aged Weathering Tint", Color) = (1.05, 1.01, 0.95, 1)
+        _AgeTintCool("Cool Rain-Washed Weathering Tint", Color) = (0.90, 0.92, 0.91, 1)
+        _RainStreakStrength("Vertical Rain Staining Strength", Range(0.0, 1.0)) = 0.00
     }
 
     SubShader
@@ -103,6 +107,8 @@ Shader "UnityAgentWorkflow/URP_MobileWeatheredArch"
             half _AgeStrength;
             float _MacroScale;
             half _RainStreakStrength;
+            half _UseWorldSpaceUV;
+            float _WorldSpaceUVScale;
         CBUFFER_END
 
         float ArchHash12(float2 p)
@@ -225,46 +231,90 @@ Shader "UnityAgentWorkflow/URP_MobileWeatheredArch"
                 UNITY_SETUP_INSTANCE_ID(IN);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(IN);
 
-                half4 baseSample = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, IN.uv);
+                float3 pWS = IN.posWS;
+                half3 nWSGeom = normalize(IN.normalWS);
+
+                // Optional world-space box UV mapping so non-uniformly scaled plazas, curbs, stairs & walls
+                // keep crisp 1:1 world-meter masonry with seamless intersections and zero UV stretching.
+                float2 sampleUV = IN.uv;
+                half3 tBox = half3(1.0h, 0.0h, 0.0h);
+                half3 bBox = half3(0.0h, 0.0h, 1.0h);
+                if (_UseWorldSpaceUV > 0.5h)
+                {
+                    half3 absN = abs(nWSGeom);
+                    float2 rawBoxUV;
+                    if (absN.y >= absN.x && absN.y >= absN.z)
+                    {
+                        rawBoxUV = pWS.xz;
+                        tBox = half3(1.0h, 0.0h, 0.0h);
+                        bBox = half3(0.0h, 0.0h, 1.0h);
+                    }
+                    else if (absN.x >= absN.z)
+                    {
+                        rawBoxUV = float2(pWS.z, pWS.y);
+                        tBox = half3(0.0h, 0.0h, 1.0h);
+                        bBox = half3(0.0h, 1.0h, 0.0h);
+                    }
+                    else
+                    {
+                        rawBoxUV = float2(pWS.x, pWS.y);
+                        tBox = half3(1.0h, 0.0h, 0.0h);
+                        bBox = half3(0.0h, 1.0h, 0.0h);
+                    }
+                    sampleUV = rawBoxUV * _WorldSpaceUVScale + _BaseMap_ST.zw;
+                }
+
+                half4 baseSample = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, sampleUV);
                 half3 rawAlbedo  = baseSample.rgb * _BaseColor.rgb * _ZoneTint.rgb;
                 half  texLuma    = saturate(dot(baseSample.rgb, half3(0.299h, 0.587h, 0.114h)));
 
                 half3 normalTS = half3(0.0h, 0.0h, 1.0h);
                 #ifdef _NORMALMAP
-                    normalTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, IN.uv), _BumpScale);
+                    normalTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, sampleUV), _BumpScale);
                 #endif
 
-                half3 nWSGeom = normalize(IN.normalWS);
                 half3 normalWS = nWSGeom;
                 #ifdef _NORMALMAP
-                    half3 tRaw = IN.tangentWS.xyz;
-                    if (dot(tRaw, tRaw) > 1e-5h)
+                    if (_UseWorldSpaceUV > 0.5h)
                     {
-                        half3 tWS = normalize(tRaw);
-                        half3 bWS = normalize(cross(nWSGeom, tWS) * IN.tangentWS.w);
+                        half3 tWS = normalize(tBox - nWSGeom * dot(tBox, nWSGeom));
+                        half3 bWS = normalize(bBox - nWSGeom * dot(bBox, nWSGeom));
                         normalWS  = normalize(normalTS.x * tWS + normalTS.y * bWS + normalTS.z * nWSGeom);
+                    }
+                    else
+                    {
+                        half3 tRaw = IN.tangentWS.xyz;
+                        if (dot(tRaw, tRaw) > 1e-5h)
+                        {
+                            half3 tWS = normalize(tRaw);
+                            half3 bWS = normalize(cross(nWSGeom, tWS) * IN.tangentWS.w);
+                            normalWS  = normalize(normalTS.x * tWS + normalTS.y * bWS + normalTS.z * nWSGeom);
+                        }
                     }
                 #endif
 
                 half metallic = _Metallic;
                 half smoothness = _Smoothness;
                 #ifdef _METALLICSPECGLOSSMAP
-                    half4 mg = SAMPLE_TEXTURE2D(_MetallicGlossMap, sampler_MetallicGlossMap, IN.uv);
-                    metallic = mg.r;
+                    half4 mg = SAMPLE_TEXTURE2D(_MetallicGlossMap, sampler_MetallicGlossMap, sampleUV);
+                    // Honor _Metallic scalar when packed MaskMap R channel is 0 (prevents gold/bronze turning into glossy dielectric plastic)
+                    metallic = max(mg.r, _Metallic);
                     smoothness = mg.a * _Smoothness;
                 #endif
 
                 half occlusion = 1.0h;
+                half geomCavity = 0.0h;
                 #ifdef _OCCLUSIONMAP
-                    half occSample = SAMPLE_TEXTURE2D(_OcclusionMap, sampler_OcclusionMap, IN.uv).g;
-                    occlusion = lerp(1.0h, occSample, _OcclusionStrength);
+                    half occSample = SAMPLE_TEXTURE2D(_OcclusionMap, sampler_OcclusionMap, sampleUV).g;
+                    geomCavity = saturate(1.0h - occSample);
+                    // Floor cavity AO at 0.38 so dark crevices never kill ambient skylight into flat black charcoal
+                    occlusion = max(0.38h, lerp(1.0h, occSample, _OcclusionStrength));
                 #endif
 
-                float3 pWS = IN.posWS;
                 half upness = saturate(normalWS.y);
                 half steepness = 1.0h - saturate(abs(normalWS.y));
 
-                // 1. World-space macro aging, plank/stone variation & vertical rain streaks
+                // 1. World-space macro aging, plank/stone variation & vertical rain streaks (subtle clean range)
                 float macroN = ArchFbm3(pWS.xz * _MacroScale + float2(pWS.y * 0.08, -pWS.y * 0.06) + float2(11.4, 23.8));
                 float plankA = ArchValueNoise(float2(pWS.x * 0.58 + pWS.z * 0.14, pWS.z * 1.65));
                 float plankB = ArchValueNoise(float2(pWS.x * 1.65, pWS.z * 0.54 - pWS.x * 0.16));
@@ -272,67 +322,76 @@ Shader "UnityAgentWorkflow/URP_MobileWeatheredArch"
                 half  ageMix = saturate((half)(macroN * 0.66 + plankVar * 0.34));
 
                 half3 ageTint = lerp(_AgeTintCool.rgb, _AgeTintWarm.rgb, smoothstep(0.22h, 0.78h, ageMix));
-                half ageValMod = lerp(0.86h, 1.15h, ageMix);
+                half ageValMod = lerp(0.93h, 1.07h, ageMix);
                 half3 albedo = rawAlbedo * lerp(half3(1.0h, 1.0h, 1.0h), ageTint * ageValMod, _AgeStrength);
 
-                float rainCoordX = (pWS.x * 0.82 + pWS.z * 0.82) * 1.65;
-                float rainCoordY = pWS.y * 0.26;
-                float rainN1 = ArchFbm2(float2(rainCoordX, rainCoordY) + float2(5.1, 19.4));
-                float rainN2 = ArchValueNoise(float2(rainCoordX * 2.8, rainCoordY * 0.70) + float2(33.2, 7.8));
-                half  rainStreak = smoothstep(0.48h, 0.84h, (half)(rainN1 * 0.62 + rainN2 * 0.38));
-                half  rainSurface = lerp(0.30h, 1.0h, saturate(steepness * 1.15h + (1.0h - upness) * 0.45h));
-                half  rainAmt = rainStreak * rainSurface * _RainStreakStrength;
-                albedo *= lerp(half3(1.0h, 1.0h, 1.0h), half3(0.75h, 0.77h, 0.73h), rainAmt);
-                smoothness = saturate(smoothness + rainAmt * 0.08h);
-
-                // 2. World-space patchy moss / lichen / frost / dust-crevice grime
-                float2 mBase = pWS.xz * _MossScale + float2(pWS.y * 0.28, -pWS.y * 0.22);
-                float  mWarp = ArchFbm2(mBase * 0.72 + float2(27.5, 42.1));
-                float  mMacro = ArchFbm3(mBase + float2(mWarp * 1.15, -mWarp * 0.95));
-                float  mMicro = ArchValueNoise(pWS.xz * (_MossScale * 3.4) + float2(pWS.y * 1.8, -pWS.y * 1.4));
-                float  mLichen = ArchValueNoise(pWS.xz * (_MossScale * 7.2) + float2(19.3, 61.7));
-
-                half creviceBias = saturate((0.68h - texLuma) * 1.05h + 0.14h);
-                half elevBoost   = 1.0h - smoothstep(0.0h, (half)max(0.5, _MossHeightFade), (half)(pWS.y - _WaterLevel));
-                half orientWeight = lerp(saturate(0.28h + elevBoost * 0.65h), saturate(0.46h + upness * 0.58h), _MossUpBias);
-
-                half perimBoost = 0.0h;
-                if (_PerimeterCenterRadius.w > 0.1 && _PerimeterMossBoost > 0.001h)
+                if (_RainStreakStrength > 0.001h)
                 {
-                    float2 dP = abs(pWS.xz - _PerimeterCenterRadius.xy);
-                    float distRect = lerp(max(dP.x, dP.y), length(dP), 0.30);
-                    float edgeWarp = (ArchFbm2(pWS.xz * 0.26 + float2(12.6, 54.3)) - 0.5) * 4.2;
-                    half edgeT = (half)smoothstep(_PerimeterCenterRadius.z, _PerimeterCenterRadius.w, distRect + edgeWarp);
-                    perimBoost = edgeT * _PerimeterMossBoost;
+                    float rainCoordX = (pWS.x * 0.82 + pWS.z * 0.82) * 1.65;
+                    float rainCoordY = pWS.y * 0.26;
+                    float rainN1 = ArchFbm2(float2(rainCoordX, rainCoordY) + float2(5.1, 19.4));
+                    float rainN2 = ArchValueNoise(float2(rainCoordX * 2.8, rainCoordY * 0.70) + float2(33.2, 7.8));
+                    half  rainStreak = smoothstep(0.48h, 0.84h, (half)(rainN1 * 0.62 + rainN2 * 0.38));
+                    half  rainSurface = lerp(0.30h, 1.0h, saturate(steepness * 1.15h + (1.0h - upness) * 0.45h));
+                    half  rainAmt = rainStreak * rainSurface * _RainStreakStrength;
+                    albedo *= lerp(half3(1.0h, 1.0h, 1.0h), half3(0.84h, 0.86h, 0.82h), rainAmt);
                 }
 
-                float mossSignal = mMacro * 0.56 + mMicro * 0.28 + mLichen * 0.16
-                                 + (float)(creviceBias * 0.15h + elevBoost * 0.09h + perimBoost * 0.44h);
-                half mossMask = smoothstep(0.64h, 0.87h, (half)mossSignal) * saturate(orientWeight * 0.78h + perimBoost * 0.88h) * _MossStrength;
-                mossMask = saturate(mossMask);
+                // 2. World-space patchy moss / lichen / frost (driven by true geometric cavity AO, NEVER raw texLuma!)
+                if (_MossStrength > 0.001h)
+                {
+                    float2 mBase = pWS.xz * _MossScale + float2(pWS.y * 0.28, -pWS.y * 0.22);
+                    float  mWarp = ArchFbm2(mBase * 0.72 + float2(27.5, 42.1));
+                    float  mMacro = ArchFbm3(mBase + float2(mWarp * 1.15, -mWarp * 0.95));
+                    float  mMicro = ArchValueNoise(pWS.xz * (_MossScale * 3.4) + float2(pWS.y * 1.8, -pWS.y * 1.4));
+                    float  mLichen = ArchValueNoise(pWS.xz * (_MossScale * 7.2) + float2(19.3, 61.7));
 
-                half3 mossCol = lerp(_MossSecondaryColor.rgb, _MossColor.rgb, smoothstep(0.26h, 0.78h, (half)(mMicro * 0.6 + mLichen * 0.4)));
-                mossCol *= lerp(0.76h, 1.18h, texLuma);
-                albedo = lerp(albedo, mossCol, mossMask * 0.76h);
-                smoothness = lerp(smoothness, max(0.08h, smoothness * 0.58h), mossMask * 0.65h);
+                    // Use true geometric cavity AO instead of dark-albedo luma so rich crimson lacquer & emerald roofs stay clean!
+                    half creviceBias = saturate(geomCavity * 1.35h);
+                    half elevBoost   = 1.0h - smoothstep(0.0h, (half)max(0.5, _MossHeightFade), (half)(pWS.y - _WaterLevel));
+                    half orientWeight = lerp(saturate(0.28h + elevBoost * 0.65h), saturate(0.46h + upness * 0.58h), _MossUpBias);
+
+                    half perimBoost = 0.0h;
+                    if (_PerimeterCenterRadius.w > 0.1 && _PerimeterMossBoost > 0.001h)
+                    {
+                        float2 dP = abs(pWS.xz - _PerimeterCenterRadius.xy);
+                        float distRect = lerp(max(dP.x, dP.y), length(dP), 0.30);
+                        float edgeWarp = (ArchFbm2(pWS.xz * 0.26 + float2(12.6, 54.3)) - 0.5) * 4.2;
+                        half edgeT = (half)smoothstep(_PerimeterCenterRadius.z, _PerimeterCenterRadius.w, distRect + edgeWarp);
+                        perimBoost = edgeT * _PerimeterMossBoost;
+                    }
+
+                    float mossSignal = mMacro * 0.56 + mMicro * 0.28 + mLichen * 0.16
+                                     + (float)(creviceBias * 0.22h + elevBoost * 0.09h + perimBoost * 0.44h);
+                    half mossMask = smoothstep(0.64h, 0.87h, (half)mossSignal) * saturate(orientWeight * 0.78h + perimBoost * 0.88h) * _MossStrength;
+                    mossMask = saturate(mossMask);
+
+                    half3 mossCol = lerp(_MossSecondaryColor.rgb, _MossColor.rgb, smoothstep(0.26h, 0.78h, (half)(mMicro * 0.6 + mLichen * 0.4)));
+                    mossCol *= lerp(0.82h, 1.15h, texLuma);
+                    albedo = lerp(albedo, mossCol, mossMask * 0.72h);
+                    smoothness = lerp(smoothness, max(0.08h, smoothness * 0.62h), mossMask * 0.65h);
+                }
 
                 // 3. Uneven world-space waterline dampness & wetness
-                float wetWarp = (ArchFbm2(pWS.xz * 0.44 + float2(7.3, 19.1)) - 0.5) * 0.55
-                              + (ArchValueNoise(pWS.xz * 1.55 + float2(44.2, 13.9)) - 0.5) * 0.22;
-                float hAboveWater = (pWS.y - _WaterLevel) + wetWarp;
-                half  wetMask = (1.0h - smoothstep(-0.10h, (half)max(0.15, _WetBandHeight), (half)hAboveWater)) * _WetStrength;
-                wetMask = saturate(wetMask);
+                if (_WetStrength > 0.001h)
+                {
+                    float wetWarp = (ArchFbm2(pWS.xz * 0.44 + float2(7.3, 19.1)) - 0.5) * 0.55
+                                  + (ArchValueNoise(pWS.xz * 1.55 + float2(44.2, 13.9)) - 0.5) * 0.22;
+                    float hAboveWater = (pWS.y - _WaterLevel) + wetWarp;
+                    half  wetMask = (1.0h - smoothstep(-0.10h, (half)max(0.15, _WetBandHeight), (half)hAboveWater)) * _WetStrength;
+                    wetMask = saturate(wetMask);
 
-                half3 wetMul = lerp(half3(1.0h, 1.0h, 1.0h), _WetTint.rgb * (1.0h - _WetDarken), wetMask);
-                albedo *= wetMul;
-                smoothness = saturate(smoothness + wetMask * _WetSmoothnessBoost);
+                    half3 wetMul = lerp(half3(1.0h, 1.0h, 1.0h), _WetTint.rgb * (1.0h - _WetDarken), wetMask);
+                    albedo *= wetMul;
+                    smoothness = saturate(smoothness + wetMask * _WetSmoothnessBoost);
+                }
 
                 // Readability soft floor so aged timber & carved stone never crush to flat charcoal
-                albedo = max(albedo, rawAlbedo * 0.50h);
+                albedo = max(albedo, rawAlbedo * 0.72h);
 
                 half3 emission = half3(0.0h, 0.0h, 0.0h);
                 #ifdef _EMISSION
-                    emission = SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, IN.uv).rgb * _EmissionColor.rgb;
+                    emission = SAMPLE_TEXTURE2D(_EmissionMap, sampler_EmissionMap, sampleUV).rgb * _EmissionColor.rgb;
                 #endif
 
                 InputData inputData = (InputData)0;
@@ -342,7 +401,7 @@ Shader "UnityAgentWorkflow/URP_MobileWeatheredArch"
                 inputData.viewDirectionWS         = GetWorldSpaceNormalizeViewDir(pWS);
                 inputData.shadowCoord             = TransformWorldToShadowCoord(pWS);
                 inputData.fogCoord                = IN.fogFactor;
-                inputData.bakedGI                 = SampleSH(normalWS);
+                inputData.bakedGI                 = max(SampleSH(normalWS), half3(0.055h, 0.065h, 0.070h));
                 inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(IN.positionCS);
                 inputData.shadowMask              = half4(1.0h, 1.0h, 1.0h, 1.0h);
                 #ifdef _ADDITIONAL_LIGHTS_VERTEX
@@ -452,7 +511,7 @@ Shader "UnityAgentWorkflow/URP_MobileWeatheredArch"
                 UNITY_SETUP_INSTANCE_ID(IN);
                 UNITY_TRANSFER_INSTANCE_ID(IN, OUT);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(OUT);
-                OUT.positionCS = TransformObjectToHClip(TransformObjectToWorld(IN.positionOS.xyz));
+                OUT.positionCS = TransformObjectToHClip(IN.positionOS.xyz);
                 return OUT;
             }
 
@@ -490,7 +549,7 @@ Shader "UnityAgentWorkflow/URP_MobileWeatheredArch"
                 UNITY_SETUP_INSTANCE_ID(IN);
                 UNITY_TRANSFER_INSTANCE_ID(IN, OUT);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(OUT);
-                OUT.positionCS = TransformObjectToHClip(TransformObjectToWorld(IN.positionOS.xyz));
+                OUT.positionCS = TransformObjectToHClip(IN.positionOS.xyz);
                 OUT.normalWS = (half3)TransformObjectToWorldNormal(IN.normalOS);
                 return OUT;
             }

@@ -1,237 +1,120 @@
 {
-  "version": "4.7",
-  "meshPolicy": "blender-only",
-  "defaultImageGenMode": "orchestrator",
+  "version": "6.0",
+  "architecture": "unity-first-clean",
   "defaultMaxQaRetries": 2,
   "retryEffort": "medium",
   "defaultMaxParallel": 3,
   "defaultMaxBlenderParallel": 2,
-  "defaultStaggerSeconds": 3,
+  "defaultStaggerSeconds": 2,
   "defaultFailPolicy": "cancel-dependents",
   "stageOrder": [
-    "map-director",
-    "scene-setup",
-    "level-layout",
-    "asset-library",
-    "blender-asset",
-    "shader-lookdev",
-    "flora-terrain",
-    "level-assembly",
-    "mobile-optimization"
+    "director",
+    "layout",
+    "lookdev",
+    "assets",
+    "assembly",
+    "qa"
   ],
   "roles": {
-    "map-director": {
-      "description": "Stage 0 Auto-Planner (v4.6): Reads inbox/<mapId>/ intake-bundle.json + refs + Shared/library summaries, prioritizes Tier 1 & Shared reuse, and emits art-direction.md, production-plan.md, and a full HC-0..HC-3 v4.5 DAG pipeline.json.",
+    "director": {
+      "description": "Stage 0 Planner: Reads intake refs & Shared/Library summaries, writes art-direction.md, lookdev-profile.json, production-plan.md, and a flat 6-7 step v6.0 pipeline.json.",
       "model": "gemini-4-neon",
       "mode": "accept-edits",
       "effort": "high",
       "resourceLock": "none",
       "pool": "planner",
-      "skills": ["u3d-scene-director", "u3d-art-direction", "u3d-asset-library-ops"],
+      "skills": ["u3d-director"],
       "unityPluginSkills": ["using-unity"],
-      "lessons": ["biome-recipes.md", "unity-cli-and-ops-lessons.md"],
-      "pairedQa": "qa-setup"
+      "pairedQa": null
     },
-    "scene-setup": {
-      "description": "Stage 0 (HC-0): Environment & UPM verification, 3-axis classification (Archetype x Pipeline x Platform), BootstrapAiSandbox, docs/art-direction.md, production-plan.md, and Type B initial library indexing.",
-      "model": "gemini-4-neon",
-      "mode": "accept-edits",
-      "effort": "medium",
-      "resourceLock": "unity",
-      "pool": "unity",
-      "skills": ["u3d-scene-director", "u3d-art-direction"],
-      "unityPluginSkills": ["using-unity", "unity-cli", "unity-pipeline", "unity-package-management"],
-      "lessons": ["unity-cli-and-ops-lessons.md", "biome-recipes.md"],
-      "pairedQa": "qa-setup"
-    },
-    "level-layout": {
-      "description": "Stage 1 (HC-1): Ref clarification, mathematical camera & multi-tier world3d calibration (rectify_ground_plane.py), Gate 2.5 spatial plausibility solve (spatial_layout_solver.py), 4-layer base Terrain + Graybox, and Tri-View overlay_compare.py.",
+    "layout": {
+      "description": "Step 1 (HC-0 + HC-1): Bootstrap sandbox, camera/elevation calibration, spatial layout solve, 4-layer water-bounded Terrain + Graybox, and Tri-View overlay in Unity.",
       "model": "gemini-4-neon",
       "mode": "accept-edits",
       "effort": "high",
       "resourceLock": "unity",
       "pool": "unity",
-      "skills": ["u3d-level-layout", "u3d-camera-calib", "u3d-spatial-architecture", "u3d-terrain-craft"],
-      "unityPluginSkills": ["using-unity", "unity-pipeline", "unity-cli"],
-      "lessons": ["layout-spatial-lessons.md", "terrain-lessons.md"],
+      "skills": ["u3d-layout-terrain"],
+      "unityPluginSkills": ["using-unity", "unity-pipeline"],
       "pairedQa": "qa-layout"
     },
-    "asset-library": {
-      "description": "Stage 2 Type B (HC-2): Incremental Hash128 indexing, offline query_asset_catalog.py, Tier 1 contact sheets with 1.70m scale posts (>= 60% match gate vs GAP flag), and 4-angle orientation turntables in Design-First Read-Only Mode.",
+    "lookdev": {
+      "description": "Step 2 (HC-2A Vertical Slice Gate): Runs LookdevPresetEngine.cs (URP/BIRP lighting, Cascade 0 <= 40m, SSAO, ACES, SharedPlates Material Library) and builds 1 real Unity Vertical Slice (1 Hero + 1 Water/Plaza + 1 Tree).",
       "model": "gemini-4-neon",
       "mode": "accept-edits",
-      "effort": "medium",
+      "effort": "high",
       "resourceLock": "unity",
       "pool": "unity",
-      "skills": ["u3d-asset-library-ops", "u3d-study-verification"],
-      "unityPluginSkills": ["using-unity", "unity-pipeline", "generate-editor-search-query"],
-      "lessons": ["unity-cli-and-ops-lessons.md", "layout-spatial-lessons.md"],
-      "pairedQa": "qa-asset-library"
+      "skills": ["u3d-lookdev"],
+      "unityPluginSkills": ["using-unity", "unity-pipeline"],
+      "pairedQa": "qa-lookdev"
     },
-    "turnaround-artist": {
-      "description": "Stage 2 Pre-Build Image Artist (Opt-In via imageGenMode=agent-turnaround): Reads ref-verified promptSpec + attachRefs from builder-result.json or turnaround-prompts.json, generates #808080 turnaround sheets & #FFFFFF foliage cutout plates via configured image-gen backend, and submits to qa-turnaround Blind QA before Blender runs.",
+    "assets": {
+      "description": "Step 3 (3-Track Hybrid Asset Factory + Type B Library Reuse): Track 1 ARCH_MODULAR (Blender clean sub-meshes + SharedPlates, zero cage bake), Track 2 ORGANIC_SCULPT (Image-to-3D + retopo), Track 3 FOLIAGE_CARDS (#FFFFFF cutouts, <=120t Grove). Automatically verified via 3-second Unity Study Capture Hook.",
       "model": "gemini-4-neon",
       "mode": "accept-edits",
       "effort": "high",
-      "resourceLock": "none",
-      "pool": "image",
-      "skills": ["u3d-ref-blueprint", "u3d-art-direction"],
-      "unityPluginSkills": [],
-      "lessons": ["proportion-and-ref-lessons.md", "foliage-and-organic-lessons.md"],
-      "pairedQa": "qa-turnaround"
-    },
-    "blender-asset": {
-      "description": "Stage 2 Tier 2/3 (HC-2): All 3D mesh modeling, sculpting, UV unwrapping, Cycles PBR baking (_D/_N/_M/_E), and 3-LOD FBX export via Blender 5.2 headless. Zero C# mesh generation. Pure Blender runs parallel (resourceLock: none); auto-upgrades to unity lock if step declares unity-study evidence.",
-      "model": "gemini-4-neon",
-      "mode": "accept-edits",
-      "effort": "high",
+      "retryEffort": "medium",
       "resourceLock": "none",
       "pool": "blender",
-      "skills": ["u3d-asset-generation", "u3d-ref-blueprint", "u3d-mesh-architecture", "u3d-study-verification"],
-      "unityPluginSkills": ["unity-pipeline"],
-      "lessons": ["mesh-and-roof-lessons.md", "proportion-and-ref-lessons.md"],
-      "pairedQa": "qa-blender-asset"
-    },
-    "shader-lookdev": {
-      "description": "Stage 2/3 URP: URP shader authoring, WeatheredArch/OrthoSafeMist/Water/Terrain lookdev, lint_shaders.py Ortho-safety linting, and 3-copy material variation proof.",
-      "model": "gemini-4-neon",
-      "mode": "accept-edits",
-      "effort": "high",
-      "resourceLock": "unity",
-      "pool": "unity",
-      "skills": ["u3d-material-textures", "u3d-urp-rendering"],
-      "unityPluginSkills": ["using-unity", "unity-pipeline", "urp-postprocessing", "validate-urp-render-graph-renderer-feature", "shader-graph-create-custom-node", "migrate-birp-to-urp"],
-      "lessons": ["pbr-and-weathering-lessons.md"],
-      "pairedQa": "qa-shader"
-    },
-    "shader-lookdev-birp": {
-      "description": "Stage 2/3 BIRP: BIRP shader authoring, Standard/Cutout/TerrainGrassBlended lookdev, lint_shaders.py audit, and 3-copy material variation proof.",
-      "model": "gemini-4-neon",
-      "mode": "accept-edits",
-      "effort": "high",
-      "resourceLock": "unity",
-      "pool": "unity",
-      "skills": ["u3d-material-textures", "u3d-birp-rendering"],
+      "skills": ["u3d-assets"],
       "unityPluginSkills": ["using-unity", "unity-pipeline"],
-      "lessons": ["pbr-and-weathering-lessons.md"],
-      "pairedQa": "qa-shader"
+      "pairedQa": "qa-asset"
     },
-    "flora-terrain": {
-      "description": "Stage 2/3D Flora: Blender-built trees/shrubs/tufts (FBX), pure-leaf 0%-twig cutouts, 5-species Studio Lineup, TerrainAntiTile, and Domain-Warped FBM grass (DetailRenderMode.Grass, useInstancing=false).",
+    "assembly": {
+      "description": "Step 4: Data-driven JSON world assembly (LevelAssemblyTools.cs), continuous cliff belts, deterministic forest/grass scatter, and 0-token geometry/budget audits.",
       "model": "gemini-4-neon",
       "mode": "accept-edits",
       "effort": "high",
       "resourceLock": "unity",
       "pool": "unity",
-      "skills": ["u3d-foliage-craft", "u3d-terrain-craft"],
-      "unityPluginSkills": ["using-unity", "unity-pipeline", "initialize-ai-navigation"],
-      "lessons": ["foliage-and-organic-lessons.md", "terrain-lessons.md"],
-      "pairedQa": "qa-flora"
+      "skills": ["u3d-assembly-qa"],
+      "unityPluginSkills": ["using-unity", "unity-pipeline"],
+      "pairedQa": "qa-world"
     },
-    "level-assembly": {
-      "description": "Stage 3 (HC-3): Data-driven JSON scene assembly (3A-3D) using approved HC-1 layout + HC-2 Tier 1/Blender FBX prefabs, bridge/deck exclusions, lighting, stress cameras, and Play Mode probes.",
-      "model": "gemini-4-neon",
+    "qa": {
+      "description": "Step 5 (HC-3 Play Mode Handoff): Live Play Mode tour, SampleSceneProbe, ExportAiAssetReport, SCENE_CONTEXT & PROJECT_WORKTREE refresh (0-token static verification).",
+      "model": "gemini-4-hydrogen",
       "mode": "accept-edits",
-      "effort": "high",
+      "effort": "low",
       "resourceLock": "unity",
       "pool": "unity",
-      "skills": ["u3d-world-expansion", "u3d-qa-release"],
-      "unityPluginSkills": ["using-unity", "unity-pipeline", "unity-cli", "generate-editor-search-query", "unity-package-management", "fix-3d-physics-collisions", "create-ui"],
-      "lessons": ["layout-spatial-lessons.md"],
-      "pairedQa": "qa-level"
-    },
-    "mobile-optimization": {
-      "description": "Stage 4 (Opt-In Only): Deferred mobile/WebGL Copy-Before-Optimize pass (OPT_* atlasing, LOD welding, AuditMobileBudget, Play Mode & build-size validation) ONLY after Level Design is approved.",
-      "model": "gemini-4-neon",
-      "mode": "accept-edits",
-      "effort": "high",
-      "resourceLock": "unity",
-      "pool": "unity",
-      "skills": ["u3d-mobile-optimization", "u3d-qa-release"],
-      "unityPluginSkills": ["using-unity", "unity-pipeline", "unity-cli", "optimize-web"],
-      "lessons": ["pbr-and-weathering-lessons.md", "terrain-lessons.md", "foliage-and-organic-lessons.md"],
-      "pairedQa": "qa-level"
+      "skills": ["u3d-assembly-qa"],
+      "unityPluginSkills": ["using-unity", "unity-pipeline"],
+      "pairedQa": "qa-world"
     }
   },
   "qaCritics": {
-    "qa-setup": {
-      "stage": "scene-setup",
-      "skillFile": "scripts/orchestrator/qa-skills/qa-setup.md",
-      "model": "gemini-4-neon",
-      "mode": "plan",
-      "effort": "medium",
-      "resourceLock": "none",
-      "pool": "qa",
-      "isolatedSandbox": true
-    },
     "qa-layout": {
-      "stage": "level-layout",
+      "stage": "layout",
       "skillFile": "scripts/orchestrator/qa-skills/qa-layout.md",
       "model": "gemini-4-neon",
       "mode": "plan",
       "effort": "medium",
-      "resourceLock": "none",
-      "pool": "qa",
       "isolatedSandbox": true
     },
-    "qa-asset-library": {
-      "stage": "asset-library",
-      "skillFile": "scripts/orchestrator/qa-skills/qa-asset-library.md",
+    "qa-lookdev": {
+      "stage": "lookdev",
+      "skillFile": "scripts/orchestrator/qa-skills/qa-lookdev.md",
       "model": "gemini-4-neon",
       "mode": "plan",
       "effort": "medium",
-      "resourceLock": "none",
-      "pool": "qa",
       "isolatedSandbox": true
     },
-    "qa-turnaround": {
-      "stage": "turnaround-artist",
-      "skillFile": "scripts/orchestrator/qa-skills/qa-turnaround.md",
+    "qa-asset": {
+      "stage": "assets",
+      "skillFile": "scripts/orchestrator/qa-skills/qa-asset.md",
       "model": "gemini-4-neon",
       "mode": "plan",
       "effort": "medium",
-      "resourceLock": "none",
-      "pool": "qa",
       "isolatedSandbox": true
     },
-    "qa-blender-asset": {
-      "stage": "blender-asset",
-      "skillFile": "scripts/orchestrator/qa-skills/qa-blender-asset.md",
+    "qa-world": {
+      "stage": "assembly",
+      "skillFile": "scripts/orchestrator/qa-skills/qa-world.md",
       "model": "gemini-4-neon",
       "mode": "plan",
       "effort": "medium",
-      "resourceLock": "none",
-      "pool": "qa",
-      "isolatedSandbox": true
-    },
-    "qa-shader": {
-      "stage": "shader-lookdev",
-      "skillFile": "scripts/orchestrator/qa-skills/qa-shader.md",
-      "model": "gemini-4-neon",
-      "mode": "plan",
-      "effort": "medium",
-      "resourceLock": "none",
-      "pool": "qa",
-      "isolatedSandbox": true
-    },
-    "qa-flora": {
-      "stage": "flora-terrain",
-      "skillFile": "scripts/orchestrator/qa-skills/qa-flora.md",
-      "model": "gemini-4-neon",
-      "mode": "plan",
-      "effort": "medium",
-      "resourceLock": "none",
-      "pool": "qa",
-      "isolatedSandbox": true
-    },
-    "qa-level": {
-      "stage": "level-assembly",
-      "skillFile": "scripts/orchestrator/qa-skills/qa-level.md",
-      "model": "gemini-4-neon",
-      "mode": "plan",
-      "effort": "medium",
-      "resourceLock": "none",
-      "pool": "qa",
       "isolatedSandbox": true
     }
   }

@@ -51,4 +51,4 @@ Quality tiers live in **Project Settings -> Quality** paired with URP Pipeline A
 - Reference images & approved turnarounds live in git-tracked `artifacts/references/<sceneId>/`; asset study specs live in `docs/studies/` (see [STUDIES_TEMPLATE.md](STUDIES_TEMPLATE.md)).
 - Approved visual baselines live in `artifacts/qa-baseline/` and are replaced only on explicit user approval with Unity version, Graphics API, and commit SHA noted.
 - Dispatch runs, 0-token Pre-QA reports, and persistent 6-layer isolated `qa-sandbox/` directories live in `artifacts/dispatch/runs/<stepId>/attempt-XX/`; temporary test captures live in gitignored `artifacts/qa-runs/`.
-- Quantitative verification thresholds are governed by [VERIFICATION_CONTRACTS.md](../VERIFICATION_CONTRACTS.md).
+- Quantitative verification thresholds are governed by [VERIFICATION_CONTRACTS.md](../ARCHITECTURE.md).

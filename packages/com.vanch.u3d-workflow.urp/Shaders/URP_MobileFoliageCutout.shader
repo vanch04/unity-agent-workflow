@@ -166,11 +166,18 @@ Shader "UnityAgentWorkflow/URP_MobileFoliageCutout"
                 clip(tex.a - _Cutoff);
 
                 half3 nTS = UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, IN.uv), _BumpScale);
-                half3 sphN = normalize(IN.normalWS);
+                half faceSign = (facing < 0.0h) ? -1.0h : 1.0h;
+                half3 sphN = normalize(IN.normalWS) * faceSign;
                 half3 detailN = normalize(nTS.x * IN.tangentWS + nTS.y * IN.bitangentWS + nTS.z * sphN);
                 half3 N = normalize(lerp(sphN, detailN, 0.35h));
+                // Keep low-lying double-sided shrub/fern cards from lighting pitch-black when angled downward
+                if (N.y < 0.10h)
+                {
+                    N = normalize(lerp(N, half3(0.0h, 1.0h, 0.0h), 0.38h));
+                }
 
-                half3 aoTint = lerp(half3(1.0h, 1.0h, 1.0h), IN.color.rgb, _InnerAOStrength);
+                // Floor vertex AO so bush/fern bases never crush to charcoal black
+                half3 aoTint = max(lerp(half3(1.0h, 1.0h, 1.0h), IN.color.rgb, _InnerAOStrength), half3(0.48h, 0.50h, 0.46h));
                 half3 albedo = tex.rgb * _BaseColor.rgb * aoTint;
 
                 // Subtle painterly per-tree / world-space hue & value variation (zero extra tris!)
@@ -200,7 +207,8 @@ Shader "UnityAgentWorkflow/URP_MobileFoliageCutout"
 
                 half backLit = pow(saturate(dot(V, -L) * 0.5h + 0.5h), 2.5h) * saturate(0.45h + 0.55h * atten);
                 half3 trans = mainLight.color * _TranslucencyColor.rgb * (backLit * _Translucency);
-                half3 ambient = SampleSH(N) * 0.92h;
+                half3 skyFill = max(SampleSH(half3(0.0h, 1.0h, 0.0h)) * 0.42h, half3(0.12h, 0.14h, 0.12h));
+                half3 ambient = max(SampleSH(N) * 0.92h, skyFill);
 
                 half3 col = MixFog(albedo * (direct + ambient + trans), IN.fogFactor);
                 return half4(col, 1.0h);

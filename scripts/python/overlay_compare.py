@@ -774,6 +774,16 @@ def main() -> None:
 
     rw, rh, rpx, r_alpha = load_rgb_and_alpha(args.reference)
     gw, gh, gpx, g_alpha = load_rgb_and_alpha(args.render)
+    # Guard against low-res cropped turnaround quadrants (e.g. 434x382px) causing PRE-BLENDER-LOWRES-OVERLAY (< 600x400px)
+    # while preserving exact aspect ratio and keeping high-res render detail crisp.
+    min_out_w, min_out_h = 640, 480
+    if rw < min_out_w or rh < min_out_h:
+        up = max(min_out_w / float(max(1, rw)), min_out_h / float(max(1, rh)))
+        new_rw = max(min_out_w, int(round(rw * up)))
+        new_rh = max(min_out_h, int(round(rh * up)))
+        rpx = resize_nn_rgb(rpx, rw, rh, new_rw, new_rh)
+        r_alpha = resize_nn_alpha(r_alpha, rw, rh, new_rw, new_rh)
+        rw, rh = new_rw, new_rh
     plinth_align = None
     if args.mode == "plinth":
         ref_p = parse_plinth_arg(args.ref_plinth, rw, rh, rpx, bg_tol=args.bg_tol, alpha=r_alpha)

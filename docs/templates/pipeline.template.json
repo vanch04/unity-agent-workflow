@@ -1,153 +1,164 @@
 {
-  "version": "4.5",
-  "pipelineId": "example-full-hc0-to-hc3-dag",
+  "version": "6.0",
+  "pipelineId": "<sceneId>-v6-flat-dag",
   "status": "queued",
   "projectPath": "",
+  "scenePath": "Assets/Scenes/Regions/<SceneName>.unity",
   "model": "gemini-4-neon",
   "maxParallel": 3,
   "maxBlenderParallel": 2,
-  "staggerSeconds": 3,
+  "staggerSeconds": 2,
   "failPolicy": "cancel-dependents",
   "maxQaRetries": 2,
-  "autoRetryOnQaFail": false,
+  "autoRetryOnQaFail": true,
   "timeout": "0s",
   "steps": [
     {
-      "stepId": "step-01-scene-setup-hc0",
-      "role": "scene-setup",
+      "stepId": "step-01-layout-terrain",
+      "role": "layout",
       "dependsOn": [],
       "resourceLock": "unity",
-      "taskFile": "artifacts/dispatch/step-01-scene-setup.md",
-      "status": "queued",
-      "qa": {
-        "refFiles": [],
-        "evidenceFiles": [
-          "artifacts/qa-runs/<sceneId>/setup-audit.json"
-        ],
-        "staticOnlyNote": true
-      }
-    },
-    {
-      "stepId": "step-02-level-layout-hc1",
-      "role": "level-layout",
-      "dependsOn": ["step-01-scene-setup-hc0"],
-      "resourceLock": "unity",
-      "taskFile": "artifacts/dispatch/step-02-level-layout.md",
+      "pauseAfter": true,
+      "taskFile": "artifacts/dispatch/step-01-layout-terrain.md",
       "status": "queued",
       "qa": {
         "refFiles": [
-          "artifacts/references/<sceneId>/01-overview*.jpg"
+          "artifacts/references/<sceneId>/01-overview*.*"
         ],
         "evidenceFiles": [
-          "Assets/_AI_Generated/Maps/<sceneId>/Data/calibration.json",
-          "Assets/_AI_Generated/Maps/<sceneId>/Data/spatial-audit.json",
-          "artifacts/qa-runs/<sceneId>/layout/geo.json",
-          "artifacts/qa-runs/<sceneId>/layout/tri-view-gate-sheet.png",
-          "artifacts/qa-runs/<sceneId>/layout/anchor-check.png",
-          "artifacts/qa-runs/<sceneId>/layout/terrain-mask-preview.png"
+          "artifacts/qa-runs/<sceneId>/layout/tri-view-overlay.png",
+          "artifacts/qa-runs/<sceneId>/layout/unity-overview-graybox.png",
+          "artifacts/qa-runs/<sceneId>/layout/geo.json"
         ]
       }
     },
     {
-      "stepId": "step-03-asset-library-hc2",
-      "role": "asset-library",
-      "dependsOn": ["step-01-scene-setup-hc0"],
+      "stepId": "step-02-unity-lookdev-slice",
+      "role": "lookdev",
+      "dependsOn": ["step-01-layout-terrain"],
       "resourceLock": "unity",
-      "taskFile": "artifacts/dispatch/step-03-asset-library.md",
+      "pauseAfter": true,
+      "taskFile": "artifacts/dispatch/step-02-unity-lookdev-slice.md",
       "status": "queued",
       "qa": {
         "refFiles": [
-          "artifacts/references/<sceneId>/*.jpg"
+          "artifacts/references/<sceneId>/01-overview*.*",
+          "artifacts/references/<sceneId>/02-closeup*.*"
         ],
         "evidenceFiles": [
-          "Assets/_AI_Generated/Data/Catalogs/asset-library-summary.json",
-          "artifacts/qa-runs/<sceneId>/library/library-match-report.json",
-          "artifacts/qa-runs/<sceneId>/library/tier1-contact-sheet.png",
-          "artifacts/ai-asset-report.md"
+          "artifacts/qa-runs/<sceneId>/lookdev/unity-vertical-slice.png",
+          "artifacts/qa-runs/<sceneId>/lookdev/unity-hero-closeup.png",
+          "artifacts/qa-runs/<sceneId>/lookdev/lookdev-integrity.json"
         ]
       }
     },
     {
-      "stepId": "step-04a-hero-asset-1-hc2",
-      "role": "blender-asset",
-      "dependsOn": ["step-02-level-layout-hc1"],
+      "stepId": "step-03a-assets-arch",
+      "role": "assets",
+      "dependsOn": ["step-02-unity-lookdev-slice"],
       "resourceLock": "none",
-      "reusable": true,
-      "assetId": "PF_Hero_01",
-      "taskFile": "artifacts/dispatch/step-04a-hero-1.md",
+      "pool": "blender",
+      "taskFile": "artifacts/dispatch/step-03a-assets-arch.md",
       "status": "queued",
+      "unityStudy": {
+        "prefabPath": "Assets/_AI_Generated/Maps/<sceneId>/Prefabs/PF_<AssetArch>.prefab",
+        "fbxPath": "Assets/_AI_Generated/Maps/<sceneId>/Models/PF_<AssetArch>.fbx",
+        "outDir": "artifacts/qa-runs/<sceneId>/assets-arch"
+      },
       "qa": {
         "refFiles": [
-          "artifacts/references/<sceneId>/turnarounds/PF_Hero_01/*.png"
+          "artifacts/references/<sceneId>/turnarounds/PF_<AssetArch>/*.png",
+          "artifacts/references/<sceneId>/02-closeup*.*"
         ],
         "evidenceFiles": [
-          "artifacts/qa-runs/PF_Hero_01/turnaround-sheet.png",
-          "artifacts/qa-runs/PF_Hero_01/lods-sheet.png",
-          "artifacts/qa-runs/PF_Hero_01/overlay-plinth-front.png",
-          "artifacts/qa-runs/PF_Hero_01/lod-stats.json"
+          "artifacts/qa-runs/<sceneId>/assets-arch/unity-hero-3q.png",
+          "artifacts/qa-runs/<sceneId>/assets-arch/unity-turnaround.png",
+          "artifacts/qa-runs/<sceneId>/assets-arch/unity-lods.png",
+          "artifacts/qa-runs/<sceneId>/assets-arch/asset-audit.json"
         ]
       }
     },
     {
-      "stepId": "step-04b-hero-asset-2-hc2",
-      "role": "blender-asset",
-      "dependsOn": ["step-02-level-layout-hc1"],
+      "stepId": "step-03b-assets-sculpt",
+      "role": "assets",
+      "dependsOn": ["step-02-unity-lookdev-slice"],
       "resourceLock": "none",
-      "reusable": true,
-      "assetId": "PF_Hero_02",
-      "taskFile": "artifacts/dispatch/step-04b-hero-2.md",
+      "pool": "blender",
+      "taskFile": "artifacts/dispatch/step-03b-assets-sculpt.md",
       "status": "queued",
+      "unityStudy": {
+        "prefabPath": "Assets/_AI_Generated/Maps/<sceneId>/Prefabs/PF_<AssetSculpt>.prefab",
+        "fbxPath": "Assets/_AI_Generated/Maps/<sceneId>/Models/PF_<AssetSculpt>.fbx",
+        "outDir": "artifacts/qa-runs/<sceneId>/assets-sculpt"
+      },
       "qa": {
         "refFiles": [
-          "artifacts/references/<sceneId>/turnarounds/PF_Hero_02/*.png"
+          "artifacts/references/<sceneId>/turnarounds/PF_<AssetSculpt>/*.png"
         ],
         "evidenceFiles": [
-          "artifacts/qa-runs/PF_Hero_02/turnaround-sheet.png",
-          "artifacts/qa-runs/PF_Hero_02/lods-sheet.png",
-          "artifacts/qa-runs/PF_Hero_02/overlay-plinth-front.png",
-          "artifacts/qa-runs/PF_Hero_02/lod-stats.json"
+          "artifacts/qa-runs/<sceneId>/assets-sculpt/unity-hero-3q.png",
+          "artifacts/qa-runs/<sceneId>/assets-sculpt/unity-turnaround.png",
+          "artifacts/qa-runs/<sceneId>/assets-sculpt/unity-lods.png",
+          "artifacts/qa-runs/<sceneId>/assets-sculpt/asset-audit.json"
         ]
       }
     },
     {
-      "stepId": "step-05-shader-lookdev-hc2",
-      "role": "shader-lookdev",
-      "dependsOn": ["step-01-scene-setup-hc0"],
+      "stepId": "step-03c-assets-flora",
+      "role": "assets",
+      "dependsOn": ["step-02-unity-lookdev-slice"],
       "resourceLock": "unity",
-      "taskFile": "artifacts/dispatch/step-05-shader-lookdev.md",
+      "taskFile": "artifacts/dispatch/step-03c-assets-flora.md",
       "status": "queued",
       "qa": {
         "refFiles": [
-          "artifacts/references/<sceneId>/*.jpg"
+          "artifacts/references/<sceneId>/01-overview*.*"
         ],
         "evidenceFiles": [
-          "artifacts/qa-runs/<sceneId>/shader/shader-audit.json",
-          "artifacts/qa-runs/<sceneId>/shader/lookdev-sheet.png"
+          "artifacts/qa-runs/<sceneId>/assets-flora/flora-sheet.png",
+          "artifacts/qa-runs/<sceneId>/assets-flora/asset-audit.json"
         ]
       }
     },
     {
-      "stepId": "step-06-level-assembly-3a-hc3",
-      "role": "level-assembly",
+      "stepId": "step-04-world-assembly",
+      "role": "assembly",
       "dependsOn": [
-        "step-02-level-layout-hc1",
-        "step-03-asset-library-hc2",
-        "step-04a-hero-asset-1-hc2",
-        "step-04b-hero-asset-2-hc2",
-        "step-05-shader-lookdev-hc2"
+        "step-03a-assets-arch",
+        "step-03b-assets-sculpt",
+        "step-03c-assets-flora"
       ],
       "resourceLock": "unity",
-      "taskFile": "artifacts/dispatch/step-06-slice-3a.md",
+      "taskFile": "artifacts/dispatch/step-04-world-assembly.md",
       "status": "queued",
       "qa": {
         "refFiles": [
-          "artifacts/references/<sceneId>/*.jpg"
+          "artifacts/references/<sceneId>/01-overview*.*",
+          "artifacts/references/<sceneId>/02-closeup*.*"
         ],
         "evidenceFiles": [
-          "artifacts/qa-runs/<sceneId>/slice-3a/slice-3a-panel.png",
-          "artifacts/qa-runs/<sceneId>/slice-3a/geo.json",
-          "artifacts/qa-runs/<sceneId>/slice-3a/budget.json",
-          "artifacts/qa-runs/<sceneId>/slice-3a/playmode-snapshot.json",
+          "artifacts/qa-runs/<sceneId>/world/unity-overview.png",
+          "artifacts/qa-runs/<sceneId>/world/unity-plaza-closeup.png",
+          "artifacts/qa-runs/<sceneId>/world/unity-hero-eyelevel.png",
+          "artifacts/qa-runs/<sceneId>/world/geo.json",
+          "artifacts/qa-runs/<sceneId>/world/budget.json",
+          "artifacts/qa-runs/<sceneId>/world/lookdev-integrity.json"
+        ]
+      }
+    },
+    {
+      "stepId": "step-05-playmode-handoff",
+      "role": "qa",
+      "dependsOn": ["step-04-world-assembly"],
+      "resourceLock": "unity",
+      "pauseAfter": true,
+      "taskFile": "artifacts/dispatch/step-05-playmode-handoff.md",
+      "status": "queued",
+      "qa": {
+        "staticOnly": true,
+        "refFiles": [],
+        "evidenceFiles": [
+          "artifacts/qa-runs/<sceneId>/handoff/playmode-snapshot.json",
           "artifacts/ai-asset-report.md"
         ]
       }

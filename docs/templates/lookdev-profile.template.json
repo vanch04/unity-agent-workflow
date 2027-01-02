@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 2,
+  "mapId": "<sceneId>",
+  "scenePath": "Assets/Scenes/Regions/<SceneName>.unity",
+  "volumeProfilePath": "Assets/_AI_Generated/Maps/<sceneId>/LookDev/VOL_<sceneId>.asset",
+  "materialLibraryPath": "Assets/_AI_Generated/Maps/<sceneId>/Data/material-library.json",
+  "materialOutputDir": "Assets/_AI_Generated/Maps/<sceneId>/Materials/SharedPlates",
+  "sun": {
+    "rotationEuler": [44.0, -38.0, 0.0],
+    "color": [1.0, 0.96, 0.88],
+    "intensity": 1.65,
+    "shadowStrength": 0.68,
+    "shadowBias": 0.05,
+    "shadowNormalBias": 0.14
+  },
+  "ambient": {
+    "skyColor": [0.58, 0.67, 0.74],
+    "equatorColor": [0.48, 0.52, 0.50],
+    "groundColor": [0.29, 0.30, 0.27]
+  },
+  "shadows": {
+    "shadowDistance": 650.0,
+    "cascade0MaxMeters": 34.0,
+    "cascade4Split": [0.045, 0.14, 0.38]
+  },
+  "ssao": {
+    "enabled": true,
+    "intensity": 0.80,
+    "radius": 0.52,
+    "directLightingStrength": 0.35
+  },
+  "postProcessing": {
+    "acesTonemapping": true,
+    "postExposure": 0.05,
+    "contrast": 8.0,
+    "saturation": -4.0,
+    "shadowsLiftW": 0.01,
+    "bloomIntensity": 0.16,
+    "bloomThreshold": 1.05
+  },
+  "fog": {
+    "enabled": false
+  },
+  "weatheringDefaults": {
+    "wetStrength": 0.0,
+    "mossStrength": 0.0,
+    "rainStreakStrength": 0.0,
+    "ageStrength": 0.05
+  }
+}
